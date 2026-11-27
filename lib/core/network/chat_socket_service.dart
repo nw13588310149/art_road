@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../constants/app_constants.dart';
-import '../demo/demo_config.dart';
+import '../demo/demo_accounts.dart';
 import '../demo/demo_socket_bridge.dart';
 import '../providers/app_providers.dart';
 import '../storage/app_storage.dart';
@@ -90,9 +90,19 @@ class ChatSocketEvent {
 typedef AiChatSocketEvent = ChatSocketEvent;
 
 class ChatSocketService {
-  ChatSocketService({required AppStorage storage}) : _storage = storage;
+  ChatSocketService({
+    required AppStorage storage,
+    String? baseUrl,
+    WebSocketChannel Function(Uri) openChannel = connectChatWebSocket,
+  }) : _storage = storage,
+       _baseUrl = AppConstants.secureApiBase(
+         baseUrl ?? AppConstants.apiBaseUrl,
+       ),
+       _openChannel = openChannel;
 
   final AppStorage _storage;
+  final String _baseUrl;
+  final WebSocketChannel Function(Uri) _openChannel;
   final StreamController<ChatSocketEvent> _events =
       StreamController<ChatSocketEvent>.broadcast();
 
@@ -104,48 +114,52 @@ class ChatSocketService {
   bool _intentionallyClosed = false;
   bool _connecting = false;
   bool _demoOnline = false;
+  String? _connectedToken;
+  bool _authenticated = false;
 
   /// 全部下行事件流。订阅方按 [ChatSocketEvent.type] 过滤即可。
   Stream<ChatSocketEvent> get events => _events.stream;
 
-  /// 当前底层 socket 是否已就绪（不是 100% 等价于"在线"，仅做粗略可视化）。
-  bool get isConnected => _channel != null || _demoOnline;
+  /// 服务端已确认握手，可依赖推送；握手中仍需要 HTTP 兜底。
+  bool get isConnected => _authenticated || _demoOnline;
 
   /// 演示模式：把模拟下行帧注入与线上相同的解析链路。
   void injectDemoFrame(Map<String, dynamic> frame) {
-    if (!_demoOnline) {
+    if (!_demoOnline || _connectedToken != _storage.token) {
       return;
     }
     _handleRawMessage(jsonEncode(frame));
   }
 
-  /// 触发一次连接。若已有底层 socket 在跑，会先关掉再重连，确保用最新
-  /// token 走 `{type:1000}` 握手。可在以下时机调用：
-  /// * App 启动且本地存在 token；
-  /// * 登录 / 重新登录成功；
-  /// * 切换学校等需要换 token 的场景。
+  /// 需要时建立连接。切换账号后用 [reconnect] 重新握手。
   void connect() {
     if (_disposed) {
       return;
     }
     final token = _storage.token;
-    if (token.isEmpty) {
+    if (_connectedToken != null && _connectedToken != token) disconnect();
+    if (token.isEmpty ||
+        isGuestSessionToken(token) ||
+        DemoAccounts.isObsoleteDemoToken(token)) {
       return;
     }
     if (_connecting) {
       return;
     }
-    if (_channel != null) {
+    if (_channel != null || _demoOnline) {
       return;
     }
-    if (kDemoMode) {
+    if (DemoAccounts.isDemoToken(token)) {
       _intentionallyClosed = false;
+      _connectedToken = token;
       _demoOnline = true;
       DemoSocketBridge.instance.attach(this);
       _emit(ChatSocketEventType.connected, const {});
       return;
     }
 
+    if (_baseUrl.isEmpty) return;
+    _connectedToken = token;
     _intentionallyClosed = false;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
@@ -156,12 +170,27 @@ class ChatSocketService {
       // _wsUri() 含 Uri.parse —— apiBaseUrl 异常 / 网络栈异常都不能让启动
       // 期同步抛出，全部捕获后走重连兜底。
       final uri = _wsUri();
-      final channel = connectChatWebSocket(uri);
+      final channel = _openChannel(uri);
       _channel = channel;
+      void closed() {
+        if (!identical(_channel, channel)) return;
+        if (channel.closeCode == 4009 ||
+            channel.closeCode == 4010 ||
+            channel.closeCode == 4401) {
+          disconnect();
+        } else {
+          _handleClosed();
+        }
+      }
+
       _subscription = channel.stream.listen(
-        _handleRawMessage,
-        onError: (_) => _handleClosed(),
-        onDone: _handleClosed,
+        (raw) {
+          if (identical(_channel, channel) && _storage.token == token) {
+            _handleRawMessage(raw);
+          }
+        },
+        onError: (_) => closed(),
+        onDone: closed,
         cancelOnError: true,
       );
       try {
@@ -173,8 +202,6 @@ class ChatSocketService {
         // onError 关闭，不影响后续重连。
       }
       _startHeartbeat();
-      // 握手帧发出后通知业务侧 syncMsg；群聊页若尚未挂载，会在进页时 reconnect。
-      _emit(ChatSocketEventType.connected, const {});
     } catch (_) {
       _scheduleReconnect();
     } finally {
@@ -185,7 +212,9 @@ class ChatSocketService {
   /// 主动断开并不再自动重连。退出登录、切换账号时调用。
   void disconnect() {
     _intentionallyClosed = true;
+    if (_demoOnline) DemoSocketBridge.instance.detach(this);
     _demoOnline = false;
+    _connectedToken = null;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _heartbeatTimer?.cancel();
@@ -207,18 +236,11 @@ class ChatSocketService {
   }
 
   Uri _wsUri() {
-    final base = AppConstants.apiBaseUrl.trim();
-    if (base.startsWith('https://')) {
-      return Uri.parse(
-        'wss://${base.substring('https://'.length).replaceFirst(RegExp(r'/$'), '')}/websocket',
-      );
-    }
-    if (base.startsWith('http://')) {
-      return Uri.parse(
-        'ws://${base.substring('http://'.length).replaceFirst(RegExp(r'/$'), '')}/websocket',
-      );
-    }
-    return Uri.parse('$base/websocket');
+    final base = Uri.parse(_baseUrl);
+    return base.replace(
+      scheme: base.scheme == 'https' ? 'wss' : 'ws',
+      path: '${base.path.replaceFirst(RegExp(r'/$'), '')}/websocket',
+    );
   }
 
   void _startHeartbeat() {
@@ -252,12 +274,19 @@ class ChatSocketService {
       final rootType = _normalizeWsType(map);
 
       // 系统事件。
+      if (rootType == 1001 && !_authenticated) {
+        _authenticated = true;
+        _emit(ChatSocketEventType.connected, map);
+        return;
+      }
       if (rootType == 10003 || normalizedType == 10003) {
         _emit(ChatSocketEventType.kicked, map);
+        disconnect();
         return;
       }
       if (rootType == 10000 || normalizedType == 10000) {
         _emit(ChatSocketEventType.tokenError, map);
+        disconnect();
         return;
       }
       if (rootType == 10002 || normalizedType == 10002) {
@@ -387,7 +416,8 @@ class ChatSocketService {
 
   /// 群聊帧语义判定：带 classId 且具备消息字段。
   bool _looksLikeChatPayload(Map<String, dynamic> json, int? type) {
-    final classId = readSnowflakeId(json['classId']) ?? readSnowflakeId(json['cId']);
+    final classId =
+        readSnowflakeId(json['classId']) ?? readSnowflakeId(json['cId']);
     if (classId == null) return false;
 
     if (_isChatPushType(type, 2001) ||
@@ -437,10 +467,7 @@ class ChatSocketService {
     return eventField.contains('delete') || eventField.contains('recall');
   }
 
-  bool _looksLikeChatAnnouncementChanged(
-    Map<String, dynamic> json,
-    int? type,
-  ) {
+  bool _looksLikeChatAnnouncementChanged(Map<String, dynamic> json, int? type) {
     if (type != null && type < 2000) {
       return false;
     }
@@ -476,6 +503,7 @@ class ChatSocketService {
   }
 
   void _closeChannel() {
+    _authenticated = false;
     unawaited(_subscription?.cancel());
     _subscription = null;
     try {
