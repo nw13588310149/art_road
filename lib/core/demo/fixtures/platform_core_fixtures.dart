@@ -257,6 +257,7 @@ List<Map<String, dynamic>> _seedNotices(DemoAccount account) {
     DemoRole.dormManager => '【校园】今晚晚查寝 21:30 开始、$_eveningCheckTime 截止，请按时到岗。',
     DemoRole.admin => '【校园】有新的请假审批与课堂补签待处理，可在「智慧校园」查看。',
     DemoRole.principal => '【校园】校长信箱有新的来信，可在「智慧校园」查看并回复。',
+    DemoRole.admissionsTeacher => '【招生】有新的线索待首次联系，请在「招生工作台」查看。',
   };
   notices.add(
     _notice(

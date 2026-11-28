@@ -1,3 +1,5 @@
+import '../../features/admissions/ui/admissions_page.dart';
+import '../../features/learning_issues/ui/learning_issues_page.dart';
 import '../../features/creative_hub/ui/learning_topics_page.dart';
 import '../../features/creative_hub/ui/marketplace_page.dart';
 import 'package:flutter/material.dart';
@@ -133,6 +135,10 @@ class AppRouter {
         return const LearningTopicsPage();
       case RoutePaths.marketplace:
         return const MarketplacePage();
+      case RoutePaths.admissions:
+        return const AdmissionsPage();
+      case RoutePaths.learningIssues:
+        return const LearningIssuesPage();
       case RoutePaths.ebooks:
         return const EbooksPage();
       case RoutePaths.school:

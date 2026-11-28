@@ -32,6 +32,8 @@ abstract final class RoutePaths {
   static const ebooks = '/ebooks';
   static const microLessons = '/micro-lessons';
   static const marketplace = '/market';
+  static const admissions = '/admissions';
+  static const learningIssues = '/learning-issues';
 
   /// 组件库演示页：lib/core/ui 全部组件与状态，规范见 docs/设计规范.md。
   static const designSystem = '/design-system';

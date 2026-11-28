@@ -6,6 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/router/route_paths.dart';
 import '../../../core/art/art_subject.dart';
 import '../../../core/ui/ui.dart';
+import '../../admissions/data/admissions_models.dart';
+import '../../admissions/state/admissions_controller.dart';
+import '../../learning_issues/data/learning_issue_models.dart';
+import '../../learning_issues/state/learning_issue_controller.dart';
 import '../../smart_campus/state/smart_campus_controller.dart';
 import '../data/teaching_overview_repository.dart';
 import '../state/teaching_overview_controller.dart';
@@ -79,6 +83,8 @@ class _PrincipalOverviewState extends ConsumerState<PrincipalOverview> {
     final trend = ref.watch(
       teachingOverviewProvider(_request(TeachingReport.trend, _metric)),
     );
+    final admissions = ref.watch(admissionsControllerProvider).valueOrNull;
+    final learningIssues = ref.watch(learningIssueSummaryProvider).valueOrNull;
     return ColoredBox(
       color: AppColors.surfaceSubtle,
       child: Padding(
@@ -120,7 +126,11 @@ class _PrincipalOverviewState extends ConsumerState<PrincipalOverview> {
                           children: [
                             _pair(
                               _overview(data, trend),
-                              _reports(data),
+                              _reports(
+                                data,
+                                admissions: admissions,
+                                learningIssues: learningIssues,
+                              ),
                               height: wide ? upper : 364,
                               wide: wide,
                             ),
@@ -353,7 +363,11 @@ class _PrincipalOverviewState extends ConsumerState<PrincipalOverview> {
   );
 
   /// 教学报表入口：每行一份报表，右侧带一个当前数字，点开看明细。
-  Widget _reports(TeachingRow data) {
+  Widget _reports(
+    TeachingRow data, {
+    AdmissionsOverview? admissions,
+    LearningIssueSummary? learningIssues,
+  }) {
     final attendance = teachingRow(data['attendance']);
     String ratio(Object? present, Object? expected) =>
         '${_number(present)} / ${_number(expected)}';
@@ -369,6 +383,22 @@ class _PrincipalOverviewState extends ConsumerState<PrincipalOverview> {
         '点评及时率与课堂签课',
         _number(data['timelyReviewRate'], suffix: '%'),
         () => _open(TeachingReport.teachers),
+      ),
+      (
+        '招生工作',
+        '采单、沟通与成交进展',
+        admissions == null
+            ? '加载中'
+            : '${admissions.total} 条 · 成交 ${admissions.wonCount}',
+        () => Navigator.of(context).pushNamed(RoutePaths.admissions),
+      ),
+      (
+        '学生问题',
+        '教师提出与复查解决情况',
+        learningIssues == null
+            ? '加载中'
+            : '提出 ${learningIssues.total} · 解决 ${learningIssues.resolvedCount}',
+        () => Navigator.of(context).pushNamed(RoutePaths.learningIssues),
       ),
       (
         '作品点评链',
@@ -403,15 +433,17 @@ class _PrincipalOverviewState extends ConsumerState<PrincipalOverview> {
           Text('教学报表', style: AppText.title16),
           const SizedBox(height: 4),
           Expanded(
-            child: Column(
-              children: [
-                for (var i = 0; i < rows.length; i++)
-                  Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                for (var index = 0; index < rows.length; index++)
+                  SizedBox(
+                    height: 48,
                     child: AppPressable(
-                      onTap: rows[i].$4,
-                      semanticLabel: '${rows[i].$1} ${rows[i].$3}',
+                      onTap: rows[index].$4,
+                      semanticLabel: '${rows[index].$1} ${rows[index].$3}',
                       child: Container(
-                        decoration: i < rows.length - 1
+                        decoration: index < rows.length - 1
                             ? const BoxDecoration(
                                 border: Border(
                                   bottom: BorderSide(color: AppColors.lineSoft),
@@ -426,13 +458,13 @@ class _PrincipalOverviewState extends ConsumerState<PrincipalOverview> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Text(
-                                    rows[i].$1,
+                                    rows[index].$1,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppText.body14Strong,
                                   ),
                                   Text(
-                                    rows[i].$2,
+                                    rows[index].$2,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: AppText.caption12,
@@ -441,7 +473,14 @@ class _PrincipalOverviewState extends ConsumerState<PrincipalOverview> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Text(rows[i].$3, style: AppText.number(size: 14)),
+                            Flexible(
+                              child: Text(
+                                rows[index].$3,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.number(size: 14),
+                              ),
+                            ),
                             const SizedBox(width: 4),
                             _chevron,
                           ],
@@ -449,7 +488,8 @@ class _PrincipalOverviewState extends ConsumerState<PrincipalOverview> {
                       ),
                     ),
                   ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

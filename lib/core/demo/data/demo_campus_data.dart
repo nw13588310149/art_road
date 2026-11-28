@@ -269,6 +269,16 @@ abstract final class DemoCampusData {
       organizationName: '城东校区',
     ),
     DemoCampusStaff(
+      id: 't-10',
+      userId: '1880000000000000007',
+      name: '周老师',
+      gender: '女',
+      phone: '13809310007',
+      subject: '',
+      roles: ['admissionsTeacher'],
+      organizationName: '城东校区',
+    ),
+    DemoCampusStaff(
       id: 'p-1',
       userId: '1880000000000000006',
       name: '陈建华',

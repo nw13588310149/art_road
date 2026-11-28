@@ -22,6 +22,7 @@ Future<Json> buildTeacherToday(TodayContext ctx, {required bool leader}) async {
     }),
     if (leader) ctx.marking('/school/leader/reviews/statistics'),
     if (leader) ctx.marking('/school/leader/teachers'),
+    ctx.marking('/app/learning-issues'),
   ]);
   final stats = todayMap(results[0]);
   final attention = todayRows(results[1]);
@@ -30,12 +31,16 @@ Future<Json> buildTeacherToday(TodayContext ctx, {required bool leader}) async {
   final attendance = todayMap(results[4]);
   final lead = leader ? todayMap(results[5]) : const <String, dynamic>{};
   final groupTeachers = leader ? todayRows(results[6]) : const <Json>[];
+  final issues = todayRows(
+    todayMap(results[leader ? 7 : 5])['issues'],
+  );
 
   final steps = <Json>[
     ..._lessons(ctx),
     ..._reviewSteps(ctx, stats),
     if (leader) ..._leadSteps(lead),
     ..._followSteps(attention),
+    ..._issueSteps(issues),
     _prepStep(ctx),
   ];
 
@@ -98,11 +103,8 @@ Future<Json> buildTeacherToday(TodayContext ctx, {required bool leader}) async {
     people: _people(ctx, attention),
     shortcuts: [
       todayShortcut('我的学生', 'students', actionReport('我的学生', 'myStudents')),
-      todayShortcut(
-        '我的履职',
-        'performance',
-        actionReport('我的履职', 'myPerformance'),
-      ),
+      todayShortcut('我的履职', 'performance', actionReport('我的履职', 'myPerformance')),
+      todayShortcut('学生问题', 'issues', actionRoute('学生问题', '/learning-issues')),
       todayShortcut('授课课表', 'schedule', actionSchedule('授课课表')),
       if (leader) ...[
         todayShortcut(
@@ -556,6 +558,32 @@ List<Json> _followSteps(List<Json> attention) => [
       ),
     ),
 ];
+
+List<Json> _issueSteps(List<Json> issues) {
+  final open = issues.where((item) => todayText(item['status']) == 'open').toList();
+  if (open.isEmpty) return const <Json>[];
+  return [
+    todayStep(
+      id: 'learning-issues',
+      kind: 'follow',
+      title: '复查学生问题',
+      detail: '你提出的 ${open.length} 个问题还有待复查，确认变化后更新状态',
+      slot: 'afternoon',
+      required: false,
+      manual: true,
+      minutes: 15,
+      tag: '待复查 ${open.length} 个',
+      tagTone: 'warning',
+      source: '学生问题',
+      guide: const [
+        '打开问题列表，查看学生当前的练习或作品表现。',
+        '确认问题已经达到阶段目标后，写下复查说明。',
+        '点「标记为已解决」，学生的问题状态会同步更新。',
+      ],
+      action: actionRoute('查看问题', '/learning-issues'),
+    ),
+  ];
+}
 
 Json _prepStep(TodayContext ctx) => todayStep(
   id: 'prep',

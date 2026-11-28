@@ -9,7 +9,8 @@ enum DemoRole {
   headTeacher('班主任'),
   dormManager('宿管'),
   admin('管理员'),
-  principal('校长');
+  principal('校长'),
+  admissionsTeacher('招生老师');
 
   const DemoRole(this.label);
 
@@ -26,6 +27,8 @@ enum DemoRole {
   /// 看全校数据、用管理端的身份：管理员与校长。
   bool get managesSchool =>
       this == DemoRole.admin || this == DemoRole.principal;
+
+  bool get handlesAdmissions => this == DemoRole.admissionsTeacher;
 }
 
 class DemoAccount {
@@ -156,6 +159,14 @@ abstract final class DemoAccounts {
     teacherId: 'p-1',
   );
 
+  static const admissionsTeacher = DemoAccount(
+    role: DemoRole.admissionsTeacher,
+    mobile: '13809310007',
+    name: '周老师',
+    userId: '1880000000000000007',
+    gender: '女',
+  );
+
   static const all = <DemoAccount>[
     student,
     teacher,
@@ -164,6 +175,7 @@ abstract final class DemoAccounts {
     dormManager,
     admin,
     principal,
+    admissionsTeacher,
   ];
 
   /// 登录：预置手机号命中对应身份；其他手机号一律以学生身份进入。

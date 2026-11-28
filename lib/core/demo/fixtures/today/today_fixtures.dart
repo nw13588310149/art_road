@@ -148,6 +148,7 @@ Future<Json> buildTodayBoard(TodayContext ctx) => switch (ctx.account.role) {
   DemoRole.admin => buildAdminToday(ctx),
   DemoRole.principal => buildPrincipalToday(ctx),
   DemoRole.dormManager => buildDormManagerToday(ctx),
+  DemoRole.admissionsTeacher => buildAdminToday(ctx),
 };
 
 Future<Json> _find(TodayContext ctx, String id) async {

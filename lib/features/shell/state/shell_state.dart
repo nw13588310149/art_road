@@ -314,6 +314,13 @@ List<ShellNavItem> buildDefaultNavItems({
       icon: AppAssets.leftNavJinri,
       activeIcon: AppAssets.leftNavJinri,
     ),
+    if (role.trim() == 'admissionsTeacher')
+      const ShellNavItem(
+        label: '招生工作台',
+        route: RoutePaths.admissions,
+        icon: AppAssets.leftNavXiaoyuan,
+        activeIcon: AppAssets.leftNavXiaoyuan,
+      ),
     const ShellNavItem(
       label: '小美同学',
       route: RoutePaths.personalAi,

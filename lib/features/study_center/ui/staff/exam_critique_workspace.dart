@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/art/art_tokens.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../artworks/data/artwork_models.dart';
+import '../../../learning_issues/ui/learning_issue_create_dialog.dart';
 import '../../data/exam_critique_models.dart';
 import '../../state/exam_critique_controller.dart';
 import '../paper/study_paper_compare.dart';
@@ -190,6 +191,28 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
     }
   }
 
+  Future<void> _createLearningIssue() async {
+    final state = ref.read(_provider);
+    final candidate = state.selectedCandidate;
+    final board = state.board;
+    if (candidate == null || board == null || candidate.archiveId.isEmpty) {
+      AppToast.showError(context, '缺少学生档案，暂时不能提出问题');
+      return;
+    }
+    final created = await showLearningIssueCreateDialog(
+      context,
+      studentId: candidate.archiveId,
+      studentName: candidate.studentName,
+      subject: board.subjectName,
+      sourceType: 'exam',
+      sourceId: '${board.examId}:${board.subjectId}',
+      sourceTitle: '${board.examName} · ${board.subjectName}',
+    );
+    if (created && mounted) {
+      AppToast.showSuccess(context, '学生问题已保存');
+    }
+  }
+
   void _selectMark(String? id) {
     _controller.selectMark(id);
     if (id == null) {
@@ -256,6 +279,7 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
             },
             onRemoveMark: _removeMark,
             onUpload: _controller.uploadVoice,
+            onCreateIssue: _createLearningIssue,
           ),
         ),
       );

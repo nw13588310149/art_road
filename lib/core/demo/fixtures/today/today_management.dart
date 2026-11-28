@@ -701,7 +701,7 @@ Future<Json> buildPrincipalToday(TodayContext ctx) async {
     },
     shortcuts: [
       todayShortcut('老师履职', 'performance', actionReport('老师履职', 'teachers')),
-      todayShortcut('作品点评链', 'chain', actionReport('作品点评链', 'reviewChain')),
+      todayShortcut('学生问题', 'issues', actionRoute('学生问题', '/learning-issues')),
       ..._managementShortcuts(includeFace: false),
     ],
   );

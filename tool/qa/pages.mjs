@@ -975,9 +975,62 @@ export const ROLES = [
       campusAction('circle-governance', '校圈治理'),
     ],
   },
-];
+  {
+    id: 'admissionsTeacher',
+    chip: '招生老师 · 周老师',
+    steps: [
+      homeStep,
+      todayStep('今日工作', [
+        { check: /今日课程|待审批|全校今日课程/ },
+      ]),
+      {
+        id: 'admissions',
+        route: '/admissions',
+        actions: [
+          { check: '招生工作台' },
+          { check: '全部线索' },
+          { check: '阶段分布' },
+          { check: '线索池' },
+        ],
+      },
+      {
+        id: 'admissions-lead',
+        route: '/admissions',
+        actions: [
+          { click: /陈思远/, after: 1000 },
+          { check: '沟通时间线' },
+          { check: '第 2 轮沟通' },
+          { check: '保存本轮沟通', role: 'button' },
+        ],
+      },
+      guideStep,
+      noticeStep,
+    ],
+  },
+]; 
 
-// 3.1：优秀课件与集市为全身份入口，断言具体结果，避免路由回退页误通过。
+for (const id of ['student', 'teacher', 'headTeacher', 'principal']) {
+  ROLES.find((role) => role.id === id).steps.push({
+    id: 'learning-issues',
+    route: '/learning-issues',
+    actions: [
+      { check: '学生问题' },
+      { check: '已解决' },
+    ],
+  });
+}
+
+ROLES.find((role) => role.id === 'principal').steps.push({
+  id: 'admissions-principal',
+  route: '/admissions',
+  actions: [
+    { check: '招生数据' },
+    { click: /陈思远/, after: 800 },
+    { check: '校长端只读查看线索' },
+    { check: '保存本轮沟通', absent: true },
+  ],
+});
+
 for (const role of ROLES) {
   if (role.id === 'guest') continue;
   role.steps.push(

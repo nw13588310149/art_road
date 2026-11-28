@@ -29,6 +29,7 @@ class ExamCritiquePanel extends StatelessWidget {
     required this.onMarkVoiceChanged,
     required this.onRemoveMark,
     required this.onUpload,
+    required this.onCreateIssue,
     super.key,
   });
 
@@ -47,6 +48,7 @@ class ExamCritiquePanel extends StatelessWidget {
   final void Function(String path, int seconds) onMarkVoiceChanged;
   final void Function(ArtworkMark mark, int number) onRemoveMark;
   final ArtworkVoiceUpload onUpload;
+  final VoidCallback onCreateIssue;
 
   @override
   Widget build(BuildContext context) {
@@ -123,6 +125,19 @@ class _SelectedPaper extends StatelessWidget {
           ],
         ),
         if (meta.isNotEmpty) Text(meta, style: AppText.caption12),
+        if (board.canEdit) ...[
+          const SizedBox(height: AppSpace.s8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: AppButton(
+              label: '提出学生问题',
+              icon: Icons.flag_outlined,
+              variant: AppButtonVariant.secondary,
+              size: AppButtonSize.sm,
+              onTap: panel.onCreateIssue,
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpace.s12),
         if (draft == null)
           _AddActions(

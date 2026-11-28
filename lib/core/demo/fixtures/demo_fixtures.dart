@@ -1,3 +1,4 @@
+import 'admissions_fixtures.dart';
 import '../demo_backend.dart';
 import 'campus/campus_a_registry.dart';
 import 'campus/campus_b_registry.dart';
@@ -8,6 +9,7 @@ import 'interaction_registry.dart';
 import 'marking_artwork_fixtures.dart';
 import 'marking_critique_fixtures.dart';
 import 'marking_gallery_fixtures.dart';
+import 'learning_issue_fixtures.dart';
 import 'marking_study_fixtures.dart';
 import 'platform_core_fixtures.dart';
 import 'today/today_fixtures.dart';
@@ -21,6 +23,7 @@ void registerDemoFixtures() {
   final marking = DemoBackend.marking;
 
   registerPlatformCoreFixtures(platform);
+  registerAdmissionsFixtures(platform);
   registerContentFixtures(platform);
   registerCreativeHubFixtures(platform);
   registerInteractionFixtures(platform);
@@ -29,6 +32,7 @@ void registerDemoFixtures() {
   registerTodayFixtures(platform);
 
   registerMarkingStudyFixtures(marking);
+  registerLearningIssueFixtures(marking);
   registerMarkingCritiqueFixtures(marking);
   registerMarkingArtworkFixtures(marking);
   registerMarkingGalleryFixtures(marking);

@@ -1,4 +1,4 @@
-// 体验身份：七个演示账号、教学组长标记、校长的数据范围，以及这两种身份在
+// 体验身份：八个演示账号、教学组长标记、校长的数据范围，以及这两种身份在
 // 首页、智慧校园和新手引导里的落点。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -33,10 +33,10 @@ void main() {
   });
 
   group('demo accounts', () {
-    test('seven identities with unique mobiles, ids and tokens', () {
+    test('eight identities with unique mobiles, ids and tokens', () {
       expect(DemoAccounts.all.map((a) => a.role), DemoRole.values);
-      expect(DemoAccounts.all.map((a) => a.mobile).toSet(), hasLength(7));
-      expect(DemoAccounts.all.map((a) => a.userId).toSet(), hasLength(7));
+      expect(DemoAccounts.all.map((a) => a.mobile).toSet(), hasLength(8));
+      expect(DemoAccounts.all.map((a) => a.userId).toSet(), hasLength(8));
       for (final account in DemoAccounts.all) {
         expect(DemoAccounts.byMobile(account.mobile), same(account));
         expect(DemoAccounts.fromToken(account.token), same(account));
