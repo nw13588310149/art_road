@@ -201,8 +201,8 @@ class TodayStep {
 
   final String id;
 
-  /// lesson / homework / revise / practice / reading / critique / dorm / review / lead /
-  /// approval / supervise / follow / message / patrol / punch / note / custom。
+  /// lesson / homework / revise / practice / reading / critique / issue / dorm / review /
+  /// lead / approval / supervise / follow / message / patrol / punch / note / custom。
   final String kind;
   final String title;
   final String detail;

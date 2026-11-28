@@ -13,6 +13,7 @@ library;
 import '../../demo_accounts.dart';
 import '../../demo_backend.dart';
 import '../../demo_store.dart';
+import 'today_admissions.dart';
 import 'today_management.dart';
 import 'today_student.dart';
 import 'today_support.dart';
@@ -148,7 +149,7 @@ Future<Json> buildTodayBoard(TodayContext ctx) => switch (ctx.account.role) {
   DemoRole.admin => buildAdminToday(ctx),
   DemoRole.principal => buildPrincipalToday(ctx),
   DemoRole.dormManager => buildDormManagerToday(ctx),
-  DemoRole.admissionsTeacher => buildAdminToday(ctx),
+  DemoRole.admissionsTeacher => buildAdmissionsToday(ctx),
 };
 
 Future<Json> _find(TodayContext ctx, String id) async {

@@ -26,6 +26,8 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
     }
+    // 拖动可能落在带双击的演示图上，等它的手势计时结束。
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.textContaining('加载、空与错误', findRichText: true), findsOneWidget);
     expect(find.text('还没有作品'), findsOneWidget);
   });

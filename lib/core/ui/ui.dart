@@ -25,6 +25,7 @@ export 'app_dialog.dart';
 export 'app_drawer.dart';
 export 'app_empty_state.dart';
 export 'app_error_state.dart';
+export 'app_field_label.dart';
 export 'app_filter_bar.dart';
 export 'app_icon_button.dart';
 export 'app_icon_input_field.dart';

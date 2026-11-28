@@ -16,7 +16,8 @@
 //           文件名由路由和点击的文字组成，不同状态不会互相覆盖。
 //   BELOW   在目标页下面先垫一个页面（例如 `/`），这样依赖「能返回」才出现的返回
 //           按钮也会画出来。镜头也可以用 `below:` 自己指定。
-//   ROLES   身份：student teacher groupLeader headTeacher dormManager admin principal。
+//   ROLES   身份：student teacher groupLeader headTeacher dormManager admin principal
+//           admissionsTeacher。
 //           省略时用镜头自己标注的身份。
 //   SIZES   整屏尺寸，默认 1180x820 和 1024x768。想看首屏以下的内容就把高度加大，
 //           例如 1180x2400，左导航会跟着拉长，内容区一次显示更多。高度超过 1200
@@ -811,6 +812,66 @@ final _shots = <_Shot>[
     steps: ['=准考证', '=身份证', '=炭笔', '=可塑橡皮', 'scroll:-600'],
   ),
 
+  // 招生：招生老师的工作台、线索详情、新增线索；校长看到的是只读的招生数据。
+  const _Shot(
+    'admissions',
+    '/admissions',
+    roles: ['admissionsTeacher', 'principal'],
+  ),
+  const _Shot(
+    'admissions-lead',
+    '/admissions',
+    roles: ['admissionsTeacher', 'principal'],
+    steps: ['顾以宁'],
+  ),
+  // 三轮都用完、暂缓中的一条：没有表单，底部是登记成交和标记无效。
+  const _Shot(
+    'admissions-lead-full',
+    '/admissions',
+    roles: ['admissionsTeacher'],
+    steps: ['=暂缓 1', '季清欢'],
+  ),
+  const _Shot(
+    'admissions-lead-won',
+    '/admissions',
+    roles: ['admissionsTeacher'],
+    steps: ['=已成交 2', '方亦舟'],
+  ),
+  // 从今日的「待跟进」带着阶段进来。
+  const _Shot(
+    'admissions-due',
+    '/admissions',
+    roles: ['admissionsTeacher'],
+    args: {'stage': 'due'},
+  ),
+  const _Shot(
+    'admissions-new',
+    '/admissions',
+    roles: ['admissionsTeacher'],
+    steps: ['新增线索'],
+  ),
+  const _Shot('today-admissions', '/today', roles: ['admissionsTeacher']),
+
+  // 学生问题：老师提出、学生在今日学习里看到、校长看全校统计。
+  const _Shot(
+    'issues',
+    '/learning-issues',
+    roles: ['student', 'teacher', 'principal'],
+  ),
+  const _Shot(
+    'issue-detail',
+    '/learning-issues',
+    roles: ['student', 'teacher'],
+    steps: ['明暗交界线不够稳定'],
+  ),
+  const _Shot(
+    'issue-new',
+    '/artworks',
+    args: {'artworkId': 'aw-lin-09'},
+    roles: ['teacher'],
+    steps: ['提出学生问题'],
+  ),
+
   // 保留页面，只作对照，不改
   const _Shot('ref-home', '/', roles: ['student', 'teacher']),
   // 群聊里的图片消息全屏查看（统一的看图页，坐标按 1180×820 取）。
@@ -848,6 +909,7 @@ const _accounts = <String, DemoAccount>{
   'dormManager': DemoAccounts.dormManager,
   'admin': DemoAccounts.admin,
   'principal': DemoAccounts.principal,
+  'admissionsTeacher': DemoAccounts.admissionsTeacher,
 };
 
 List<String> _list(String value, [String separator = ',']) => [

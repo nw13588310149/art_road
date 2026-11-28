@@ -1,3 +1,5 @@
+// 招生线索与学生问题：演示接口的权限、三轮沟通上限、采单校验、解决权限，以及它们在
+// 今日看板里的步骤。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_accounts.dart';
@@ -5,8 +7,10 @@ import 'package:the_road_of_art_flutter/core/demo/demo_backend.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_store.dart';
 import 'package:the_road_of_art_flutter/core/demo/fixtures/demo_fixtures.dart';
 import 'package:the_road_of_art_flutter/core/demo/fixtures/today/today_fixtures.dart';
-import 'package:the_road_of_art_flutter/features/today/data/today_models.dart';
 import 'package:the_road_of_art_flutter/core/demo/fixtures/today/today_support.dart';
+import 'package:the_road_of_art_flutter/features/admissions/data/admissions_models.dart';
+import 'package:the_road_of_art_flutter/features/learning_issues/data/learning_issue_models.dart';
+import 'package:the_road_of_art_flutter/features/today/data/today_models.dart';
 
 Future<dynamic> _call(
   String method,
@@ -31,8 +35,49 @@ Future<dynamic> _call(
 }
 
 Matcher _demoError(int code) => throwsA(
-      isA<DemoApiException>().having((error) => error.code, 'code', code),
+  isA<DemoApiException>().having((error) => error.code, 'code', code),
+);
+
+Future<AdmissionsOverview> _admissions(DemoAccount account) async =>
+    AdmissionsOverview.fromJson(
+      Map<String, dynamic>.from(
+        await _call('GET', '/app/admissions/overview', account) as Map,
+      ),
     );
+
+Future<LearningIssueSummary> _issues(DemoAccount account) async =>
+    LearningIssueSummary.fromJson(
+      Map<String, dynamic>.from(
+        await _call(
+              'GET',
+              '/app/learning-issues',
+              account,
+              router: DemoBackend.marking,
+            )
+            as Map,
+      ),
+    );
+
+Future<TodayBoard> _board(DemoAccount account) async => TodayBoard.fromJson(
+  await buildTodayBoard(
+    TodayContext(
+      DemoRequest(
+        method: 'POST',
+        path: '/app/today/board',
+        query: const <String, dynamic>{},
+        body: const <String, dynamic>{},
+        headers: <String, dynamic>{'app-token': account.token},
+      ),
+    ),
+  ),
+);
+
+Map<String, dynamic> _round(String summary, String outcome, String stage) => {
+  'summary': summary,
+  'outcome': outcome,
+  'stage': stage,
+  'nextAction': '安排下一次沟通',
+};
 
 void main() {
   setUpAll(registerDemoFixtures);
@@ -43,156 +88,254 @@ void main() {
     await DemoStore.reset();
   });
 
-  test('招生线索最多三轮沟通，校长可查看而学生无权查看', () async {
-    final first = await _call(
-      'GET',
-      '/app/admissions/overview',
-      DemoAccounts.admissionsTeacher,
-    ) as Map;
-    expect(first['total'], 4);
+  group('招生线索', () {
+    test('演示数据覆盖每个阶段，并且有超时和今天要跟进的线索', () async {
+      final overview = await _admissions(DemoAccounts.admissionsTeacher);
+      expect(overview.total, 12);
+      expect(overview.canEdit, isTrue);
+      for (final (stage, _) in admissionsStages) {
+        expect(overview.byStage[stage], greaterThan(0), reason: stage);
+      }
+      expect(overview.overdueCount, greaterThan(0));
+      expect(overview.funnel.map((s) => s.label), ['采单', '首次沟通', '约到访', '成交']);
+      expect(overview.funnel.first.count, overview.total);
+      expect(overview.funnel.last.count, overview.wonCount);
+      expect(overview.owners.single.name, DemoAccounts.admissionsTeacher.name);
+      for (final lead in overview.leads) {
+        expect(
+          lead.communicationCount,
+          lessThanOrEqualTo(admissionsMaxRounds),
+        );
+        if (lead.closed) expect(lead.followUpState, 'closed');
+      }
+    });
 
-    for (var round = 0; round < 2; round++) {
+    test('每条线索最多三轮沟通，结束后不能再记录', () async {
+      final teacher = DemoAccounts.admissionsTeacher;
+      const path = '/app/admissions/leads/lead-1001/communications';
+      await _call('POST', path, teacher, body: _round('了解基础', '继续了解', 'following'));
+      await _call('POST', path, teacher, body: _round('匹配方案', '已约到访', 'visit'));
+      final third = AdmissionsOverview.fromJson(
+        Map<String, dynamic>.from(
+          await _call(
+                'POST',
+                path,
+                teacher,
+                body: _round('到访后确认报名', '已报名', 'won'),
+              )
+              as Map,
+        ),
+      );
+      final lead = third.lead('lead-1001')!;
+      expect(lead.communicationCount, 3);
+      expect(lead.stage, 'won');
+      expect(lead.nextFollowUp, isEmpty);
+      expect(lead.canCommunicate, isFalse);
+      await expectLater(
+        _call('POST', path, teacher, body: _round('第四轮', '继续了解', 'following')),
+        _demoError(409),
+      );
+      await expectLater(
+        _call(
+          'POST',
+          '/app/admissions/leads/lead-1004/communications',
+          teacher,
+          body: const {'summary': ''},
+        ),
+        _demoError(400),
+      );
+    });
+
+    test('采单：校验手机号和来源，同一手机号不能重复录入', () async {
+      final teacher = DemoAccounts.admissionsTeacher;
+      const path = '/app/admissions/leads';
+      await expectLater(
+        _call('POST', path, teacher, body: const {
+          'name': '白若溪',
+          'mobile': '1390931',
+          'source': '线上咨询',
+        }),
+        _demoError(400),
+      );
+      await expectLater(
+        _call('POST', path, teacher, body: const {
+          'name': '白若溪',
+          'mobile': '13909310088',
+        }),
+        _demoError(400),
+      );
+      final created = await _call('POST', path, teacher, body: const {
+        'name': '白若溪',
+        'guardian': '白女士',
+        'mobile': '13909310088',
+        'source': '线上咨询',
+        'grade': '高一',
+      }) as Map;
+      final overview = AdmissionsOverview.fromJson(
+        Map<String, dynamic>.from(created),
+      );
+      final lead = overview.lead('${created['createdId']}')!;
+      expect(lead.stage, 'new');
+      expect(lead.followUpState, 'today');
+      expect(overview.total, 13);
+      await expectLater(
+        _call('POST', path, teacher, body: const {
+          'name': '重复',
+          'mobile': '13909310088',
+          'source': '线上咨询',
+        }),
+        _demoError(409),
+      );
+    });
+
+    test('校长只读，学生没有权限', () async {
+      final principal = await _admissions(DemoAccounts.principal);
+      expect(principal.total, 12);
+      expect(principal.canEdit, isFalse);
+      await expectLater(
+        _call(
+          'POST',
+          '/app/admissions/leads/lead-1001/update',
+          DemoAccounts.principal,
+          body: const {'stage': 'won'},
+        ),
+        _demoError(403),
+      );
+      await expectLater(
+        _call('GET', '/app/admissions/overview', DemoAccounts.student),
+        _demoError(403),
+      );
+    });
+
+    test('招生老师的今日工作：要跟进的线索是自动完成的事，记过一轮就算完成', () async {
+      final board = await _board(DemoAccounts.admissionsTeacher);
+      expect(board.title, '今日工作');
+      final follow = board.steps.where((s) => s.kind == 'follow').toList();
+      expect(follow, isNotEmpty);
+      expect(follow.every((s) => !s.manual), isTrue);
+      expect(follow.any((s) => s.status == TodayStepStatus.overdue), isTrue);
+      expect(board.steps.any((s) => s.kind == 'approval'), isFalse);
+      expect(board.chart('funnel'), isNotNull);
+
+      final step = follow.firstWhere((s) => s.id == 'lead:lead-1002');
+      expect(step.action!.route, '/admissions');
+      expect(step.action!.arguments, {'leadId': 'lead-1002'});
       await _call(
         'POST',
-        '/app/admissions/leads/lead-1004/communications',
+        '/app/admissions/leads/lead-1002/communications',
         DemoAccounts.admissionsTeacher,
-        body: <String, dynamic>{
-          'summary': '第 ${round + 1} 轮沟通记录',
-          'purpose': round == 0 ? '需求了解' : '方案匹配',
-          'outcome': '继续了解',
-          'nextAction': '安排下一次沟通',
-          'stage': 'following',
-          'intent': '继续了解',
-        },
+        body: _round('首次联系，家长寒假有时间', '继续了解', 'following'),
       );
-    }
-    await _call(
-      'POST',
-      '/app/admissions/leads/lead-1004/communications',
-      DemoAccounts.admissionsTeacher,
-      body: <String, dynamic>{
-        'summary': '第 3 轮沟通记录',
-        'purpose': '确认下一步',
-        'outcome': '已报名',
-        'nextAction': '完成入班交接',
-        'stage': 'won',
-        'intent': '已报名',
-      },
-    );
-    await expectLater(
-      _call(
-        'POST',
-        '/app/admissions/leads/lead-1004/communications',
-        DemoAccounts.admissionsTeacher,
-        body: <String, dynamic>{'summary': '超出的第 4 轮'},
-      ),
-      _demoError(500),
-    );
-
-    final principal = await _call(
-      'GET',
-      '/app/admissions/overview',
-      DemoAccounts.principal,
-    ) as Map;
-    expect(principal['wonCount'], 2);
-    await expectLater(
-      _call(
-        'GET',
-        '/app/admissions/overview',
-        DemoAccounts.student,
-      ),
-      _demoError(403),
-    );
+      final after = await _board(DemoAccounts.admissionsTeacher);
+      expect(
+        after.steps.firstWhere((s) => s.id == 'lead:lead-1002').done,
+        isTrue,
+      );
+    });
   });
 
-  test('学生问题按身份隔离，教师可解决自己的问题，校长可看全校统计', () async {
-    final teacherIssue = await _call(
-      'POST',
-      '/app/learning-issues',
-      DemoAccounts.teacher,
-      router: DemoBackend.marking,
-      body: <String, dynamic>{
-        'studentId': '900001',
-        'subject': '素描',
-        'title': '构图主次需要加强',
-        'observation': '主体和背景的边缘关系接近。',
-        'suggestion': '完成一张构图练习后复查。',
-        'sourceType': 'artwork',
-        'sourceId': 'art-1001',
-        'sourceTitle': '几何体明暗关系',
-        'reviewAt': '2026-12-04',
-      },
-    ) as Map;
-    expect(teacherIssue['openCount'], 2);
+  group('学生问题', () {
+    test('学生只看自己的，老师只看自己提的，校长看全部；姓名和名册一致', () async {
+      final student = await _issues(DemoAccounts.student);
+      expect(student.issues, isNotEmpty);
+      expect(student.issues.every((i) => i.studentName == '林小雨'), isTrue);
+      expect(student.issues.every((i) => !i.canResolve), isTrue);
 
-    final student = await _call(
-      'GET',
-      '/app/learning-issues',
-      DemoAccounts.student,
-      router: DemoBackend.marking,
-    ) as Map;
-    expect(student['issues'], everyElement(predicate<Map>((row) => row['studentId'] == '900001')));
+      final teacher = await _issues(DemoAccounts.teacher);
+      expect(teacher.issues.every((i) => i.teacherName == '李静'), isTrue);
+      expect(teacher.dueCount, 1);
+      expect(
+        teacher.issues.firstWhere((i) => i.id == 'issue-1003').studentName,
+        '林小舟',
+      );
+      expect(
+        teacher.issues.where((i) => !i.resolved).every((i) => i.canResolve),
+        isTrue,
+      );
 
-    final teacher = await _call(
-      'GET',
-      '/app/learning-issues',
-      DemoAccounts.teacher,
-      router: DemoBackend.marking,
-    ) as Map;
-    expect(teacher['issues'], everyElement(predicate<Map>((row) => row['teacherId'] == 't-1')));
+      final principal = await _issues(DemoAccounts.principal);
+      expect(principal.total, 6);
+      expect(principal.teachers.map((t) => t.name), contains('赵雪'));
+      expect(
+        await _issues(DemoAccounts.admissionsTeacher),
+        isA<LearningIssueSummary>().having((s) => s.total, 'total', 0),
+      );
+    });
 
-    await _call(
-      'POST',
-      '/app/learning-issues/issue-1001/resolve',
-      DemoAccounts.teacher,
-      router: DemoBackend.marking,
-      body: <String, dynamic>{'note': '复查练习后已经稳定。'},
-    );
-    await expectLater(
-      _call(
+    test('老师提出问题后返回自己的全部问题；只能解决自己提的', () async {
+      final created = LearningIssueSummary.fromJson(
+        Map<String, dynamic>.from(
+          await _call(
+                'POST',
+                '/app/learning-issues',
+                DemoAccounts.teacher,
+                router: DemoBackend.marking,
+                body: const {
+                  'studentId': '900001',
+                  'subject': '素描',
+                  'title': '构图主次需要加强',
+                  'suggestion': '完成一张构图练习后复查。',
+                  'sourceType': 'artwork',
+                  'sourceId': 'aw-lin-09',
+                  'sourceTitle': '石膏头像结构练习',
+                },
+              )
+              as Map,
+        ),
+      );
+      expect(created.total, 4);
+      expect(created.openCount, 3);
+      expect(created.issues.first.reviewAt, isNotEmpty);
+
+      await _call(
         'POST',
-        '/app/learning-issues/issue-1002/resolve',
+        '/app/learning-issues/issue-1001/resolve',
         DemoAccounts.teacher,
         router: DemoBackend.marking,
-        body: <String, dynamic>{'note': '无权处理别的老师的问题'},
-      ),
-      _demoError(403),
-    );
+        body: const {'note': '复查练习后已经稳定。'},
+      );
+      await expectLater(
+        _call(
+          'POST',
+          '/app/learning-issues/issue-1002/resolve',
+          DemoAccounts.teacher,
+          router: DemoBackend.marking,
+        ),
+        _demoError(403),
+      );
+      await expectLater(
+        _call(
+          'POST',
+          '/app/learning-issues',
+          DemoAccounts.student,
+          router: DemoBackend.marking,
+          body: const {'studentId': '900001', 'title': 'x', 'suggestion': 'y'},
+        ),
+        _demoError(403),
+      );
 
-    final principal = await _call(
-      'GET',
-      '/app/learning-issues',
-      DemoAccounts.principal,
-      router: DemoBackend.marking,
-    ) as Map;
-    expect(principal['total'], 4);
-    expect(principal['resolvedCount'], 2);
-  });
+      final principal = await _issues(DemoAccounts.principal);
+      expect(principal.total, 7);
+      expect(principal.resolvedCount, 3);
+      final student = await _issues(DemoAccounts.student);
+      final resolved = student.issues.firstWhere((i) => i.id == 'issue-1001');
+      expect(resolved.resolved, isTrue);
+      expect(resolved.resolutionNote, '复查练习后已经稳定。');
+    });
 
-  test('学生和教师今日看板包含待处理或待复查的问题', () async {
-    Future<TodayBoard> boardFor(DemoAccount account) async =>
-        TodayBoard.fromJson(
-          await buildTodayBoard(
-            TodayContext(
-              DemoRequest(
-                method: 'POST',
-                path: '/app/today/board',
-                query: const <String, dynamic>{},
-                body: const <String, dynamic>{},
-                headers: <String, dynamic>{'app-token': account.token},
-              ),
-            ),
-          ),
-        );
+    test('学生的今日学习有一件练习，老师的今日工作有到期的复查', () async {
+      final student = await _board(DemoAccounts.student);
+      final practice = student.steps.firstWhere(
+        (s) => s.id == 'learning-issues',
+      );
+      expect(practice.title, contains('明暗交界线不够稳定'));
+      expect(practice.action!.route, '/learning-issues');
 
-    final studentSteps = (await boardFor(DemoAccounts.student)).steps;
-    expect(studentSteps.any((step) => step.id == 'learning-issues'), isTrue);
-    expect(
-      studentSteps.firstWhere((step) => step.id == 'learning-issues').action!.route,
-      '/learning-issues',
-    );
-
-    final teacherSteps = (await boardFor(DemoAccounts.teacher)).steps;
-    expect(teacherSteps.any((step) => step.id == 'learning-issues'), isTrue);
+      final teacher = await _board(DemoAccounts.teacher);
+      final review = teacher.steps.firstWhere((s) => s.id == 'learning-issues');
+      expect(review.title, '复查学生问题');
+      expect(review.detail, contains('林小舟'));
+      expect(review.manual, isFalse);
+    });
   });
 }

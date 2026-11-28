@@ -17,6 +17,7 @@ class DesignSystemPage extends StatefulWidget {
 class _DesignSystemPageState extends State<DesignSystemPage> {
   String _pageView = 'library';
   String _pageFilter = 'all';
+  String _formGrade = '高一';
   String _pageScope = 'all';
   String _view = 'all';
   String _range = 'week';
@@ -196,6 +197,18 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
           ],
           value: _pageFilter,
           onChanged: (value) => setState(() => _pageFilter = value),
+        ),
+        const SizedBox(height: AppSpace.s16),
+        // 表单里不是输入框的字段（一组胶囊选项）用 AppFieldLabel 写字段名。
+        const AppFieldLabel('年级', required: true),
+        AppFilterBar<String>(
+          items: const [
+            AppFilterItem(value: '高一', label: '高一'),
+            AppFilterItem(value: '高二', label: '高二'),
+            AppFilterItem(value: '高三', label: '高三'),
+          ],
+          value: _formGrade,
+          onChanged: (value) => setState(() => _formGrade = value),
         ),
         const SizedBox(height: AppSpace.s24),
         const AppRule(),

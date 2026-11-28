@@ -1,299 +1,370 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/router/route_paths.dart';
 import '../../../core/ui/ui.dart';
 import '../../shell/state/shell_controller.dart';
 import '../data/learning_issue_models.dart';
 import '../state/learning_issue_controller.dart';
+import 'learning_issue_drawer.dart';
+import 'learning_issue_parts.dart';
 
-class LearningIssuesPage extends ConsumerWidget {
+/// 学生问题（`/learning-issues`）：老师看自己提出的、校长看全校的，学生看「老师提出的问题」。
+/// 从「今日」的常用入口进来；问题本身在作品点评和月考讲评里提出。
+class LearningIssuesPage extends ConsumerStatefulWidget {
   const LearningIssuesPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final async = ref.watch(learningIssueSummaryProvider);
-    final role = ref.watch(shellControllerProvider.select((s) => s.user.role));
-    final canResolve = role == 'principal' ||
-        role == 'teacher' ||
-        role == 'headTeacher';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
-      child: async.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('问题列表加载失败：$error')),
-        data: (summary) => _LearningIssuesBody(
-          summary: summary,
-          canResolve: canResolve,
-        ),
-      ),
-    );
-  }
+  ConsumerState<LearningIssuesPage> createState() => _LearningIssuesPageState();
 }
 
-class _LearningIssuesBody extends StatelessWidget {
-  const _LearningIssuesBody({required this.summary, required this.canResolve});
+class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
+  final _search = TextEditingController();
 
-  final LearningIssueSummary summary;
-  final bool canResolve;
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  LearningIssueFilterController get _filter =>
+      ref.read(learningIssueFilterProvider.notifier);
+
+  void _clearSearch() {
+    _search.clear();
+    _filter.setKeyword('');
+  }
 
   @override
   Widget build(BuildContext context) {
-    final teachers = summary.byTeacher.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('学生问题', style: AppText.title24),
-        const SizedBox(height: 6),
-        Text('把作品和试卷中的表现转成可追踪的学习目标，复查后再标记解决。', style: AppText.body13),
-        const SizedBox(height: 20),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            _Stat(label: '提出问题', value: '${summary.total}', color: const Color(0xFF715EFE)),
-            _Stat(label: '待解决', value: '${summary.openCount}', color: const Color(0xFFFFA450)),
-            _Stat(label: '已解决', value: '${summary.resolvedCount}', color: const Color(0xFF2CC7B0)),
-            _Stat(label: '解决率', value: '${summary.resolutionRate}%', color: const Color(0xFF48A868)),
-          ],
-        ),
-        if (teachers.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Text('教师提出情况', style: AppText.title16),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final entry in teachers)
-                AppTag(label: '${entry.key}  ${entry.value} 个'),
+    final async = ref.watch(learningIssueSummaryProvider);
+    final summary = async.valueOrNull;
+    final filter = ref.watch(learningIssueFilterProvider);
+    final role = ref.watch(shellControllerProvider.select((s) => s.user.role));
+    final student = role == 'student';
+    final school = role == 'principal' || role == 'admin';
+    return AppPageBody(
+      builder: (context, wide) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppTitleBar(
+            title: student ? '老师提出的问题' : '学生问题',
+            tabs: AppViewTabs<String>(
+              items: const [
+                AppViewTab(value: 'open', label: '待解决'),
+                AppViewTab(value: 'resolved', label: '已解决'),
+                AppViewTab(value: 'all', label: '全部'),
+              ],
+              value: filter.view,
+              onChanged: _filter.setView,
+            ),
+            actions: [
+              if (!student && summary != null && summary.total > 0)
+                SizedBox(
+                  width: wide ? 260 : 220,
+                  child: AppSearchField(
+                    controller: _search,
+                    hint: school ? '搜索学生、问题、老师' : '搜索学生、问题',
+                    onChanged: _filter.setKeyword,
+                    onCleared: _clearSearch,
+                  ),
+                ),
             ],
           ),
-        ],
-        const SizedBox(height: 18),
-        Expanded(
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFE8EAF2)),
-            ),
-            child: ListView.separated(
-              padding: const EdgeInsets.all(14),
-              itemCount: summary.issues.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
-              itemBuilder: (_, index) => _IssueRow(
-                issue: summary.issues[index],
-                canResolve: canResolve,
+          const SizedBox(height: AppSpace.s24),
+          if (summary == null)
+            async.hasError
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 48),
+                    child: AppErrorState(
+                      title: '问题列表加载失败',
+                      description: '请检查网络后重试',
+                      onRetry: () =>
+                          ref.invalidate(learningIssueSummaryProvider),
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < 4; i++) ...[
+                        const AppRule(),
+                        const LearningIssueRowSkeleton(),
+                      ],
+                    ],
+                  )
+          else
+            _Columns(
+              wide: wide,
+              main: _list(summary, filter, student: student, school: school),
+              side: _IssueSide(
+                summary: summary,
+                student: student,
+                school: school,
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _list(
+    LearningIssueSummary summary,
+    LearningIssueFilter filter, {
+    required bool student,
+    required bool school,
+  }) {
+    final rows = ref.watch(visibleLearningIssuesProvider);
+    if (rows.isEmpty) return _empty(summary, filter, student: student);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final issue in rows) ...[
+          const AppRule(),
+          LearningIssueRow(
+            issue: issue,
+            showStudent: !student,
+            showTeacher: student || school,
+            onTap: () => showLearningIssueDrawer(
+              context,
+              issueId: issue.id,
+              student: student,
+            ),
           ),
-        ),
+        ],
+        const AppRule(),
+        const SizedBox(height: AppSpace.s16),
+        Text('已显示全部 ${rows.length} 个问题', style: AppText.caption12),
       ],
     );
   }
-}
 
-class _Stat extends StatelessWidget {
-  const _Stat({required this.label, required this.value, required this.color});
-
-  final String label;
-  final String value;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 150,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE8EAF2)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: AppText.caption12),
-          const SizedBox(height: 7),
-          Text(value, style: AppText.displayNumber(size: 24, color: color)),
-        ],
+  Widget _empty(
+    LearningIssueSummary summary,
+    LearningIssueFilter filter, {
+    required bool student,
+  }) {
+    final keyword = filter.keyword.trim();
+    final (title, description, action, onAction) = keyword.isNotEmpty
+        ? (
+            '没有找到与「$keyword」相关的问题',
+            '换个学生姓名或问题再搜。',
+            '清除搜索',
+            _clearSearch,
+          )
+        : summary.total == 0
+        ? (
+            student ? '老师还没有给你提出问题' : '还没有提出过问题',
+            student
+                ? '老师点评作品或讲评试卷时提出的问题，会出现在这里。'
+                : '点评作品、讲评月考试卷时，点「提出学生问题」给学生留一个学习目标。',
+            null,
+            null,
+          )
+        : filter.view == 'open'
+        ? (
+            '问题都解决了',
+            student ? '新的问题会出现在这里，也会出现在「今日学习」里。' : '复查后标记为已解决的问题在「已解决」里。',
+            '查看已解决',
+            () => _filter.setView('resolved'),
+          )
+        : (
+            '还没有已解决的问题',
+            '复查后标记为已解决的问题会出现在这里。',
+            '查看待解决',
+            () => _filter.setView('open'),
+          );
+    return Padding(
+      padding: const EdgeInsets.only(top: 40, bottom: 24),
+      child: AppEmptyState(
+        icon: Icons.track_changes_outlined,
+        title: title,
+        description: description,
+        actionLabel: action,
+        onAction: onAction,
       ),
     );
   }
 }
 
-class _IssueRow extends ConsumerWidget {
-  const _IssueRow({required this.issue, required this.canResolve});
+/// 侧栏：解决率和几个数；校长看各位老师；老师看在哪里提出；学生看怎么解决。
+class _IssueSide extends StatelessWidget {
+  const _IssueSide({
+    required this.summary,
+    required this.student,
+    required this.school,
+  });
 
-  final LearningIssue issue;
-  final bool canResolve;
+  final LearningIssueSummary summary;
+  final bool student;
+  final bool school;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return InkWell(
-      onTap: () => _showDetail(context, ref),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF8F8FC),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
           children: [
-            Icon(
-              issue.resolved ? Icons.check_circle_rounded : Icons.flag_rounded,
-              color: issue.resolved
-                  ? const Color(0xFF2CC7B0)
-                  : const Color(0xFFFFA450),
+            AppProgressRing(
+              value: summary.total == 0
+                  ? 0
+                  : summary.resolvedCount / summary.total,
+              size: 64,
+              semanticLabel: '解决率',
+              child: Text(
+                '${summary.resolutionRate}%',
+                style: AppText.number(size: 14),
+              ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpace.s16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${issue.studentName} · ${issue.subject} · ${issue.title}', style: AppText.body16),
-                  const SizedBox(height: 4),
-                  Text(issue.suggestion, style: AppText.body13),
-                  const SizedBox(height: 4),
+                  Text('解决率', style: AppText.body14),
                   Text(
-                    '${issue.teacherName} · ${issue.sourceTitle} · 复查 ${issue.reviewAt.isEmpty ? '待安排' : issue.reviewAt}',
+                    student
+                        ? '老师一共提出 ${summary.total} 个'
+                        : (school
+                              ? '全校老师一共提出 ${summary.total} 个'
+                              : '你一共提出 ${summary.total} 个'),
                     style: AppText.caption12,
                   ),
                 ],
               ),
             ),
-            AppStatusTag(
-              label: issue.resolved ? '已解决' : '待解决',
-              tone: issue.resolved ? AppTone.success : AppTone.warning,
-            ),
-            const SizedBox(width: 8),
-            const Icon(Icons.chevron_right_rounded),
           ],
         ),
-      ),
+        const SizedBox(height: AppSpace.s12),
+        const AppRule(),
+        AppStatRow(
+          label: '待解决',
+          value: '${summary.openCount}',
+          unit: '个',
+          caption: summary.dueCount > 0
+              ? '其中 ${summary.dueCount} 个到了复查时间'
+              : '都还没到复查时间',
+        ),
+        const AppRule(),
+        AppStatRow(
+          label: '已解决',
+          value: '${summary.resolvedCount}',
+          unit: '个',
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
+          child: AppRule(),
+        ),
+        if (school) ...[
+          const AppSectionTitle(title: '各位老师', note: '已解决 / 提出'),
+          const SizedBox(height: AppSpace.s4),
+          for (final teacher in summary.teachers)
+            SizedBox(
+              height: 36,
+              child: Row(
+                children: [
+                  Expanded(child: Text(teacher.name, style: AppText.body14)),
+                  Text(
+                    '${teacher.resolved} / ${teacher.total}',
+                    style: AppText.number(size: 14),
+                  ),
+                ],
+              ),
+            ),
+        ] else if (student) ...[
+          const AppSectionTitle(title: '怎么解决'),
+          const SizedBox(height: AppSpace.s8),
+          for (final (index, line) in const [
+            '先看清老师写的具体表现。',
+            '按学习建议完成课程或练习。',
+            '练好后请老师复查，老师确认后标记为已解决。',
+          ].indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.s8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 20,
+                    child: Text(
+                      '${index + 1}',
+                      style: AppText.number(
+                        size: 13,
+                        color: AppColors.textTertiary,
+                      ),
+                    ),
+                  ),
+                  Expanded(child: Text(line, style: AppText.body13)),
+                ],
+              ),
+            ),
+        ] else ...[
+          const AppSectionTitle(title: '在哪里提出'),
+          const SizedBox(height: AppSpace.s8),
+          Text(
+            '点评作品或讲评月考试卷时，选中一位学生，点「提出学生问题」。',
+            style: AppText.body13,
+          ),
+          const SizedBox(height: AppSpace.s4),
+          Transform.translate(
+            offset: const Offset(-AppSpace.s12, 0),
+            child: Row(
+              children: [
+                AppPlainButton(
+                  label: '去作品点评',
+                  onTap: () =>
+                      Navigator.of(context).pushNamed(RoutePaths.artworks),
+                ),
+                AppPlainButton(
+                  label: '去班级学情',
+                  onTap: () =>
+                      Navigator.of(context).pushNamed(RoutePaths.studyCenter),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
-  }
-
-  Future<void> _showDetail(BuildContext context, WidgetRef ref) async {
-    await showAppDialog<void>(
-      context: context,
-      builder: (_) => _IssueDetailDialog(
-        issue: issue,
-        canResolve: canResolve && !issue.resolved,
-      ),
-    );
-    ref.invalidate(learningIssueSummaryProvider);
   }
 }
 
-class _IssueDetailDialog extends ConsumerStatefulWidget {
-  const _IssueDetailDialog({required this.issue, required this.canResolve});
+/// 主栏加侧栏；主栏不足 480 时上下排。
+class _Columns extends StatelessWidget {
+  const _Columns({required this.wide, required this.main, required this.side});
 
-  final LearningIssue issue;
-  final bool canResolve;
-
-  @override
-  ConsumerState<_IssueDetailDialog> createState() => _IssueDetailDialogState();
-}
-
-class _IssueDetailDialogState extends ConsumerState<_IssueDetailDialog> {
-  final _note = TextEditingController();
-  bool _saving = false;
-  String _error = '';
-
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
+  final bool wide;
+  final Widget main;
+  final Widget side;
 
   @override
   Widget build(BuildContext context) {
-    final issue = widget.issue;
-    return AppDialog(
-      title: '${issue.studentName} · ${issue.title}',
-      message: '${issue.teacherName} · ${issue.sourceTitle}',
-      width: 600,
-      fillActions: false,
-      actions: [
-        AppButton(
-          label: '关闭',
-          variant: AppButtonVariant.secondary,
-          onTap: _saving ? null : () => Navigator.of(context).pop(),
-        ),
-        if (widget.canResolve)
-          AppButton(
-            label: '标记为已解决',
-            loading: _saving,
-            onTap: _resolve,
-          ),
-      ],
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _DetailLine(label: '表现', value: issue.observation),
-          const SizedBox(height: AppSpace.s12),
-          _DetailLine(label: '学习建议', value: issue.suggestion),
-          const SizedBox(height: AppSpace.s12),
-          _DetailLine(label: '来源', value: issue.sourceTitle),
-          if (issue.resolved) ...[
-            const SizedBox(height: AppSpace.s12),
-            _DetailLine(label: '解决说明', value: issue.resolutionNote),
-            if (issue.resolvedAt.isNotEmpty)
-              Text('解决时间：${issue.resolvedAt}', style: AppText.caption12),
-          ] else if (widget.canResolve) ...[
-            const SizedBox(height: AppSpace.s16),
-            AppInputField(
-              controller: _note,
-              label: '解决说明（可选）',
-              hint: '记录复查后看到的变化',
-              multiline: true,
-              minLines: 2,
-              maxLines: 4,
-              errorText: _error.isEmpty ? null : _error,
-            ),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final gap = AppPageBody.columnGap(wide);
+        final width = AppPageBody.sideWidth(wide);
+        if (box.maxWidth - gap - width < 480) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              main,
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
+                child: AppRule(),
+              ),
+              side,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: main),
+            SizedBox(width: gap),
+            SizedBox(width: width, child: side),
           ],
-        ],
-      ),
+        );
+      },
     );
   }
-
-  Future<void> _resolve() async {
-    setState(() {
-      _saving = true;
-      _error = '';
-    });
-    final error = await ref.read(learningIssueMutationProvider).resolve(
-          widget.issue.id,
-          _note.text.trim(),
-        );
-    if (!mounted) return;
-    if (error != null) {
-      setState(() {
-        _saving = false;
-        _error = error;
-      });
-      return;
-    }
-    ref.invalidate(learningIssueSummaryProvider);
-    Navigator.of(context).pop();
-  }
-}
-
-class _DetailLine extends StatelessWidget {
-  const _DetailLine({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: AppText.caption12),
-          const SizedBox(height: 4),
-          Text(value.isEmpty ? '未填写' : value, style: AppText.body14),
-        ],
-      );
 }

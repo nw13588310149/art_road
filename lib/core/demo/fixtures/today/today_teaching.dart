@@ -40,7 +40,7 @@ Future<Json> buildTeacherToday(TodayContext ctx, {required bool leader}) async {
     ..._reviewSteps(ctx, stats),
     if (leader) ..._leadSteps(lead),
     ..._followSteps(attention),
-    ..._issueSteps(issues),
+    ..._issueSteps(ctx, issues),
     _prepStep(ctx),
   ];
 
@@ -559,28 +559,30 @@ List<Json> _followSteps(List<Json> attention) => [
     ),
 ];
 
-List<Json> _issueSteps(List<Json> issues) {
-  final open = issues.where((item) => todayText(item['status']) == 'open').toList();
-  if (open.isEmpty) return const <Json>[];
+/// 到了复查时间的学生问题：复查后标记为已解决，数量减少就算进度。
+List<Json> _issueSteps(TodayContext ctx, List<Json> issues) {
+  final due = [
+    for (final item in issues)
+      if (todayText(item['reviewState']) == 'due') item,
+  ];
+  final names = {for (final item in due) todayText(item['studentName'])};
   return [
-    todayStep(
+    ?todayCountStep(
+      ctx,
       id: 'learning-issues',
       kind: 'follow',
       title: '复查学生问题',
-      detail: '你提出的 ${open.length} 个问题还有待复查，确认变化后更新状态',
-      slot: 'afternoon',
-      required: false,
-      manual: true,
-      minutes: 15,
-      tag: '待复查 ${open.length} 个',
-      tagTone: 'warning',
+      detail: '${names.take(3).join('、')}的问题到了约定的复查时间',
+      doneDetail: '到期的问题都复查完了',
+      unit: '个',
+      current: due.length,
       source: '学生问题',
       guide: const [
-        '打开问题列表，查看学生当前的练习或作品表现。',
-        '确认问题已经达到阶段目标后，写下复查说明。',
-        '点「标记为已解决」，学生的问题状态会同步更新。',
+        '点「去复查」打开问题，看学生最近的作品或练习。',
+        '问题解决了就写一句复查说明，标记为已解决，学生会看到。',
+        '还没解决的，和学生约下一次复查。',
       ],
-      action: actionRoute('查看问题', '/learning-issues'),
+      action: actionRoute('去复查', '/learning-issues'),
     ),
   ];
 }

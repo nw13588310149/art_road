@@ -2,7 +2,7 @@
 
 ## Product
 - 美育集: a landscape iPad app for art-exam (美术艺考) students, studio teachers and studio staff, built around the marking system (阅卷系统).
-- The iPad build supports both real school accounts and seven local demo identities. The app name is 「美育集」. The logo is the ArtEd.Hub / 美育集 lockup in `assets/images/brand/meiyuji_logo.png`; the square app icon uses the 「美育集」 wordmark.
+- The iPad build supports both real school accounts and eight local demo identities. The app name is 「美育集」. The logo is the ArtEd.Hub / 美育集 lockup in `assets/images/brand/meiyuji_logo.png`; the square app icon uses the 「美育集」 wordmark.
 - Product plan and implementation: `docs/美育集3.1产品与交互方案.md`, `docs/美育集3.0产品方案.md`, `docs/美育集3.0实施规格.md`. Design rules and component library: `docs/设计规范.md`. Backend gaps before going live: `docs/后端缺口清单.md`. Run instructions and demo accounts: `README.md`. Audit findings and fix records: `docs/走查问题清单.md`, `docs/走查/`.
 
 ## Current Rules
@@ -19,7 +19,7 @@
 - Every API the app calls must have a demo fixture with art-themed data, and demo data must stay consistent across modules (same students, teachers, exams, timetable, counts and scores). Demo times go through `DemoClock` so they land in daytime.
 - Pages fall into two groups with different visual rules. Check which group a page is in before changing how it looks:
   - Kept pages preserve the read-only music reference implementation: page-specific font sizes, weights, dimensions, assets and interactions take priority over the generic token restrictions below. Keep art branding, art content, current routes and working state contracts. Do not restyle them. They are 首页 (`/`), 小美同学 (`/personal-Ai`), 校园资料 (`/school` and its sub pages), 我的云盘 (`/courseware`), 视频中心 (`/video-tutorial`), 智慧校园 (`/smart-campus`), 校圈 (`/circle`), 个人中心 and its sub pages, 我的笔记, 我的收藏, 题库, 资讯, 操作指南, 意见反馈, the login / register / reset pages, and the shell itself (left nav, top bar, notices).
-  - New art pages share one visual language of their own and are being moved to it page by page: 今日 (`/today`), 电子书刊 (`/ebooks`), 素材中心 (`/gallery`), 优秀课件 (`/micro-lessons`), 集市 (`/market`), 学情 (`/study`, including the principal's 全校学情), 教学报告 (`/teaching-overview`), 作品 (`/artworks`, `/artworks/excellent`, `/artworks/lead-reviews`) and 画室工具箱 (`/toolbox` with its 17 tools). The floating tool rail and 小画 keep their current look unless the user asks.
+  - New art pages share one visual language of their own and are being moved to it page by page: 今日 (`/today`), 电子书刊 (`/ebooks`), 素材中心 (`/gallery`), 优秀课件 (`/micro-lessons`), 集市 (`/market`), 学情 (`/study`, including the principal's 全校学情), 教学报告 (`/teaching-overview`), 作品 (`/artworks`, `/artworks/excellent`, `/artworks/lead-reviews`), 画室工具箱 (`/toolbox` with its 17 tools), 招生 (`/admissions`) and 学生问题 (`/learning-issues`). The floating tool rail and 小画 keep their current look unless the user asks.
   - UI work on a new art page follows the UI partner skill in `.cursor/skills/ui-partner/SKILL.md`: look at the rendered page first, then change it, then look again. The visual language is `docs/新页面设计语言.md`; progress per page is in `docs/走查/新页面统一进度.md`.
   - Kept pages also use `lib/core/ui`, so the default look of an existing kit component or color token must not change. Add a new component or a new variant instead.
   - Exception approved by Gary: tapping an image anywhere, kept pages included, opens the shared full-screen viewer `showImageGallery` (`lib/core/widgets/image_gallery_viewer.dart`). Only the viewer follows the new-page language on kept pages. Its art tool bar lives in `art_toolbox/ui/viewer` and is injected through `imageViewerToolkitProvider` (overridden in `main.dart` and `tool/qa/page_preview_test.dart`), so `lib/core` does not import features. Face and ID photos pass `tools: false`. The floating tool rail hides on `imageViewerRouteName`.
@@ -43,7 +43,8 @@
 - Left nav keeps 首页、今日、小美同学、学情（教职）、电子书刊、校园资料（学校开启时）、优秀课件、素材中心、我的云盘、视频中心、智慧校园、个人中心, plus a fixed footer 「意见反馈」.
   - 今日 sits right below 首页: students see 「今日学习」, staff see 「今日工作」 (`todayNavLabel`). Its badge is the number of pending items (`todayPendingCountProvider`, applied in `ShellScaffold`).
   - 电子书刊 sits above 校园资料 and opens `/ebooks` (书库 / 我的书架). 优秀课件 sits below 校园资料 and opens `/micro-lessons`. 素材中心 sits below 优秀课件 and opens `/gallery`.
-  - Staff see 班级学情 and the principal sees 全校学情; students open 学情 from the home quick actions; dorm managers do not see 学情.
+  - Staff see 班级学情 and the principal sees 全校学情; students open 学情 from the home quick actions; dorm managers and admissions teachers do not see 学情.
+  - Admissions teachers get 「招生工作台」 (`/admissions`) right below 今日 instead, so they also have twelve items. The principal opens the read-only 招生数据 from the 教学报表 list in 全校学情.
   - 我的笔记 and 我的收藏 open from 个人中心 and highlight it. Staff have twelve items, which fit 1180×820 and 1024×768 without scrolling; move an entry elsewhere before adding a thirteenth.
 
 ## Architecture
@@ -55,6 +56,10 @@
   - `/toolbox` → `ArtToolboxPage` (`tool`, `imageUrl`, `title`); `tool` is an `ArtTool.key` from `art_toolbox/data/toolbox_catalog.dart` (17 tools in three groups). Other modules deep-link by key, so never rename an existing key.
   - `/ebooks` → `EbooksPage` (`bookId`)
   - `/micro-lessons` → `LearningTopicsPage`; `/market` → `MarketplacePage` (creative_hub data/state/ui).
+  - `/admissions` → `AdmissionsPage` (`leadId`, `stage`, `create: true`); `stage: 'due'` filters to overdue and today's follow-ups.
+  - `/learning-issues` → `LearningIssuesPage` (no arguments; it highlights 今日, where its shortcut lives).
+- 招生 (`admissions`): leads go from 采单 to 成交 with at most three rounds of communication (需求了解 / 方案匹配 / 确认意向); the fixture rejects a fourth. `GET /app/admissions/overview` returns the leads with a server-computed `followUpState`, the cumulative funnel, sources, per-owner stats, the last-seven-day numbers and `canEdit` (admissions teacher only; admins and the principal read). Writes (`POST /leads`, `/leads/{id}/communications`, `/leads/{id}/update`) return the whole overview. The admissions teacher's 今日工作 (`today_admissions.dart`) turns each overdue or due-today lead into an automatic step that is done once a round is recorded that day.
+- 学生问题 (`learning_issues`): teachers raise an issue from the artwork review workspace or the critique workspace (`showLearningIssueCreateDrawer`), students see theirs, teachers see the ones they raised, admins and the principal see all. Each row carries `reviewState` (`open` / `due` / `resolved`) and `canResolve` from the API; only the raising teacher or the principal can resolve. Students get a Today step 「按老师的建议练习」 (kind `issue`); teachers get a count step 「复查学生问题」 for issues past their review date.
 - Creative Hub fixtures use DemoStore for topics, resources, listings, per-user favorites and immutable order snapshots. Purchases are explicitly demo transactions.
 - Artwork teacher reviews are independent per assigned teacher; `teacherStageComplete` gates leader review. Principal scores remain separate from the teaching reference score.
 - Pins (定点点评) carry a student `response` (`FIXED` / `UNCLEAR`) set through `POST /app/artworks/{id}/marks/respond`; only a change to `UNCLEAR` notifies the teacher. A resubmitted version shows the previous version's pins read-only with a focused before/after compare.
@@ -86,7 +91,7 @@
 - Generic modules kept from the original platform and art-ified: `ai_chat`, `courseware` (incl. cloud drive), `video_tutorial`, `my_notes`, `my_collection`, `quiz_practice`, `circle`, `school`, `smart_campus`, `personal_center`, `help_guide`, `feedback`, `consultation`.
 
 ## Demo Mode
-- Select the data source per account. Login, SMS and password recovery recognize the seven exact demo mobiles. Authenticated feature requests and socket connections use the current session. Keep real accounts on the configured backend even when the server is unavailable. `main.dart` initializes the demo fixtures before `runApp`.
+- Select the data source per account. Login, SMS and password recovery recognize the eight exact demo mobiles. Authenticated feature requests and socket connections use the current session. Keep real accounts on the configured backend even when the server is unavailable. `main.dart` initializes the demo fixtures before `runApp`.
 - Each `ApiClient` gets a `DemoApiInterceptor` that answers through a `DemoRouter` (`DemoBackend.platform` / `DemoBackend.marking`):
   - handlers return the `data` payload; the interceptor wraps `{code: 0, msg: 'ok', data}`;
   - throw `DemoApiException` for business errors;
@@ -96,7 +101,7 @@
 - `DemoStore` (memory + SharedPreferences, key prefix `demo_store:`) holds all writable demo state. `DemoStore.reset()` restores the seeds and is wired to 「重置演示数据」 on the login page, so never keep mutable demo state in static fields.
 - `DemoMedia`: on io a loopback HTTP server serves bundled assets (`/a/<asset>`) and uploads (`/f/<id>`, with Range support); on web it uses asset URLs and blob URLs (blob uploads don't survive a reload). Reference assets as `asset:assets/demo/...` and resolve them with `DemoMedia.url`.
 - `DemoSocketBridge` injects frames into `ChatSocketService`: AI streaming (type 10004 deltas + 10005 final) and chat pushes (type 2001).
-- Identity: `DemoAccounts` (student / teacher / head teacher / dorm manager / admin / principal, mobiles 13809310001–06, plus the group leader 张明远 on 13809310012). Tokens look like `demo.<role>.<mobile>`; resolve them with `DemoAccounts.fromToken`.
+- Identity: `DemoAccounts` (student / teacher / head teacher / dorm manager / admin / principal / admissions teacher, mobiles 13809310001–07, plus the group leader 张明远 on 13809310012). Tokens look like `demo.<role>.<mobile>`; resolve them with `DemoAccounts.fromToken`.
   - A group leader (教学组长) is a teacher with leader rights, not a backend role: `myInfo.user.role` stays `teacher` and `myInfo.user.groupLeader.subjects` lists the subjects they lead (`ShellUser.groupLeaderSubjects`). Branch on `DemoRole.teaches` / `DemoRole.managesSchool` in fixtures instead of comparing single roles.
   - The principal (`principal`) sees all three campuses, shares the admin console in 智慧校园 and owns the 校长信箱 inbox.
 - Data:

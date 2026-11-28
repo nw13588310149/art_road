@@ -36,6 +36,8 @@ const Map<String, String?> _ownerRoutes = {
   // 作品相关二级页：从作品档案 / 首页入口进入，不高亮侧栏。
   RoutePaths.excellentArtworks: null,
   RoutePaths.leadReviews: null,
+  // 学生问题从「今日」的常用入口进入，打开时高亮「今日」。
+  RoutePaths.learningIssues: RoutePaths.today,
 };
 
 String _pathOf(String route) {

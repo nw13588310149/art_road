@@ -234,7 +234,11 @@ Future<Json> buildStudentToday(TodayContext ctx) async {
       todayShortcut('我的课表', 'schedule', actionSchedule('我的课表')),
       todayShortcut('上传作品', 'upload', actionRoute('上传作品', '/artworks')),
       todayShortcut('请假', 'leave', actionCampus('请假', 'studentLeave')),
-      todayShortcut('老师给你的问题', 'issues', actionRoute('老师给你的问题', '/learning-issues')),
+      todayShortcut(
+        '老师提出的问题',
+        'issues',
+        actionRoute('老师提出的问题', '/learning-issues'),
+      ),
       todayShortcut('我的笔记', 'notes', actionRoute('我的笔记', '/my-notes')),
       todayShortcut('我的收藏', 'favorite', actionRoute('我的收藏', '/my-collection')),
     ],
@@ -592,18 +596,18 @@ List<Json> _issueSteps(List<Json> issues) {
   return [
     todayStep(
       id: 'learning-issues',
-      kind: 'follow',
-      title: '查看老师提出的问题',
-      detail: open.length == 1
-          ? todayText(first['suggestion'])
-          : '有 ${open.length} 个问题待按建议练习，复查后老师会更新状态',
+      kind: 'issue',
+      title: open.length == 1
+          ? '按老师的建议练习：${first['title']}'
+          : '按老师的建议练习（${open.length} 个问题）',
+      detail: todayText(first['suggestion']),
       slot: 'anytime',
       required: false,
       manual: true,
       minutes: 15,
-      tag: '待解决 ${open.length} 个',
-      tagTone: 'warning',
-      source: '老师的作品或试卷点评',
+      tag: todayText(first['subject']),
+      subject: todayText(first['subject']),
+      source: '${todayText(first['teacherName'])}老师提出的问题',
       guide: const [
         '打开问题列表，先看老师记录的具体表现。',
         '按学习建议完成对应课程或练习。',

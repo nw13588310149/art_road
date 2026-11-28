@@ -125,20 +125,21 @@ class _SelectedPaper extends StatelessWidget {
           ],
         ),
         if (meta.isNotEmpty) Text(meta, style: AppText.caption12),
-        if (board.canEdit) ...[
-          const SizedBox(height: AppSpace.s8),
+        if (board.canEdit && state.selectedMark == null)
           Align(
             alignment: Alignment.centerLeft,
-            child: AppButton(
-              label: '提出学生问题',
-              icon: Icons.flag_outlined,
-              variant: AppButtonVariant.secondary,
-              size: AppButtonSize.sm,
-              onTap: panel.onCreateIssue,
+            child: Transform.translate(
+              offset: const Offset(-AppSpace.s12, 0),
+              child: AppPlainButton(
+                label: '提出学生问题',
+                icon: Icons.flag_outlined,
+                semanticLabel: '给${candidate.studentName}提出学生问题',
+                onTap: panel.onCreateIssue,
+              ),
             ),
-          ),
-        ],
-        const SizedBox(height: AppSpace.s12),
+          )
+        else
+          const SizedBox(height: AppSpace.s12),
         if (draft == null)
           _AddActions(
             board: board,

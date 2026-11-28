@@ -980,27 +980,40 @@ export const ROLES = [
     chip: '招生老师 · 周老师',
     steps: [
       homeStep,
+      // 招生老师的今日工作是自己的看板：要跟进的线索和转化漏斗，没有管理员的审批。
       todayStep('今日工作', [
-        { check: /今日课程|待审批|全校今日课程/ },
+        { check: /今天要跟进/ }, { check: /转化漏斗/ },
+        { check: /审批教职工请假/, absent: true },
       ]),
       {
         id: 'admissions',
         route: '/admissions',
         actions: [
-          { check: '招生工作台' },
-          { check: '全部线索' },
-          { check: '阶段分布' },
-          { check: '线索池' },
+          { check: '招生工作台', role: 'heading' },
+          { check: /^全部 \d+$/ },
+          { check: /下一位/ },
+          { check: '去跟进', role: 'button' },
+          { check: '转化漏斗' },
         ],
       },
       {
         id: 'admissions-lead',
         route: '/admissions',
         actions: [
-          { click: /陈思远/, after: 1000 },
-          { check: '沟通时间线' },
-          { check: '第 2 轮沟通' },
-          { check: '保存本轮沟通', role: 'button' },
+          { click: /顾以宁/, after: 1000 },
+          { check: '沟通记录' },
+          { check: '第 2 轮 · 方案匹配' },
+          { check: '保存第 2 轮沟通', role: 'button' },
+        ],
+      },
+      {
+        id: 'admissions-new',
+        route: '/admissions',
+        actions: [
+          { click: /^新增线索$/, after: 1000 },
+          { check: '学生和家长' },
+          { check: '来源渠道' },
+          { check: '保存线索', role: 'button' },
         ],
       },
       guideStep,
@@ -1014,20 +1027,31 @@ for (const id of ['student', 'teacher', 'headTeacher', 'principal']) {
     id: 'learning-issues',
     route: '/learning-issues',
     actions: [
-      { check: '学生问题' },
-      { check: '已解决' },
+      { check: id === 'student' ? '老师提出的问题' : '学生问题', role: 'heading' },
+      { check: '解决率' },
     ],
   });
 }
+
+ROLES.find((role) => role.id === 'teacher').steps.push({
+  id: 'learning-issue-detail',
+  route: '/learning-issues',
+  actions: [
+    { click: /明暗交界线不够稳定/, after: 1000 },
+    { check: '学习建议' },
+    { check: '标记为已解决', role: 'button' },
+  ],
+});
 
 ROLES.find((role) => role.id === 'principal').steps.push({
   id: 'admissions-principal',
   route: '/admissions',
   actions: [
-    { check: '招生数据' },
-    { click: /陈思远/, after: 800 },
-    { check: '校长端只读查看线索' },
-    { check: '保存本轮沟通', absent: true },
+    { check: '招生数据', role: 'heading' },
+    { check: '招生老师' },
+    { click: /顾以宁/, after: 800 },
+    { check: '只读查看，线索由招生老师跟进。' },
+    { check: /保存第/, absent: true },
   ],
 });
 

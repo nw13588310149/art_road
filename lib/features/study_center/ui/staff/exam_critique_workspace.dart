@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/art/art_tokens.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../artworks/data/artwork_models.dart';
-import '../../../learning_issues/ui/learning_issue_create_dialog.dart';
+import '../../../learning_issues/ui/learning_issue_create_drawer.dart';
 import '../../data/exam_critique_models.dart';
 import '../../state/exam_critique_controller.dart';
 import '../paper/study_paper_compare.dart';
@@ -199,7 +199,7 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
       AppToast.showError(context, '缺少学生档案，暂时不能提出问题');
       return;
     }
-    final created = await showLearningIssueCreateDialog(
+    final created = await showLearningIssueCreateDrawer(
       context,
       studentId: candidate.archiveId,
       studentName: candidate.studentName,

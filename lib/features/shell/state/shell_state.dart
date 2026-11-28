@@ -289,7 +289,8 @@ String todayNavLabel(String role) {
 /// 「今日」紧跟首页：学生显示「今日学习」，教职显示「今日工作」，身份未知时显示
 /// 「今日」；待处理事项数的角标由外壳按今日看板写入（见 `ShellScaffold`）。
 /// 学生的「学情」在首页快捷入口，不出现在侧栏。
-/// 教职显示「班级学情」，校长显示「全校学情」；宿管不查看学生成绩，不显示学情。
+/// 教职显示「班级学情」，校长显示「全校学情」；宿管和招生老师不查看学生成绩，不显示学情。
+/// 招生老师在「今日」下面多一项「招生工作台」。
 /// 校园资料随学校开关显示。电子书刊始终显示，位于校园资料上方，进入电子书刊的书库。
 /// 优秀课件始终显示，位于校园资料下方，进入知识点专题。
 /// 素材中心始终显示，位于优秀课件下方，进入范画库。
@@ -300,7 +301,10 @@ List<ShellNavItem> buildDefaultNavItems({
   String role = '',
 }) {
   final academic =
-      isStaff && role.trim().isNotEmpty && role.trim() != 'dormManager';
+      isStaff &&
+      role.trim().isNotEmpty &&
+      role.trim() != 'dormManager' &&
+      role.trim() != 'admissionsTeacher';
   return [
     const ShellNavItem(
       label: '首页',

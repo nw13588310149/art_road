@@ -9,7 +9,7 @@ import '../../../core/widgets/image_gallery_viewer.dart';
 import '../../smart_campus/ui/widgets/homework_voice_comment.dart';
 import '../data/artwork_models.dart';
 import '../data/artwork_rules.dart';
-import '../../learning_issues/ui/learning_issue_create_dialog.dart';
+import '../../learning_issues/ui/learning_issue_create_drawer.dart';
 import '../state/artwork_review_controller.dart';
 import '../state/artwork_tags_controller.dart';
 import '../state/principal_artwork_actions_controller.dart';
@@ -373,7 +373,7 @@ class _ArtworkReviewWorkspaceState
       AppToast.showError(context, '缺少学生档案，暂时不能提出问题');
       return;
     }
-    final created = await showLearningIssueCreateDialog(
+    final created = await showLearningIssueCreateDrawer(
       context,
       studentId: work.archiveId,
       studentName: work.studentName,
@@ -452,6 +452,16 @@ class _ArtworkReviewWorkspaceState
                       '提交于 ${ArtworkRules.shortTime(work.createTime)}',
                   ].where((s) => s.isNotEmpty).join(' · '),
             onBack: _back,
+            actions: [
+              if (detail != null && detail.canReview)
+                AppButton(
+                  label: '提出学生问题',
+                  icon: Icons.flag_outlined,
+                  variant: AppButtonVariant.secondary,
+                  size: AppButtonSize.sm,
+                  onTap: () => _createLearningIssue(detail),
+                ),
+            ],
           ),
           Expanded(
             child: detail == null
@@ -929,19 +939,6 @@ class _ArtworkReviewWorkspaceState
         : artworkDetailMarks(previous);
     return <Widget>[
       _StudentCard(detail: detail),
-      if (detail.canReview) ...[
-        const SizedBox(height: AppSpace.s8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: AppButton(
-            label: '提出学生问题',
-            icon: Icons.flag_outlined,
-            variant: AppButtonVariant.secondary,
-            size: AppButtonSize.sm,
-            onTap: () => _createLearningIssue(detail),
-          ),
-        ),
-      ],
       const SizedBox(height: 12),
       ArtworkReviewSummary(detail: detail),
       const SizedBox(height: AppSpace.s12),

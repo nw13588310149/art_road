@@ -100,6 +100,7 @@ IconData todayStepIcon(String kind) => switch (kind) {
   'practice' => Icons.timer_outlined,
   'reading' => Icons.menu_book_outlined,
   'critique' => Icons.record_voice_over_outlined,
+  'issue' => Icons.track_changes_outlined,
   'dorm' => Icons.bedtime_outlined,
   'review' => Icons.rate_review_outlined,
   'lead' => Icons.fact_check_outlined,
@@ -116,7 +117,7 @@ IconData todayStepIcon(String kind) => switch (kind) {
 /// 一件事的图标色调：上课紫，作品与点评粉，练习与沟通青，查寝与巡查琥珀，其余蓝。
 TodayTint todayStepTint(String kind) => switch (kind) {
   'lesson' => TodayTint.purple,
-  'homework' || 'revise' || 'review' || 'lead' || 'critique' =>
+  'homework' || 'revise' || 'review' || 'lead' || 'critique' || 'issue' =>
     TodayTint.pink,
   'approval' || 'supervise' => TodayTint.pink,
   'practice' || 'follow' || 'message' => TodayTint.teal,
@@ -132,6 +133,7 @@ String todayStepKindLabel(String kind) => switch (kind) {
   'practice' => '练习',
   'reading' => '阅读',
   'critique' => '讲评',
+  'issue' => '老师的建议',
   'dorm' => '查寝',
   'review' => '点评',
   'lead' => '复核',
@@ -175,6 +177,8 @@ IconData todayIcon(String name) => switch (name) {
   'history' => Icons.history_rounded,
   'audit' => Icons.edit_calendar_outlined,
   'mail' => Icons.mail_outline_rounded,
+  'leads' => Icons.person_add_alt_outlined,
+  'issues' => Icons.track_changes_outlined,
   _ => Icons.arrow_outward_rounded,
 };
 
@@ -215,6 +219,9 @@ IconData todayIcon(String name) => switch (name) {
       'chain' => (icon: Icons.account_tree_outlined, tint: TodayTint.pink),
       'campus' => (icon: Icons.apartment_rounded, tint: TodayTint.blue),
       'group' => (icon: Icons.groups_outlined, tint: TodayTint.blue),
+      'funnel' => (icon: Icons.filter_alt_outlined, tint: TodayTint.purple),
+      'leads' => (icon: Icons.person_add_alt_outlined, tint: TodayTint.teal),
+      'sources' => (icon: Icons.hub_outlined, tint: TodayTint.blue),
       _ => (icon: Icons.insights_outlined, tint: TodayTint.purple),
     };
 
