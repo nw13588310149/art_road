@@ -25,6 +25,7 @@ class AppDrawer extends StatelessWidget {
       AppSpace.s24,
       AppSpace.s24,
     ),
+    this.scrollable = true,
     this.onClose,
     super.key,
   });
@@ -37,6 +38,9 @@ class AppDrawer extends StatelessWidget {
   final List<Widget> actions;
   final double width;
   final EdgeInsetsGeometry padding;
+
+  /// 内容区是否由抽屉统一包一层滚动；内部自带消息列表与固定底栏的面板可传 false。
+  final bool scrollable;
 
   /// 默认关闭当前路由。
   final VoidCallback? onClose;
@@ -106,7 +110,9 @@ class AppDrawer extends StatelessWidget {
               ),
               const Divider(height: 1, thickness: 1, color: AppColors.lineSoft),
               Expanded(
-                child: SingleChildScrollView(padding: padding, child: child),
+                child: scrollable
+                    ? SingleChildScrollView(padding: padding, child: child)
+                    : Padding(padding: padding, child: child),
               ),
               if (actions.isNotEmpty) ...[
                 const Divider(
@@ -143,13 +149,14 @@ Future<T?> showAppDrawer<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool barrierDismissible = true,
+  Color barrierColor = AppColors.scrim,
 }) {
   final scale = DashboardScaleScope.maybeOf(context);
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: '关闭',
-    barrierColor: AppColors.scrim,
+    barrierColor: barrierColor,
     useRootNavigator: true,
     transitionDuration: AppMotion.overlay,
     pageBuilder: (dialogContext, animation, secondaryAnimation) {

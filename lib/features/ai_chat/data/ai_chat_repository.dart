@@ -61,6 +61,7 @@ class AiChatRepository {
     String? model,
     required String systemPrompt,
     List<Map<String, dynamic>> attachments = const [],
+    Map<String, dynamic>? imageContext,
   }) {
     final firstAttachment = attachments.isEmpty ? null : attachments.first;
     return client.post(
@@ -79,6 +80,7 @@ class AiChatRepository {
           'fileUrl': firstAttachment?['url'] ?? firstAttachment?['fileUrl'],
           'fileName': firstAttachment?['name'] ?? firstAttachment?['fileName'],
         },
+        'imageContext': ?imageContext,
       },
       timeout: const Duration(seconds: 120),
     );
@@ -96,4 +98,30 @@ class AiChatRepository {
       timeout: const Duration(seconds: 120),
     );
   }
+
+  /// 把已经上传的录音转成文字。
+  Future<String> transcribe(String path) async {
+    final response = await client.post(
+      '/app/user/chat-gpt/transcribe',
+      data: <String, dynamic>{'path': path},
+    );
+    if (!response.isSuccess) {
+      throw AiChatRepositoryException(response.displayMsg);
+    }
+    final data = response.data;
+    final text = data is Map ? '${data['text'] ?? ''}'.trim() : '';
+    if (text.isEmpty) {
+      throw const AiChatRepositoryException('没有识别到文字，请再说一次');
+    }
+    return text;
+  }
+}
+
+class AiChatRepositoryException implements Exception {
+  const AiChatRepositoryException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
 }

@@ -599,6 +599,12 @@ export const ROLES = [
         ],
       },
       {
+        id: 'gallery-image-ask', route: '/gallery', actions: [
+          /大卫石膏像 · 侧转头像/, /^全屏查看$/, /^问小美$/,
+          /^加强点$/, { check: /内容由 AI 生成/ },
+        ],
+      },
+      {
         id: 'gallery-toolbox-return', route: '/gallery', actions: [
           /大卫石膏像 · 侧转头像/, /^临摹网格$/,
           { check: /^构图网格$/ }, { check: /^大卫石膏像 · 侧转头像$/ },

@@ -19,6 +19,7 @@ import '../../shell/state/shell_controller.dart';
 import '../../wallet/ui/wallet_drawer.dart';
 import '../state/ai_chat_controller.dart';
 import '../state/ai_chat_state.dart';
+import 'widgets/ai_voice_input_button.dart';
 import 'package:the_road_of_art_flutter/core/theme/app_font.dart';
 
 const _border = Color(0xFFF3F2F3);
@@ -39,7 +40,7 @@ const _landingBottomPadding = 41.0;
 const _conversationBottomInset = 8.0;
 
 /// 每条生成的回答下面固定显示的标识。
-const _aiGeneratedNotice = '内容由 AI 生成，仅供参考，请以任课老师意见为准';
+const aiGeneratedNotice = '内容由 AI 生成，仅供参考，请以任课老师意见为准';
 
 /// 服务端的固定提示（暂未开通、生成失败）不是生成内容，不挂标识。
 const _serverNotices = <String>{'小美同学暂未开通，敬请期待。', '回复没有生成成功，请重新发送'};
@@ -80,7 +81,9 @@ const _toolShortcuts = <_AiToolShortcut>[
 ];
 
 class AiChatPage extends ConsumerStatefulWidget {
-  const AiChatPage({super.key});
+  const AiChatPage({this.sessionId, super.key});
+
+  final String? sessionId;
 
   @override
   ConsumerState<AiChatPage> createState() => _AiChatPageState();
@@ -119,7 +122,26 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
       ref
           .read(aiChatControllerProvider.notifier)
           .syncSessionsWithCurrentUser(userId);
+      final sessionId = widget.sessionId?.trim();
+      if (sessionId != null && sessionId.isNotEmpty) {
+        unawaited(
+          ref.read(aiChatControllerProvider.notifier).openSession(sessionId),
+        );
+      }
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant AiChatPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final sessionId = widget.sessionId?.trim();
+    if (sessionId != null &&
+        sessionId.isNotEmpty &&
+        sessionId != oldWidget.sessionId?.trim()) {
+      unawaited(
+        ref.read(aiChatControllerProvider.notifier).openSession(sessionId),
+      );
+    }
   }
 
   @override
@@ -1123,7 +1145,7 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
                   ),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
-                    child: _MessageText(
+                    child: AiChatAnswerText(
                       message.reasoning,
                       streaming: message.reasoningStreaming,
                       placeholder: '正在思考',
@@ -1156,7 +1178,7 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                  child: _MessageText(
+                  child: AiChatAnswerText(
                     message.text,
                     streaming: answerStreaming,
                     placeholder: '正在回复',
@@ -1176,7 +1198,7 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        _aiGeneratedNotice,
+                        aiGeneratedNotice,
                         style: TextStyle(
                           color: const Color(0xFF99A1AF),
                           fontSize: 12,
@@ -1367,6 +1389,11 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
                       iconLabelGap: 4,
                     ),
                     const Spacer(),
+                    AiVoiceInputButton(
+                      enabled: !state.sending && !state.uploadingAttachment,
+                      onText: _appendTranscription,
+                    ),
+                    const SizedBox(width: 8),
                     _iconButton(
                       iconAsset: AppAssets.aiChatAttach,
                       onTap: state.uploadingAttachment
@@ -1633,6 +1660,19 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
     _inputCtrl.text = prompt;
     _inputCtrl.selection = TextSelection.fromPosition(
       TextPosition(offset: _inputCtrl.text.length),
+    );
+    setState(() {});
+  }
+
+  void _appendTranscription(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    final current = _inputCtrl.text;
+    _inputCtrl.text = current.trim().isEmpty ? trimmed : '$current$trimmed';
+    _inputCtrl.selection = TextSelection.collapsed(
+      offset: _inputCtrl.text.length,
     );
     setState(() {});
   }
@@ -2246,12 +2286,13 @@ class _MessageListItem {
   final String text;
 }
 
-class _MessageText extends StatelessWidget {
-  const _MessageText(
+class AiChatAnswerText extends StatelessWidget {
+  const AiChatAnswerText(
     this.text, {
     this.streaming = false,
     this.placeholder = '正在回复',
     this.muted = false,
+    super.key,
   });
 
   final String text;

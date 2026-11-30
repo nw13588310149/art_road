@@ -14,6 +14,13 @@ import 'platform_core_wallet.dart';
 /// 小美同学（美术答疑助手）：会话 / 消息存 [DemoStore]，回复经演示 WebSocket
 /// 以 10004 增量帧 + 10005 整包帧推送。
 void registerAiChatFixtures(DemoRouter r) {
+  r.post('/app/user/chat-gpt/transcribe', (req) {
+    if (req.str('path').isEmpty) {
+      throw const DemoApiException('请先录一段语音', code: 400);
+    }
+    return <String, dynamic>{'text': '这张画的明暗关系怎么加强？'};
+  });
+
   r.post('/app/user/chat-gpt/sessionList', (req) {
     final sessions = [..._sessions(req.account)]
       ..sort((a, b) => '${b['updateTime']}'.compareTo('${a['updateTime']}'));
@@ -72,9 +79,11 @@ void registerAiChatFixtures(DemoRouter r) {
         req.str('model').toLowerCase() == 'doubao' ||
         '${session['robot']}'.toLowerCase() == 'doubao';
     final deep = req.boolOf('isDeep') || isProModel;
+    final hasImageNow = _hasImageAttachment(attachments);
+    final hadImageBefore = _sessionHadImageBefore(account, sessionId);
     final price = demoWalletEvaluateAiCost(
-      hasImageAttachment: _hasImageAttachment(attachments),
-      sessionHadImageBefore: _sessionHadImageBefore(account, sessionId),
+      hasImageAttachment: hasImageNow,
+      sessionHadImageBefore: hadImageBefore,
       isProOrDeep: deep,
     );
     final balance = demoWalletSpend(
@@ -83,18 +92,41 @@ void registerAiChatFixtures(DemoRouter r) {
       title: price.title,
       time: DemoClock.now(),
     );
-    final answer = DemoAiTutor.answer(
-      account: account,
-      question: question,
-      attachments: [
-        for (final a in attachments)
-          DemoAiAttachment(
-            name: a['name']?.toString() ?? '',
-            url: DemoMedia.url(a['ref']?.toString() ?? ''),
-          ),
-      ],
-      webSearch: req.boolOf('isNet'),
-    );
+    final imageContext = req.value('imageContext');
+    final imageContextMap = imageContext is Map
+        ? imageContext.map((key, value) => MapEntry('$key', value))
+        : const <String, dynamic>{};
+    if (imageContextMap.isNotEmpty) {
+      session['hasImageContext'] = true;
+      final subject = '${imageContextMap['subject'] ?? ''}'.trim();
+      if (subject.isNotEmpty) {
+        session['imageSubject'] = subject;
+      }
+    }
+    final useImageCritique =
+        imageContextMap.isNotEmpty ||
+        session['hasImageContext'] == true ||
+        hasImageNow ||
+        hadImageBefore;
+    final subjectForCritique =
+        '${imageContextMap['subject'] ?? session['imageSubject'] ?? ''}'.trim();
+    final imageAnswer = useImageCritique
+        ? _imageAnswer(question, subjectForCritique)
+        : null;
+    final DemoAiAnswer answer = imageAnswer == null
+        ? DemoAiTutor.answer(
+            account: account,
+            question: question,
+            attachments: [
+              for (final a in attachments)
+                DemoAiAttachment(
+                  name: a['name']?.toString() ?? '',
+                  url: DemoMedia.url(a['ref']?.toString() ?? ''),
+                ),
+            ],
+            webSearch: req.boolOf('isNet'),
+          )
+        : DemoAiAnswer(text: imageAnswer, reasoning: '');
     final askedAt = _nextMessageTime(account, sessionId);
     final userMessage = <String, dynamic>{
       'id': DemoStore.nextId(),
@@ -133,6 +165,37 @@ void registerAiChatFixtures(DemoRouter r) {
       'balance': balance,
     };
   });
+}
+
+String _imageAnswer(String question, String subject) {
+  final focus = switch (question) {
+    final value when value.contains('临摹') =>
+      '临摹时先用小稿确认大形和画面重心，再概括主要关系，随后推进主体，最后检查边缘与节奏。每一步都先对照整体，不要过早进入局部。',
+    final value when value.contains('构图') || value.contains('空间') =>
+      '画面主体位置清楚，但前后层次还可以拉开。可以比较物体间的遮挡、大小和虚实，让近处更明确、远处更概括。',
+    final value
+        when value.contains('明暗') ||
+            value.contains('色彩') ||
+            value.contains('冷暖') ||
+            value.contains('色调') =>
+      '先统一大的明暗或色彩关系，再处理局部变化。练习时把画面缩小观察，确认主体、背景和投影没有互相抢夺。',
+    final value when value.contains('加强') =>
+      '建议先加强整体关系，再校正主体结构，最后整理边缘和细节。可以分别做一张关系小稿和一张局部练习，再回到完整画面。',
+    final value
+        when value.contains('技法') ||
+            value.contains('笔触') ||
+            value.contains('用笔') ||
+            value.contains('塑造') =>
+      '画面主要通过大块归纳配合关键转折刻画来组织形体，暗部保持通透概括，亮部转折用笔更肯定。练习时先铺大面再卡关键结构点，避免平均用力。',
+    _ => '这张画的处理重点在整体观察和层次组织。练习时先概括大关系，再逐步补充结构与细节，并在每个阶段退远检查。',
+  };
+  final subjectLead = switch (subject) {
+    '素描' => '从素描角度看，先检查形体结构、明暗归纳和边缘虚实。',
+    '色彩' => '从色彩角度看，先检查色调统一、冷暖联系和纯灰节奏。',
+    '速写' => '从速写角度看，先检查动态线、人体比例和疏密节奏。',
+    _ => '从画面整体看，先检查构图、主体关系和视觉重点。',
+  };
+  return '$subjectLead\n\n$focus\n\n完成后请结合任课老师的现场意见继续调整。';
 }
 
 String _sessionsKey(DemoAccount account) =>
@@ -254,7 +317,12 @@ const _imageExtensions = <String>{
 };
 
 bool _isImageAttachmentMap(Map<dynamic, dynamic> item) {
-  for (final raw in [item['name'], item['fileName'], item['ref'], item['url']]) {
+  for (final raw in [
+    item['name'],
+    item['fileName'],
+    item['ref'],
+    item['url'],
+  ]) {
     final text = raw?.toString().trim().toLowerCase() ?? '';
     if (text.isEmpty) continue;
     if (text.startsWith('data:image/')) return true;

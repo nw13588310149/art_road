@@ -16,6 +16,8 @@ import 'core/providers/app_providers.dart';
 import 'core/push/push_notification_service.dart';
 import 'core/storage/app_storage.dart';
 import 'core/widgets/image_viewer_tools.dart';
+import 'core/widgets/image_ask_layer.dart';
+import 'features/ai_chat/ui/image_ask_panel.dart';
 import 'features/art_toolbox/ui/viewer/art_viewer_toolkit.dart';
 
 Future<void> main() async {
@@ -120,6 +122,14 @@ class _AccountAppState extends State<AccountApp> {
       imageViewerToolkitProvider.overrideWithValue(
         const ArtImageViewerToolkit(),
       ),
+      imageAskHandlerProvider.overrideWithValue((request) {
+        final context = rootNavigatorKey.currentContext;
+        if (context == null) {
+          request.dispose();
+          return;
+        }
+        unawaited(showImageAskPanel(context, request));
+      }),
     ],
     child: const MyApp(),
   );

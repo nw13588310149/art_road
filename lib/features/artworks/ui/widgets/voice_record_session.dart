@@ -41,8 +41,16 @@ enum VoiceRecordEnd {
 /// 这里只管录音和上传，不碰界面：整屏的录音画面在 `voice_record_overlay.dart`，
 /// 提示语由调用方按 [VoiceRecordEnd] 给。
 class VoiceRecordSession extends ChangeNotifier {
+  VoiceRecordSession({int maxSeconds = VoiceRecordSession.maxSeconds})
+    : limitSeconds = maxSeconds > 0
+          ? maxSeconds
+          : VoiceRecordSession.maxSeconds;
+
   /// 一段语音最长多少秒，到时自动结束并上传。
   static const maxSeconds = 120;
+
+  /// 当前这一个录音会话采用的秒数上限。
+  final int limitSeconds;
 
   /// 手指从按下的位置向上移动超过这么多，松手就取消。
   static const cancelDistance = 72.0;
@@ -83,7 +91,7 @@ class VoiceRecordSession extends ChangeNotifier {
       _phase == VoiceRecordPhase.starting ||
       _phase == VoiceRecordPhase.recording;
 
-  int get remainingSeconds => (maxSeconds - _seconds).clamp(0, maxSeconds);
+  int get remainingSeconds => (limitSeconds - _seconds).clamp(0, limitSeconds);
 
   /// 这一段是不是给 [owner] 录的。
   bool isFor(Object owner) => busy && _owner == owner;
@@ -159,7 +167,7 @@ class VoiceRecordSession extends ChangeNotifier {
       }
       _seconds++;
       notifyListeners();
-      if (_seconds >= maxSeconds) {
+      if (_seconds >= limitSeconds) {
         unawaited(_stopAndUpload());
       }
     });

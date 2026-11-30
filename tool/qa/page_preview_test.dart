@@ -61,6 +61,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:the_road_of_art_flutter/app/router/app_router.dart';
+import 'package:the_road_of_art_flutter/app/router/app_navigator.dart';
 import 'package:the_road_of_art_flutter/core/art/photo_rectify.dart';
 import 'package:the_road_of_art_flutter/core/audio/recording/recording_capture.dart';
 import 'package:the_road_of_art_flutter/core/demo/data/demo_artwork_store.dart';
@@ -69,11 +70,14 @@ import 'package:the_road_of_art_flutter/core/demo/demo_store.dart';
 import 'package:the_road_of_art_flutter/core/demo/fixtures/demo_fixtures.dart';
 import 'package:the_road_of_art_flutter/core/demo/media/demo_media.dart';
 import 'package:the_road_of_art_flutter/core/network/media_url.dart';
+import 'package:the_road_of_art_flutter/core/network/chat_socket_service.dart';
 import 'package:the_road_of_art_flutter/core/providers/app_providers.dart';
 import 'package:the_road_of_art_flutter/core/storage/app_storage.dart';
 import 'package:the_road_of_art_flutter/core/theme/app_theme.dart';
 import 'package:the_road_of_art_flutter/core/ui/ui.dart';
 import 'package:the_road_of_art_flutter/core/widgets/image_viewer_tools.dart';
+import 'package:the_road_of_art_flutter/core/widgets/image_ask_layer.dart';
+import 'package:the_road_of_art_flutter/features/ai_chat/ui/image_ask_panel.dart';
 import 'package:the_road_of_art_flutter/features/art_toolbox/ui/viewer/art_viewer_toolkit.dart';
 import 'package:the_road_of_art_flutter/features/artworks/ui/widgets/voice_record_session.dart';
 import 'package:the_road_of_art_flutter/features/teaching_overview/data/teaching_overview_repository.dart';
@@ -151,11 +155,7 @@ const _landscape = {
 
 // 上传作品弹窗里选好一张照片。
 const _uploadPicked = ['上传作品', '添加照片', 'wait:600'];
-const _straightenOpen = [
-  ..._uploadPicked,
-  'label:拉正裁边：第 1 张',
-  'wait:600',
-];
+const _straightenOpen = [..._uploadPicked, 'label:拉正裁边：第 1 张', 'wait:600'];
 const _alignCorners1180 = [
   'drag:200.5,128.4>351.5,186.3',
   'drag:979.5,128.4>849.7,222.9',
@@ -202,16 +202,8 @@ final _shots = <_Shot>[
     below: '/',
   ),
   // 阅读器：没读过的从第一页开始，在读的接着上次的页码。
-  const _Shot(
-    'ebook-reader-first',
-    '/ebooks',
-    steps: ['石膏头像结构入门', '开始阅读'],
-  ),
-  const _Shot(
-    'ebook-reader-middle',
-    '/ebooks',
-    steps: ['联考素描静物高分解析', '继续阅读'],
-  ),
+  const _Shot('ebook-reader-first', '/ebooks', steps: ['石膏头像结构入门', '开始阅读']),
+  const _Shot('ebook-reader-middle', '/ebooks', steps: ['联考素描静物高分解析', '继续阅读']),
   const _Shot(
     'ebook-reader-toc',
     '/ebooks',
@@ -279,12 +271,7 @@ final _shots = <_Shot>[
   const _Shot(
     'gallery-compare-zoom-unlocked',
     '/gallery',
-    steps: [
-      '大卫石膏像 · 侧转头像',
-      '对比我的原卷',
-      'label:锁定两侧',
-      'pinch:2.5@200,400',
-    ],
+    steps: ['大卫石膏像 · 侧转头像', '对比我的原卷', 'label:锁定两侧', 'pinch:2.5@200,400'],
   ),
   const _Shot(
     'gallery-compare-overlay',
@@ -295,6 +282,28 @@ final _shots = <_Shot>[
     'gallery-viewer',
     '/gallery',
     steps: ['大卫石膏像 · 侧转头像', 'label:全屏查看', 'wait:600'],
+  ),
+  const _Shot(
+    'gallery-viewer-ask-open',
+    '/gallery',
+    steps: [
+      '大卫石膏像 · 侧转头像',
+      'label:全屏查看',
+      'wait:600',
+      '问小美',
+    ],
+  ),
+  const _Shot(
+    'gallery-viewer-ask',
+    '/gallery',
+    steps: [
+      '大卫石膏像 · 侧转头像',
+      'label:全屏查看',
+      'wait:600',
+      '问小美',
+      '加强点',
+      'wait:6500',
+    ],
   ),
   // 看图页的工具。画面上的点击用 `scroll:0@x,y`，坐标在两种尺寸下都落在画上。
   const _Shot('viewer-gray', '/gallery', steps: [..._viewer, 'label:灰度']),
@@ -317,13 +326,7 @@ final _shots = <_Shot>[
     'viewer-temperature',
     '/gallery',
     args: {'subject': '色彩'},
-    steps: [
-      '陶罐水果与蓝白衬布',
-      'label:全屏查看',
-      'wait:400',
-      'label:冷暖分布',
-      'wait:1200',
-    ],
+    steps: ['陶罐水果与蓝白衬布', 'label:全屏查看', 'wait:400', 'label:冷暖分布', 'wait:1200'],
   ),
   const _Shot(
     'viewer-perspective',
@@ -456,11 +459,7 @@ final _shots = <_Shot>[
     '/study',
     steps: ['查看完整报告', '听讲评', '苹果暗部'],
   ),
-  const _Shot(
-    'study-critique-band',
-    '/study',
-    steps: ['查看完整报告', '听讲评', '上一档'],
-  ),
+  const _Shot('study-critique-band', '/study', steps: ['查看完整报告', '听讲评', '上一档']),
   const _Shot(
     'study-critique-deeplink',
     '/study',
@@ -578,11 +577,7 @@ final _shots = <_Shot>[
       'wait:800',
     ],
   ),
-  const _Shot(
-    'artwork-compare',
-    '/artworks',
-    steps: ['石膏头像结构练习', '对比范画'],
-  ),
+  const _Shot('artwork-compare', '/artworks', steps: ['石膏头像结构练习', '对比范画']),
   const _Shot(
     'artwork-compare-overlay',
     '/artworks',
@@ -591,11 +586,7 @@ final _shots = <_Shot>[
   const _Shot('artwork-upload', '/artworks', steps: ['上传作品']),
   // 拉正裁边：相册替身选中一张歪放在桌上的素描照片（见 _deskPhoto）。
   const _Shot('artwork-upload-picked', '/artworks', steps: _uploadPicked),
-  const _Shot(
-    'artwork-upload-straighten',
-    '/artworks',
-    steps: _straightenOpen,
-  ),
+  const _Shot('artwork-upload-straighten', '/artworks', steps: _straightenOpen),
   // 把四个角拖到画纸的四个角上（坐标按各自尺寸下照片的位置算），再点「完成」。
   const _Shot(
     'artwork-upload-straighten-aligned',
@@ -1506,8 +1497,17 @@ Future<void> _render(
       imageViewerToolkitProvider.overrideWithValue(
         const ArtImageViewerToolkit(),
       ),
+      imageAskHandlerProvider.overrideWithValue((request) {
+        final context = rootNavigatorKey.currentContext;
+        if (context == null) {
+          request.dispose();
+          return;
+        }
+        unawaited(showImageAskPanel(context, request));
+      }),
     ],
   );
+  container.read(chatSocketServiceProvider).connect();
   final below = _belowArg.isNotEmpty ? _belowArg : (shot.below ?? '');
   // 打开语义树，`label:` 步骤才能按读屏名称找控件。
   final semantics = tester.ensureSemantics();
@@ -1517,6 +1517,7 @@ Future<void> _render(
     child: UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
+        navigatorKey: rootNavigatorKey,
         title: '美育集',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
@@ -1639,7 +1640,9 @@ void main() {
   setUpAll(() async {
     _mockPlugins();
     FilePicker.platform = _PreviewFilePicker();
+    // ignore: invalid_use_of_visible_for_testing_member
     VoiceRecordSession.debugCreateCapture = _PreviewCapture.new;
+    // ignore: invalid_use_of_visible_for_testing_member
     VoiceRecordSession.debugLoadBytes = (_) async => Uint8List(256);
     await _loadFonts();
     // 和应用启动时一样：起本地媒体服务，演示图片按网络地址加载。

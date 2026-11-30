@@ -49,6 +49,7 @@ class AiChatController extends StateNotifier<AiChatState> {
     _insufficientBalanceErrorPending = false;
     return pending;
   }
+
   Timer? _streamFallbackTimer;
   int _localMessageSequence = 0;
   String? _streamingMessageId;
@@ -196,6 +197,18 @@ class AiChatController extends StateNotifier<AiChatState> {
       pendingAttachments: const [],
     );
     return _fetchMessages(sessionId, showLoading: true);
+  }
+
+  /// 从外部入口（例如问图面板「在小美同学中继续」）打开并选中指定会话。
+  Future<String?> openSession(String sessionId) async {
+    final trimmed = sessionId.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    if (!state.sessions.any((item) => item.id == trimmed)) {
+      await loadSessions(autoSelectFirst: false);
+    }
+    return selectSession(trimmed);
   }
 
   void startNewChat() {
@@ -1161,14 +1174,7 @@ class AiChatController extends StateNotifier<AiChatState> {
   }
 
   int? _wsNumericType(Map<String, dynamic> json) {
-    final value = json['type'] ?? json['msgType'] ?? json['messageType'];
-    if (value == null) {
-      return null;
-    }
-    if (value is num) {
-      return value.toInt();
-    }
-    return int.tryParse(value.toString());
+    return aiChatSocketNumericType(json);
   }
 
   _MessageParts _openAiStyleDeltasFromObject(dynamic value) {

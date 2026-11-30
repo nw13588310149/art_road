@@ -45,7 +45,10 @@ import '../../features/video_tutorial/ui/video_tutorial_page.dart';
 import 'route_paths.dart';
 
 class AppRouter {
-  static Route<dynamic> forSession(RouteSettings settings, {required bool signedIn}) {
+  static Route<dynamic> forSession(
+    RouteSettings settings, {
+    required bool signedIn,
+  }) {
     final path = Uri.tryParse(settings.name ?? '')?.path ?? '';
     if (!signedIn && !_isPublicRoute(path)) {
       return onGenerateRoute(const RouteSettings(name: RoutePaths.login));
@@ -74,7 +77,7 @@ class AppRouter {
     return _buildProtectedRoute(
       ShellScaffold(
         currentRoute: routeName,
-        child: _buildProtectedContent(routeName),
+        child: _buildProtectedContent(routeName, settings.arguments),
       ),
       settings,
     );
@@ -109,14 +112,15 @@ class AppRouter {
     }
   }
 
-  static Widget _buildProtectedContent(String routeName) {
+  static Widget _buildProtectedContent(String routeName, Object? arguments) {
     switch (routeName) {
       case RoutePaths.home:
         return const HomePage();
       case RoutePaths.today:
         return const TodayPage();
       case RoutePaths.personalAi:
-        return const AiChatPage();
+        final args = arguments is Map ? arguments : const <String, dynamic>{};
+        return AiChatPage(sessionId: args['sessionId']?.toString());
       case RoutePaths.studyCenter:
         return const StudyCenterPage();
       case RoutePaths.artworks:
