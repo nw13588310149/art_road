@@ -1,6 +1,7 @@
 import 'admissions_fixtures.dart';
 import '../demo_backend.dart';
 import 'campus/campus_a_registry.dart';
+import 'campus/campus_b_org.dart';
 import 'campus/campus_b_registry.dart';
 import 'campus/teaching_overview_fixtures.dart';
 import 'content_registry.dart';
@@ -31,6 +32,7 @@ void registerDemoFixtures() {
   registerInteractionFixtures(platform);
   registerCampusFixturesPartA(platform);
   registerCampusFixturesPartB(platform);
+  registerCampusBOrg(platform);
   registerTodayFixtures(platform);
 
   registerMarkingStudyFixtures(marking);

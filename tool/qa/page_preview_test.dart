@@ -952,6 +952,39 @@ final _shots = <_Shot>[
     steps: ['群聊', 'scroll:-450@700,350', 'scroll:0@616,432', 'wait:600'],
   ),
   const _Shot('ref-ai', '/personal-Ai'),
+  // 智慧校园管理端（保留页面）：入口网格、教师管理、教师档案。
+  const _Shot('campus-admin', '/smart-campus', roles: ['admin', 'principal']),
+  const _Shot(
+    'campus-teachers',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=教师管理'],
+  ),
+  const _Shot(
+    'campus-teacher-profile',
+    '/smart-campus',
+    roles: ['admin', 'principal'],
+    steps: ['=教师管理', '=李静'],
+  ),
+  // 教师档案里的「任职设置」：机构端带来的任课老师置灰；宿管马红梅有两栋楼。
+  const _Shot(
+    'campus-staff-roles',
+    '/smart-campus',
+    roles: ['admin', 'principal'],
+    steps: ['=教师管理', '=李静', '=任职设置'],
+  ),
+  const _Shot(
+    'campus-staff-roles-dorm',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=教师管理', '=马红梅', '=任职设置'],
+  ),
+  // 个人中心（保留页面）。
+  const _Shot(
+    'personal-center',
+    '/personal-center',
+    roles: ['student', 'teacher'],
+  ),
 
   // 组件库演示页，最上面一节是新页面的组件
   const _Shot('kit', '/design-system'),

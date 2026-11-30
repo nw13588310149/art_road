@@ -942,6 +942,11 @@ export const ROLES = [
       { id: 'campus', route: '/smart-campus', settle: 1800 },
       campusAction('students', '学生管理'),
       campusAction('teachers', '教师管理'),
+      // 教师档案 → 任职设置：机构端带来的角色置灰并写明原因。
+      campusSub('staff-roles', '教师管理', [
+        { click: /^李静/, after: 1200 }, { click: /^任职设置$/, after: 1200 },
+        { check: '请在机构端修改' }, { check: /^保存$/, role: 'button' },
+      ]),
       campusAction('classes', '班级管理'),
       campusAction('schedule', '排课与课表'),
       scheduleNextWeek('排课与课表'),
