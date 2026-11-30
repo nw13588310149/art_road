@@ -5,6 +5,7 @@ import '../../../app/router/route_paths.dart';
 import '../../../core/art/art_subject.dart';
 import '../../../core/ui/ui.dart';
 import '../../artworks/data/artwork_models.dart';
+import '../../shell/state/shell_controller.dart';
 import '../data/teaching_overview_repository.dart';
 import '../state/teaching_overview_controller.dart';
 import 'teaching_trend_chart.dart';
@@ -72,6 +73,9 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
         : base;
     final provider = teachingOverviewProvider(request);
     final state = ref.watch(provider);
+    final schoolName = ref.watch(
+      shellControllerProvider.select((s) => s.schoolName),
+    );
     return Padding(
       padding: const EdgeInsets.all(AppSpace.s16),
       child: Column(
@@ -89,7 +93,10 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
                     Text(base.report.title, style: AppText.title24),
                     const SizedBox(height: 4),
                     Text(
-                      base.campus.isEmpty ? '示范画室 · 全部校区' : '示范画室 · 当前校区',
+                      [
+                        if (schoolName.isNotEmpty) schoolName,
+                        base.campus.isEmpty ? '全部校区' : '当前校区',
+                      ].join(' · '),
                       style: AppText.body13,
                     ),
                   ],
