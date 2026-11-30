@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/foundation.dart';
 import '../demo/demo_accounts.dart';
@@ -35,6 +38,9 @@ class AppStorage {
   /// 是否已完成首次原生权限引导（麦克风 / 相机 / 相册 / 通知等）。
   static const _nativePermissionsPrimedKey = 'native_permissions_primed_v1';
 
+  /// 本机设备号：首次用到时随机生成，之后一直沿用；退出登录不清除。
+  static const _deviceIdKey = 'device_id_v1';
+
   final SharedPreferences _prefs;
 
   static Future<AppStorage> create() async {
@@ -60,6 +66,19 @@ class AppStorage {
   String get role => _prefs.getString(_roleKey) ?? '';
 
   String get fileBaseUrl => _prefs.getString(_fileBaseUrlKey) ?? '';
+
+  /// 登录时上送的设备号（20 位数字，与旧版格式一致）。
+  String get deviceId {
+    final saved = _prefs.getString(_deviceIdKey) ?? '';
+    if (saved.isNotEmpty) return saved;
+    final random = Random.secure();
+    final id = [
+      1 + random.nextInt(9),
+      for (var i = 0; i < 19; i++) random.nextInt(10),
+    ].join();
+    unawaited(_prefs.setString(_deviceIdKey, id));
+    return id;
+  }
 
   bool get nativePermissionsPrimed =>
       _prefs.getBool(_nativePermissionsPrimedKey) ?? false;

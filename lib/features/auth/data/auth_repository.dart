@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/network/api_unauthorized_handler.dart';
@@ -36,7 +35,7 @@ class AuthRepository {
     return client.post(
       '/app/user/mobileLogin',
       data: <String, dynamic>{
-        'deviceId': AppConstants.fallbackDeviceId,
+        'deviceId': _storage.deviceId,
         'deviceName': _buildDeviceName(),
         'deviceType': _buildDeviceType(),
         'mobile': mobile,

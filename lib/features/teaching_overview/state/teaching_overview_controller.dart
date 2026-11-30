@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_failure.dart';
 import '../data/teaching_overview_repository.dart';
 
 final teachingOverviewProvider = StateNotifierProvider.autoDispose
@@ -49,7 +50,10 @@ class TeachingOverviewController extends StateNotifier<AsyncValue<Object?>> {
     state = response.isSuccess
         ? AsyncData(response.data)
         : AsyncError(
-            response.displayMsg.isEmpty ? '加载失败，请稍后重试' : response.displayMsg,
+            ApiFailure(
+              response.displayMsg.isEmpty ? '加载失败，请稍后重试' : response.displayMsg,
+              code: response.code,
+            ),
             StackTrace.current,
           );
   }

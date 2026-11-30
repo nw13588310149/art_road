@@ -25,7 +25,7 @@ class PersonalCenterState {
     this.vipPackages = const <VipPackageRow>[],
     this.checkStatusEnabled = false,
     this.walletText = '0.00',
-    this.pointsText = '100',
+    this.pointsText = '0',
     this.provinces = const <String>[],
   });
 

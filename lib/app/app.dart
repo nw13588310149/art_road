@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config/app_config_repository.dart';
 import '../core/network/app_network_monitor.dart';
 import '../core/network/chat_socket_service.dart';
+import '../core/network/socket_session_expiry.dart';
 import '../features/ai_chat/state/ai_chat_socket_dispatcher.dart';
 import '../core/permissions/first_launch_permission_host.dart';
 import '../core/providers/app_providers.dart' show appStorageProvider, bindApiUnauthorizedSessionCleanup;
@@ -56,6 +57,7 @@ class _MyAppState extends ConsumerState<MyApp> {
       onResume: _onForeground,
     );
     bindApiUnauthorizedSessionCleanup(ref);
+    ref.read(socketSessionExpiryProvider);
     ref.read(appNetworkMonitorProvider);
 
     // ────────────────────────────────────────────────────────────────────

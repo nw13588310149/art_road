@@ -19,6 +19,7 @@ import '../../../core/audio/mpv_player_smooth.dart';
 import '../../../core/constants/app_assets.dart';
 import '../../../core/ui/app_error_state.dart';
 import '../../../core/network/media_url.dart';
+import '../../../core/providers/app_providers.dart';
 import '../../../core/widgets/app_asset_graphic.dart';
 import '../../../core/widgets/app_refresh_indicator.dart';
 import '../../../core/widgets/app_text_field.dart';
@@ -4143,53 +4144,61 @@ class _LatestVideoListCard extends StatelessWidget {
 }
 
 /// 视频卡片作者行：头像 + 昵称 + 播放量（与网格卡一致）
-class _VideoPublisherMetaRow extends StatelessWidget {
+class _VideoPublisherMetaRow extends ConsumerWidget {
   const _VideoPublisherMetaRow({
-    required this.videoId,
+    required this.item,
     required this.size,
-    this.playCount = 0,
     this.showPlayCount = true,
   });
 
-  final String videoId;
-  final int playCount;
+  final VideoListItem item;
   final double Function(double designPx) size;
   final bool showPlayCount;
 
   @override
-  Widget build(BuildContext context) {
-    final publisher = videoPublisherFor(videoId);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final playCount = item.playCount;
+    final publisher = videoPublisherFor(
+      item.id,
+      name: item.teacherName,
+      avatarUrl: item.teacherAvatar,
+      demoFallback: ref.watch(demoSessionProvider),
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        ClipOval(
-          child: Image.network(
-            publisher.avatarUrl,
-            width: size(16),
-            height: size(16),
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => Container(
+        if (publisher.isEmpty)
+          const Spacer()
+        else ...[
+          ClipOval(
+            child: Image.network(
+              publisher.avatarUrl,
               width: size(16),
               height: size(16),
-              color: const Color(0xFFE0DEFF),
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Container(
+                width: size(16),
+                height: size(16),
+                color: const Color(0xFFE0DEFF),
+              ),
             ),
           ),
-        ),
-        SizedBox(width: size(4)),
-        Expanded(
-          child: Text(
-            publisher.nickname,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: size(10),
-              color: const Color(0xFFB6B5BB),
-              fontFamily: 'PingFang SC',
-              fontWeight: AppFont.w500,
-              height: 1,
+          SizedBox(width: size(4)),
+          Expanded(
+            child: Text(
+              publisher.nickname,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: size(10),
+                color: const Color(0xFFB6B5BB),
+                fontFamily: 'PingFang SC',
+                fontWeight: AppFont.w500,
+                height: 1,
+              ),
             ),
           ),
-        ),
+        ],
         if (showPlayCount) ...[
           AppAssetGraphic(
             AppAssets.videoV2CardViews,
@@ -4281,7 +4290,7 @@ class _LatestVideoRow extends StatelessWidget {
                     SizedBox(
                       height: ui(16),
                       child: _VideoPublisherMetaRow(
-                        videoId: item.id,
+                        item: item,
                         size: ui,
                         showPlayCount: false,
                       ),
@@ -4507,8 +4516,7 @@ class _VideoGridCard extends StatelessWidget {
                                 child: Align(
                                   alignment: Alignment.centerLeft,
                                   child: _VideoPublisherMetaRow(
-                                    videoId: item.id,
-                                    playCount: item.playCount,
+                                    item: item,
                                     size: (px) => px * s,
                                   ),
                                 ),

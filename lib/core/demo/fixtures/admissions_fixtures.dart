@@ -2,7 +2,7 @@
 /// 招生老师认领继续跟进。沟通不绑定「了解 / 试课 / 成交」固定剧本。
 ///
 /// - `GET /app/admissions/overview`：全部线索、阶段数量、转化漏斗、公共池数量、
-///   来源渠道、招生老师工作情况和近 7 天数字；
+///   来源渠道、招生老师工作情况、近 7 天数字和本校校区 `campuses`；
 /// - `POST /app/admissions/leads`：采单；
 /// - `POST /app/admissions/leads/{id}/communications`：记一次沟通；
 /// - `POST /app/admissions/leads/{id}/claim`：从公共池认领；
@@ -11,6 +11,7 @@
 /// 写操作都返回更新后的概览。时间以 [DemoClock] 为基准。
 library;
 
+import '../data/demo_campus_data.dart';
 import '../demo_accounts.dart';
 import '../demo_backend.dart';
 import '../demo_clock.dart';
@@ -514,6 +515,10 @@ Map<String, dynamic> _overview(DemoAccount account) {
       'won': count((l) => l['stage'] == 'won' && inWeek(l['closedAt'])),
     },
     'canEdit': account.role == DemoRole.admissionsTeacher,
+    'campuses': [
+      for (final (index, name) in DemoCampusData.campuses.indexed)
+        {'id': '${index + 1}', 'name': name},
+    ],
   };
 }
 

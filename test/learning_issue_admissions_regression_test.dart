@@ -2,6 +2,7 @@
 // 今日看板里的步骤。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:the_road_of_art_flutter/core/demo/data/demo_campus_data.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_accounts.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_backend.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_store.dart';
@@ -110,6 +111,19 @@ void main() {
           expect(lead.followUpState, 'pool');
         }
       }
+    });
+
+    test('意向校区读接口的 campuses，与演示校区一致；缺失时退回默认列表', () async {
+      final overview = await _admissions(DemoAccounts.admissionsTeacher);
+      expect(overview.campuses, DemoCampusData.campuses);
+      expect(overview.campusOptions, DemoCampusData.campuses);
+      final custom = AdmissionsOverview.fromJson({
+        'campuses': ['本部', {'name': '分部'}, ''],
+      });
+      expect(custom.campusOptions, ['本部', '分部']);
+      final missing = AdmissionsOverview.fromJson(const <String, dynamic>{});
+      expect(missing.campuses, isEmpty);
+      expect(missing.campusOptions, admissionsDefaultCampuses);
     });
 
     test('同一负责人最多三次沟通，未成交进入公共池，认领后可再沟通', () async {

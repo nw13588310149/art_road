@@ -41,6 +41,4 @@ abstract final class AppConstants {
         ? _configuredLegacyApi
         : 'https://exam-api.yyzl0931.com/',
   );
-
-  static const fallbackDeviceId = '17186897471475123686';
 }

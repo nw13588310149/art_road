@@ -17,7 +17,7 @@ import '../../../ebooks/data/ebook_repository.dart';
 import '../../../gallery/data/gallery_repository.dart';
 import '../../../wallet/ui/wallet_top_pill.dart';
 import '../../data/shell_repository.dart';
-import '../../state/shell_controller.dart';
+import '../../state/request_province.dart';
 import '../../state/shell_state.dart';
 import '../shell_layout.dart';
 import 'shell_notice_drawer.dart';
@@ -657,7 +657,7 @@ class _TopSearchBoxState extends ConsumerState<_TopSearchBox> {
     setState(() => _status = _SearchStatus.loading);
 
     final repo = ref.read(shellRepositoryProvider);
-    final province = ref.read(shellControllerProvider).user.province;
+    final province = ref.read(requestProvinceProvider);
     try {
       final responses = await Future.wait([
         ref

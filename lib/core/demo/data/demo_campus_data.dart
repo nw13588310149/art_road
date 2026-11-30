@@ -134,6 +134,7 @@ class DemoDormBed {
 abstract final class DemoCampusData {
   static const schoolId = DemoMarkingData.schoolId;
   static const schoolName = DemoMarkingData.schoolName;
+  static const campuses = DemoMarkingData.organizations;
 
   static const classes = <DemoCampusClass>[
     DemoCampusClass(

@@ -1,22 +1,26 @@
 /// 视频卡片上的发布者（授课老师）展示信息。
 ///
-/// 后端返回 `teacherName` / `teacherAvatar` 时直接使用；缺失时按视频 id 稳定地
-/// 落到画室教研组的一位老师上，保证同一视频每次进入页面看到的发布者一致。
+/// 后端返回 `teacherName` / `teacherAvatar` 时直接使用。缺失时只有演示账号
+/// （[demoFallback]）按视频 id 稳定地落到画室教研组的一位老师上，保证同一视频
+/// 每次进入页面看到的发布者一致；真实账号缺失时为空，卡片不显示发布者。
 /// 头像为空时由 `ArtAvatar` 按姓名首字生成彩色圆形头像。
 class VideoPublisherInfo {
   const VideoPublisherInfo({required this.nickname, this.avatarUrl = ''});
 
   final String nickname;
   final String avatarUrl;
+
+  bool get isEmpty => nickname.isEmpty && avatarUrl.isEmpty;
 }
 
 VideoPublisherInfo videoPublisherFor(
   String videoId, {
   String name = '',
   String avatarUrl = '',
+  bool demoFallback = false,
 }) {
   final trimmed = name.trim();
-  if (trimmed.isNotEmpty) {
+  if (trimmed.isNotEmpty || !demoFallback) {
     return VideoPublisherInfo(nickname: trimmed, avatarUrl: avatarUrl.trim());
   }
   final id = videoId.trim();

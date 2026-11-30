@@ -74,9 +74,8 @@ class ShellRepository {
       'current': 1,
       'firstMenu': '',
       'keyword': keyword,
-      // 1.0 实际写死了 "甘肃"，这里改成跟随用户当前 province，未设置时回落
-      // 到 "甘肃" 以保持后端老接口的兼容。
-      'province': province.isEmpty ? '甘肃' : province,
+      // 调用方传 `requestProvinceProvider`：用户的省份，演示账号未设置时为「甘肃」。
+      'province': province,
       'secondMenu': '',
       'size': 100,
       'type': '',
