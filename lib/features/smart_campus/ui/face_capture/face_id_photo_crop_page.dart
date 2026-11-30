@@ -173,7 +173,7 @@ class _FaceIdPhotoCropPageState extends State<FaceIdPhotoCropPage> {
 
     setState(() => _busy = true);
     try {
-      final cropped = cropFaceIdPhotoFromViewport(
+      final cropped = await cropFaceIdPhotoFromViewportInBackground(
         sourceBytes: displayBytes,
         frameInViewport: _frameRect,
         imageToViewport: _imageToViewport,
