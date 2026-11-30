@@ -15,6 +15,7 @@ import '../../../../core/widgets/app_text_field.dart';
 import '../../../../core/widgets/app_asset_graphic.dart';
 import '../../../ebooks/data/ebook_repository.dart';
 import '../../../gallery/data/gallery_repository.dart';
+import '../../../wallet/ui/wallet_top_pill.dart';
 import '../../data/shell_repository.dart';
 import '../../state/shell_controller.dart';
 import '../../state/shell_state.dart';
@@ -63,11 +64,16 @@ class ShellTopBar extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 324),
+                    constraints: const BoxConstraints(
+                      minWidth: 160,
+                      maxWidth: 324,
+                    ),
                     child: const _TopSearchBox(),
                   ),
                 ),
               ),
+              SizedBox(width: gap),
+              WalletTopBarPill(compact: constraints.maxWidth < 560),
               SizedBox(width: gap),
               AppIconButton.asset(
                 asset: AppAssets.shellV2Help,

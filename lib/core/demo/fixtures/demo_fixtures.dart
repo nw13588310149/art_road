@@ -12,6 +12,7 @@ import 'marking_gallery_fixtures.dart';
 import 'learning_issue_fixtures.dart';
 import 'marking_study_fixtures.dart';
 import 'platform_core_fixtures.dart';
+import 'platform_core_wallet.dart';
 import 'today/today_fixtures.dart';
 
 /// 登记全部演示接口；在 main() 中、runApp 之前调用一次。
@@ -23,6 +24,7 @@ void registerDemoFixtures() {
   final marking = DemoBackend.marking;
 
   registerPlatformCoreFixtures(platform);
+  registerWalletFixtures(platform);
   registerAdmissionsFixtures(platform);
   registerContentFixtures(platform);
   registerCreativeHubFixtures(platform);

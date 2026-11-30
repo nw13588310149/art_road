@@ -11,6 +11,7 @@ const homeStep = {
   route: '/',
   actions: [
     skipGuide,
+    { check: /^算力 \d+，点击充值$/, role: 'button' },
     { check: /^作品墙$/ }, { check: /^题库$/ }, { check: /^最新$/ },
     { check: /^今日任务$/, absent: true }, { check: /^今日待办$/, absent: true },
     { check: '今日新交作品', absent: true },
@@ -39,6 +40,32 @@ const noticeStep = {
   id: 'notices',
   route: '/',
   actions: [skipGuide, { click: /^通知/, after: 1500 }],
+};
+const walletStep = {
+  id: 'wallet',
+  route: '/',
+  actions: [
+    skipGuide,
+    { check: /^算力 \d+，点击充值$/, role: 'button' },
+    { click: /^算力 \d+，点击充值$/, after: 1200 },
+    { check: /^我的算力$/ },
+    { check: /^消耗说明$/ },
+    { check: /^最近记录$/ },
+  ],
+};
+const walletRedeemStep = {
+  id: 'wallet-redeem',
+  route: '/',
+  actions: [
+    skipGuide,
+    { check: /^算力 128，点击充值$/, role: 'button' },
+    { click: /^算力 128，点击充值$/, after: 1200 },
+    { check: /^我的算力$/ },
+    { type: 'DEMO-2026-MEIY-UJ88', into: '输入兑换码' },
+    { click: /^兑换$/, after: 900 },
+    { check: /^228$/ },
+    { check: /^\+100$/ },
+  ],
 };
 // 进入二级页后必须能看到的控件（工作台上没有），避免停在工作台也算通过。
 const campusPageChecks = {
@@ -391,6 +418,8 @@ export const ROLES = [
       },
       guideStep,
       noticeStep,
+      walletStep,
+      walletRedeemStep,
       { id: 'account-menu', route: '/', actions: [skipGuide, { click: /^账户菜单/, after: 500 }, { check: '资料修改', role: 'menuitem' }] },
       { id: 'study', route: '/study' },
       todayStep('今日学习', [

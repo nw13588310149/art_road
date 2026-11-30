@@ -16,6 +16,7 @@ import '../../../core/widgets/scaled_dialog.dart';
 import '../../../core/widgets/pdf/app_pdf_view.dart';
 import '../data/ai_chat_attachment_picker.dart';
 import '../../shell/state/shell_controller.dart';
+import '../../wallet/ui/wallet_drawer.dart';
 import '../state/ai_chat_controller.dart';
 import '../state/ai_chat_state.dart';
 import 'package:the_road_of_art_flutter/core/theme/app_font.dart';
@@ -1041,7 +1042,7 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
                     onTap: () async {
                       final error = await controller.resendMessage(message);
                       if (error != null && mounted) {
-                        _showInfo(error);
+                        _presentSendError(error, controller);
                       }
                     },
                   ),
@@ -1647,7 +1648,7 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
 
     final error = await controller.sendMessage(text);
     if (error != null && mounted) {
-      _showInfo(error);
+      _presentSendError(error, controller);
     }
   }
 
@@ -1811,6 +1812,13 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
     if (error != null && mounted) {
       _showInfo(error);
     }
+  }
+
+  void _presentSendError(String error, AiChatController controller) {
+    if (controller.consumeInsufficientBalanceError()) {
+      unawaited(showWalletDrawer(context));
+    }
+    _showInfo(error);
   }
 
   void _showInfo(String message) {

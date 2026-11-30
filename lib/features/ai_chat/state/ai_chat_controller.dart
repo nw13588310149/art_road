@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../wallet/state/wallet_controller.dart';
 import '../data/ai_chat_repository.dart';
 import '../data/ai_chat_socket_service.dart';
 import 'ai_chat_socket_dispatcher.dart';
@@ -16,6 +17,9 @@ final aiChatControllerProvider =
       final controller = AiChatController(
         repository: repository,
         dispatcher: dispatcher,
+        onBalanceChanged: (balance) {
+          ref.read(walletControllerProvider.notifier).applyBalance(balance);
+        },
       );
       ref.onDispose(controller.detachSocketHandler);
       return controller;
@@ -25,8 +29,10 @@ class AiChatController extends StateNotifier<AiChatState> {
   AiChatController({
     required AiChatRepository repository,
     required AiChatSocketDispatcher dispatcher,
+    ValueChanged<int>? onBalanceChanged,
   }) : _dispatcher = dispatcher,
        _repository = repository,
+       _onBalanceChanged = onBalanceChanged,
        super(const AiChatState()) {
     _dispatcher.setHandler(_handleSocketEvent);
     unawaited(_loadInitial());
@@ -34,6 +40,15 @@ class AiChatController extends StateNotifier<AiChatState> {
 
   final AiChatSocketDispatcher _dispatcher;
   final AiChatRepository _repository;
+  final ValueChanged<int>? _onBalanceChanged;
+  bool _insufficientBalanceErrorPending = false;
+
+  /// 最近一次发送是否因算力不足（业务码 402）被拒绝；读取后即复位。
+  bool consumeInsufficientBalanceError() {
+    final pending = _insufficientBalanceErrorPending;
+    _insufficientBalanceErrorPending = false;
+    return pending;
+  }
   Timer? _streamFallbackTimer;
   int _localMessageSequence = 0;
   String? _streamingMessageId;
@@ -284,6 +299,7 @@ class AiChatController extends StateNotifier<AiChatState> {
     if ((text.isEmpty && attachments.isEmpty) || state.sending) {
       return null;
     }
+    _insufficientBalanceErrorPending = false;
     final visibleText = text.isEmpty ? '请根据附件内容进行分析。' : text;
     final requestContent = _buildContentWithAttachments(
       visibleText,
@@ -364,9 +380,15 @@ class AiChatController extends StateNotifier<AiChatState> {
         _setPendingMessageStatus(pendingId, AiChatMessageStatus.failed);
         _cancelAiStream(removeStreamingMessage: true);
         state = state.copyWith(waitingAssistant: false, sending: false);
+        if (sendResponse.code == 402) {
+          _insufficientBalanceErrorPending = true;
+          final msg = sendResponse.displayMsg;
+          return msg.isEmpty ? '算力不足，请先充值' : msg;
+        }
         return sendResponse.displayMsg;
       }
 
+      _applyWalletBalanceFromPayload(sendResponse.data);
       _setPendingMessageStatus(pendingId, AiChatMessageStatus.sent);
       state = state.copyWith(sending: false);
       return null;
@@ -391,6 +413,7 @@ class AiChatController extends StateNotifier<AiChatState> {
     if (text.isEmpty && attachments.isEmpty) {
       return null;
     }
+    _insufficientBalanceErrorPending = false;
     final requestContent = _buildContentWithAttachments(
       text.isEmpty ? '请根据附件内容进行分析。' : text,
       attachments,
@@ -421,9 +444,15 @@ class AiChatController extends StateNotifier<AiChatState> {
         _setPendingMessageStatus(message.id, AiChatMessageStatus.failed);
         _cancelAiStream(removeStreamingMessage: true);
         state = state.copyWith(waitingAssistant: false, sending: false);
+        if (sendResponse.code == 402) {
+          _insufficientBalanceErrorPending = true;
+          final msg = sendResponse.displayMsg;
+          return msg.isEmpty ? '算力不足，请先充值' : msg;
+        }
         return sendResponse.displayMsg;
       }
 
+      _applyWalletBalanceFromPayload(sendResponse.data);
       _setPendingMessageStatus(message.id, AiChatMessageStatus.sent);
       state = state.copyWith(sending: false);
       return null;
@@ -467,6 +496,9 @@ class AiChatController extends StateNotifier<AiChatState> {
     if (!mounted) {
       return;
     }
+    if (_wsNumericType(event.payload) == 10005) {
+      _applyWalletBalanceFromPayload(event.payload);
+    }
     _reopenStreamIfNeeded(event.payload);
     if (_streamingMessageId == null) {
       return;
@@ -479,6 +511,24 @@ class AiChatController extends StateNotifier<AiChatState> {
         return;
       }
       _onWsChatGptFull(event.payload);
+    }
+  }
+
+  void _applyWalletBalanceFromPayload(Object? raw) {
+    if (raw is! Map) {
+      return;
+    }
+    final Object? value = raw['balance'];
+    if (value == null || value is bool) {
+      return;
+    }
+    final int? parsed = switch (value) {
+      final int v => v,
+      final num v when v.isFinite => v.toInt(),
+      _ => int.tryParse(value.toString().trim()),
+    };
+    if (parsed != null && parsed >= 0) {
+      _onBalanceChanged?.call(parsed);
     }
   }
 

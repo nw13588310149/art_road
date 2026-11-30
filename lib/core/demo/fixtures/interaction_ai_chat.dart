@@ -9,6 +9,7 @@ import '../demo_store.dart';
 import '../media/demo_media.dart';
 import 'interaction_ai_tutor.dart';
 import 'interaction_common.dart';
+import 'platform_core_wallet.dart';
 
 /// 小美同学（美术答疑助手）：会话 / 消息存 [DemoStore]，回复经演示 WebSocket
 /// 以 10004 增量帧 + 10005 整包帧推送。
@@ -67,6 +68,21 @@ void registerAiChatFixtures(DemoRouter r) {
     if (question.isEmpty && attachments.isEmpty) {
       throw const DemoApiException('请输入问题');
     }
+    final isProModel =
+        req.str('model').toLowerCase() == 'doubao' ||
+        '${session['robot']}'.toLowerCase() == 'doubao';
+    final deep = req.boolOf('isDeep') || isProModel;
+    final price = demoWalletEvaluateAiCost(
+      hasImageAttachment: _hasImageAttachment(attachments),
+      sessionHadImageBefore: _sessionHadImageBefore(account, sessionId),
+      isProOrDeep: deep,
+    );
+    final balance = demoWalletSpend(
+      account,
+      cost: price.cost,
+      title: price.title,
+      time: DemoClock.now(),
+    );
     final answer = DemoAiTutor.answer(
       account: account,
       question: question,
@@ -79,7 +95,6 @@ void registerAiChatFixtures(DemoRouter r) {
       ],
       webSearch: req.boolOf('isNet'),
     );
-    final deep = req.boolOf('isDeep');
     final askedAt = _nextMessageTime(account, sessionId);
     final userMessage = <String, dynamic>{
       'id': DemoStore.nextId(),
@@ -106,12 +121,16 @@ void registerAiChatFixtures(DemoRouter r) {
         sessionId: sessionId,
         reasoning: deep ? answer.reasoning : '',
         text: answer.text,
+        cost: price.cost,
+        balance: balance,
       ),
     );
     return <String, dynamic>{
       'sessionId': sessionId,
       'msgId': userMessage['id'],
       'replyId': replyMessage['id'],
+      'cost': price.cost,
+      'balance': balance,
     };
   });
 }
@@ -145,6 +164,8 @@ Future<void> _streamReply({
   required String sessionId,
   required String reasoning,
   required String text,
+  required int cost,
+  required int balance,
 }) async {
   final bridge = DemoSocketBridge.instance;
   if (reasoning.isNotEmpty) {
@@ -161,7 +182,12 @@ Future<void> _streamReply({
       await Future<void>.delayed(const Duration(milliseconds: 40));
     }
   }
-  await bridge.streamAiReply(sessionId: sessionId, text: text);
+  await bridge.streamAiReply(
+    sessionId: sessionId,
+    text: text,
+    cost: cost,
+    balance: balance,
+  );
 }
 
 /// 客户端按 createTime（秒级）排序消息，同一会话内的时间必须严格递增，
@@ -214,6 +240,48 @@ List<Map<String, dynamic>> _attachmentsOf(DemoRequest req) {
     });
   }
   return result;
+}
+
+const _imageExtensions = <String>{
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.gif',
+  '.bmp',
+  '.heic',
+  '.heif',
+};
+
+bool _isImageAttachmentMap(Map<dynamic, dynamic> item) {
+  for (final raw in [item['name'], item['fileName'], item['ref'], item['url']]) {
+    final text = raw?.toString().trim().toLowerCase() ?? '';
+    if (text.isEmpty) continue;
+    if (text.startsWith('data:image/')) return true;
+    final clean = text.split('?').first.split('#').first;
+    final dot = clean.lastIndexOf('.');
+    if (dot >= 0 && _imageExtensions.contains(clean.substring(dot))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool _hasImageAttachment(List<Map<String, dynamic>> attachments) =>
+    attachments.any(_isImageAttachmentMap);
+
+bool _sessionHadImageBefore(DemoAccount account, String sessionId) {
+  for (final message in _messages(account)) {
+    if (message['sessionId'] != sessionId || message['role'] != 'user') {
+      continue;
+    }
+    final attachments = message['attachments'];
+    if (attachments is List &&
+        attachments.whereType<Map>().any(_isImageAttachmentMap)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 Map<String, dynamic> _messageJson(Map<String, dynamic> m) {

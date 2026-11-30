@@ -34,6 +34,8 @@ class DemoSocketBridge {
   Future<void> streamAiReply({
     required String sessionId,
     required String text,
+    int? cost,
+    int? balance,
   }) async {
     final connection = _connection;
     await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -57,6 +59,8 @@ class DemoSocketBridge {
       'type': 10005,
       'sessionId': sessionId,
       'content': text,
+      'cost': ?cost,
+      'balance': ?balance,
     });
   }
 
