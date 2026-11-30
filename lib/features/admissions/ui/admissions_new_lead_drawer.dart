@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/ui.dart';
+import '../data/admissions_models.dart';
 import '../state/admissions_controller.dart';
 
 /// 采单：录入一条新线索。保存后返回新线索的 id，取消返回 null。
@@ -19,7 +20,6 @@ const _subjects = <(String, String)>[
   ('速写', '速写'),
   ('素描、色彩、速写', '三科都学'),
 ];
-const _campuses = ['城东校区', '城西校区', '安宁校区'];
 const _sources = ['校园开放日', '线上咨询', '老生转介绍', '短视频平台', '社区宣讲'];
 
 class AdmissionsNewLeadDrawer extends ConsumerStatefulWidget {
@@ -39,7 +39,7 @@ class _AdmissionsNewLeadDrawerState
   final _note = TextEditingController();
   String _grade = _grades.first;
   String _subject = _subjects.first.$1;
-  String _campus = _campuses.first;
+  String _campus = '';
   String _source = '';
   bool _saving = false;
   final _errors = <String, String>{};
@@ -108,7 +108,7 @@ class _AdmissionsNewLeadDrawerState
           grade: _grade,
           school: _school.text.trim(),
           subject: _subject,
-          campus: _campus,
+          campus: _selectedCampus(_campusOptions),
           source: _source,
           note: _note.text.trim(),
         );
@@ -126,8 +126,18 @@ class _AdmissionsNewLeadDrawerState
     Navigator.of(context).pop(result.id);
   }
 
+  List<String> get _campusOptions =>
+      ref.read(admissionsControllerProvider).valueOrNull?.campusOptions ??
+      admissionsDefaultCampuses;
+
+  String _selectedCampus(List<String> options) =>
+      options.contains(_campus) ? _campus : options.first;
+
   @override
   Widget build(BuildContext context) {
+    final campuses =
+        ref.watch(admissionsControllerProvider).valueOrNull?.campusOptions ??
+        admissionsDefaultCampuses;
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) {
@@ -218,10 +228,10 @@ class _AdmissionsNewLeadDrawerState
             const AppFieldLabel('意向校区'),
             AppFilterBar<String>(
               items: [
-                for (final campus in _campuses)
+                for (final campus in campuses)
                   AppFilterItem(value: campus, label: campus),
               ],
-              value: _campus,
+              value: _selectedCampus(campuses),
               onChanged: (value) => setState(() => _campus = value),
             ),
             const SizedBox(height: AppSpace.s12),

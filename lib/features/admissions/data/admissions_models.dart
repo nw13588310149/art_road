@@ -35,6 +35,9 @@ const admissionsOutcomes = <(String, String)>[
   ('无效', 'invalid'),
 ];
 
+/// 接口还没返回 `campuses` 时的意向校区候选。
+const admissionsDefaultCampuses = <String>['城东校区', '城西校区', '安宁校区'];
+
 class AdmissionsLead {
   const AdmissionsLead({
     required this.id,
@@ -264,11 +267,13 @@ class AdmissionsOverview {
     required this.weekCommunications,
     required this.weekWon,
     required this.canEdit,
+    this.campuses = const <String>[],
   });
 
   factory AdmissionsOverview.fromJson(Map<String, dynamic> json) {
     final week = _map(json['week']);
     return AdmissionsOverview(
+      campuses: _names(json['campuses']),
       date: _text(json['date']),
       leads: _maps(json['leads']).map(AdmissionsLead.fromJson).toList(),
       byStage: _numberMap(json['byStage']),
@@ -304,6 +309,13 @@ class AdmissionsOverview {
   /// 当前账号能不能新增线索、记录沟通、改阶段（只有招生老师能）。
   final bool canEdit;
 
+  /// 本校的校区名（新增线索时选意向校区）；接口没给时为空。
+  final List<String> campuses;
+
+  /// 意向校区的候选：优先用接口的 `campuses`，缺失时退回 [admissionsDefaultCampuses]。
+  List<String> get campusOptions =>
+      campuses.isEmpty ? admissionsDefaultCampuses : campuses;
+
   int get total => leads.length;
   int get wonCount => byStage['won'] ?? 0;
 
@@ -336,6 +348,17 @@ List<Map<String, dynamic>> _maps(Object? value) => value is List
           if (item is Map) _map(item),
       ]
     : const <Map<String, dynamic>>[];
+
+/// `campuses` 可以是字符串数组，也可以是带 `name` 的对象数组。
+List<String> _names(Object? value) {
+  if (value is! List) return const <String>[];
+  final names = <String>[];
+  for (final item in value) {
+    final name = item is Map ? _text(item['name']) : _text(item);
+    if (name.isNotEmpty && !names.contains(name)) names.add(name);
+  }
+  return names;
+}
 
 Map<String, int> _numberMap(Object? value) => value is Map
     ? value.map((key, item) => MapEntry('$key', _number(item)))
