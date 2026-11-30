@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_assets.dart';
 import '../../../core/ui/app_error_state.dart';
+import '../../../core/ui/app_image_decode.dart';
 import '../../../core/network/media_url.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/anchored_popup_menu.dart';
@@ -1890,11 +1891,18 @@ Widget _buildOptionalRemoteImage(String? rawUrl, {BoxFit fit = BoxFit.cover}) {
   if (resolvedUrl == null) {
     return const SizedBox.shrink();
   }
-  return Image.network(
-    resolvedUrl,
-    fit: fit,
-    errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
-    loadingBuilder: (context, child, loadingProgress) => child,
+  return DecodeSizeBuilder(
+    builder: (context, constraints) => Image(
+      image: BoxDecodeImage.wrap(
+        NetworkImage(resolvedUrl),
+        box: constraints.biggest,
+        devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
+        fit: fit,
+      ),
+      fit: fit,
+      errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
+      loadingBuilder: (context, child, loadingProgress) => child,
+    ),
   );
 }
 

@@ -238,7 +238,13 @@ class _CardImageState extends State<_CardImage> {
     final url = post.imageUrl;
     if (url.isEmpty) return;
 
-    final provider = NetworkImage(url);
+    // 只为读宽高比：长边 512 足够精确（误差不到 0.2%），不必整张原图解码。
+    final provider = ResizeImage(
+      NetworkImage(url),
+      width: 512,
+      height: 512,
+      policy: ResizeImagePolicy.fit,
+    );
     final stream = provider.resolve(const ImageConfiguration());
     late final ImageStreamListener listener;
     listener = ImageStreamListener((info, _) {
@@ -265,6 +271,36 @@ class _CardImageState extends State<_CardImage> {
   }
 }
 
+/// 铺满封面框的网络图（cover），只解码到框 × dpr 那么大。
+class _BoxDecodedNetworkImage extends StatelessWidget {
+  const _BoxDecodedNetworkImage({
+    required this.url,
+    required this.errorBuilder,
+    this.loadingBuilder,
+  });
+
+  final String url;
+  final ImageErrorWidgetBuilder errorBuilder;
+  final ImageLoadingBuilder? loadingBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+    return DecodeSizeBuilder(
+      builder: (context, constraints) => Image(
+        image: BoxDecodeImage.wrap(
+          NetworkImage(url),
+          box: constraints.biggest,
+          devicePixelRatio: dpr,
+        ),
+        fit: BoxFit.cover,
+        errorBuilder: errorBuilder,
+        loadingBuilder: loadingBuilder,
+      ),
+    );
+  }
+}
+
 /// 图片帖封面：直接铺整张图，加载中 / 加载失败做兜底。
 class _ImageCover extends StatelessWidget {
   const _ImageCover({required this.url});
@@ -288,9 +324,8 @@ class _ImageCover extends StatelessWidget {
             ),
           )
         else
-          Image.network(
-            url,
-            fit: BoxFit.cover,
+          _BoxDecodedNetworkImage(
+            url: url,
             errorBuilder: (context, error, stack) =>
                 Container(color: const Color(0xFFD9D9D9)),
             loadingBuilder: (context, child, loadingProgress) {
@@ -328,9 +363,8 @@ class _VideoCover extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         if (post.imageUrl.isNotEmpty)
-          Image.network(
-            post.imageUrl,
-            fit: BoxFit.cover,
+          _BoxDecodedNetworkImage(
+            url: post.imageUrl,
             errorBuilder: (_, _, _) =>
                 const ColoredBox(color: Color(0xFF1B1530)),
           )
@@ -380,9 +414,8 @@ class _AudioCover extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         if (post.imageUrl.isNotEmpty)
-          Image.network(
-            post.imageUrl,
-            fit: BoxFit.cover,
+          _BoxDecodedNetworkImage(
+            url: post.imageUrl,
             errorBuilder: (_, _, _) => const _AudioGradient(),
           )
         else

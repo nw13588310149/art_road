@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../network/media_url.dart';
 import 'app_colors.dart';
+import 'app_image_decode.dart';
 import 'image_ask_marker.dart';
 
 /// 图片：统一处理网络地址、后端相对路径、打包资源（`assets/...`）与演示数据引用
@@ -60,35 +61,24 @@ class AppImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final value = src.trim();
-    final assetKey = assetKeyOf(value);
     Widget child;
     if (value.isEmpty) {
       child = placeholder ?? _fallback(Icons.image_outlined);
-    } else if (assetKey != null) {
-      child = Image.asset(
-        assetKey,
-        width: width,
-        height: height,
-        fit: fit,
-        alignment: alignment,
-        frameBuilder: (context, image, frame, synchronous) =>
-            frame == null && !synchronous ? _loading() : image,
-        errorBuilder: (context, _, _) =>
-            error ?? _fallback(Icons.broken_image_outlined),
-      );
     } else {
-      child = CachedNetworkImage(
-        imageUrl: MediaUrl.resolve(value),
-        width: width,
-        height: height,
-        fit: fit,
-        alignment: alignment,
-        fadeInDuration: Duration.zero,
-        fadeOutDuration: Duration.zero,
-        placeholder: (context, _) => _loading(),
-        errorWidget: (context, _, _) =>
-            error ?? _fallback(Icons.broken_image_outlined),
-      );
+      final provider = providerOf(value)!;
+      final w = width;
+      final h = height;
+      if (w != null && h != null && w.isFinite && h.isFinite) {
+        child = _image(context, provider, Size(w, h));
+      } else {
+        child = DecodeSizeBuilder(
+          builder: (context, constraints) => _image(
+            context,
+            provider,
+            Size(w ?? constraints.maxWidth, h ?? constraints.maxHeight),
+          ),
+        );
+      }
     }
     if (borderRadius != null) {
       child = ClipRRect(borderRadius: borderRadius!, child: child);
@@ -98,6 +88,26 @@ class AppImage extends StatelessWidget {
       child = ImageAskSource(src: value, child: child);
     }
     return SizedBox(width: width, height: height, child: child);
+  }
+
+  /// 只解码到显示框 × dpr 那么大（不放大）。
+  Widget _image(BuildContext context, ImageProvider<Object> provider, Size box) {
+    return Image(
+      image: BoxDecodeImage.wrap(
+        provider,
+        box: box,
+        devicePixelRatio: MediaQuery.maybeDevicePixelRatioOf(context) ?? 1,
+        fit: fit,
+      ),
+      width: width,
+      height: height,
+      fit: fit,
+      alignment: alignment,
+      frameBuilder: (context, image, frame, synchronous) =>
+          frame == null && !synchronous ? _loading() : image,
+      errorBuilder: (context, _, _) =>
+          error ?? _fallback(Icons.broken_image_outlined),
+    );
   }
 
   Widget _loading() => placeholder ?? _fallback(null);
