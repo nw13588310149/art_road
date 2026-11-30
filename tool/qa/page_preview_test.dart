@@ -1010,6 +1010,13 @@ final _shots = <_Shot>[
     '/personal-center',
     roles: ['student', 'teacher'],
   ),
+  // 学生未实名时的实名表单；提交空表单看本地校验。
+  const _Shot('personal-real-name', '/personal-center', steps: ['=实名认证']),
+  const _Shot(
+    'personal-real-name-errors',
+    '/personal-center',
+    steps: ['=实名认证', '=提交认证'],
+  ),
 
   // 组件库演示页，最上面一节是新页面的组件
   const _Shot('kit', '/design-system'),

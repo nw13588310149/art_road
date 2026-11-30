@@ -49,6 +49,17 @@ class PersonalCenterRepository {
     },
   );
 
+  /// 学生实名：关联老系统档案，成功后按档案自动加入学校。不用带学校。
+  ///
+  /// 身份证号只放在这次请求里，调用方不要另存或打印。
+  Future<ApiResponse> realName({
+    required String name,
+    required String idCard,
+  }) => _client.post(
+    '/app/user/realName',
+    data: <String, dynamic>{'name': name, 'idCard': idCard},
+  );
+
   /// 省份地区列表（对齐 1.0 `getCity`）。
   Future<ApiResponse> provinceCityList() => _client.post(
     '/app/common/provinceCityList',

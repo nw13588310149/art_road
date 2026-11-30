@@ -9,6 +9,7 @@ import '../demo_clock.dart';
 import '../demo_store.dart';
 import '../media/demo_media.dart';
 import 'content_common.dart';
+import 'platform_core_real_name.dart';
 
 /// 账号所在校区：学生取阅卷演示数据里的校区，教职工取名册里的校区。
 String demoCampusOf(DemoAccount account) {
@@ -54,6 +55,7 @@ Map<String, dynamic> demoUserInfo(DemoAccount account) {
     'vipExpireDate': profile['vipExpireDate'] ?? '2027-12-31 23:59:59',
     'wallet': '0.00',
     'points': 100,
+    'realNameVerified': demoRealNameVerified(account),
   };
   if (account.isGroupLeader) {
     info['groupLeader'] = <String, dynamic>{

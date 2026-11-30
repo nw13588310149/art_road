@@ -366,6 +366,11 @@ export const ROLES = [
     chip: '学生 · 林小雨',
     steps: [
       homeStep,
+      // 个人中心的实名入口：未实名时可以打开表单，表单有两个输入框和提交按钮。
+      { id: 'personal-real-name', route: '/personal-center', actions: [
+        { check: /^未认证$/ }, { click: /^实名认证/, after: 800 },
+        { check: '身份证号' }, { check: /^提交认证$/, role: 'button' },
+      ] },
       {
         id: 'home-schedule', route: '/', actions: [
           skipGuide, { click: todayChip, after: 1500 },

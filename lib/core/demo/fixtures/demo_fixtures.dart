@@ -13,6 +13,7 @@ import 'marking_gallery_fixtures.dart';
 import 'learning_issue_fixtures.dart';
 import 'marking_study_fixtures.dart';
 import 'platform_core_fixtures.dart';
+import 'platform_core_real_name.dart';
 import 'platform_core_wallet.dart';
 import 'today/today_fixtures.dart';
 
@@ -25,6 +26,7 @@ void registerDemoFixtures() {
   final marking = DemoBackend.marking;
 
   registerPlatformCoreFixtures(platform);
+  registerRealNameFixtures(platform);
   registerWalletFixtures(platform);
   registerAdmissionsFixtures(platform);
   registerContentFixtures(platform);
