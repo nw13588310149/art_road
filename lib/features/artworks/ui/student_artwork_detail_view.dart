@@ -353,6 +353,8 @@ class _StudentArtworkDetailViewState
             key: item.key,
             position: item.mark.position,
             number: item.number,
+            hasVoice: item.mark.hasVoice,
+            voiceSeconds: item.mark.voiceSeconds,
             semanticLabel: ArtworkRules.markSemantics(
               item.number,
               item.mark.text,

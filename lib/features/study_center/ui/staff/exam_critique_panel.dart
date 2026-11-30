@@ -7,6 +7,7 @@ import '../../../artworks/ui/widgets/artwork_mark_layer.dart';
 import '../../../artworks/ui/widgets/artwork_mark_list.dart';
 import '../../../artworks/ui/widgets/artwork_voice_comment_field.dart';
 import '../../../artworks/ui/widgets/artwork_voice_note.dart';
+import '../../../artworks/ui/widgets/voice_record_session.dart';
 import '../../data/exam_critique_models.dart';
 import '../../state/exam_critique_controller.dart';
 
@@ -30,8 +31,20 @@ class ExamCritiquePanel extends StatelessWidget {
     required this.onRemoveMark,
     required this.onUpload,
     required this.onCreateIssue,
+    this.voiceSession,
+    this.voiceOwnerOf,
+    this.voiceSpot,
     super.key,
   });
+
+  /// 卷面讲评共用的录音：长按卷面直接说的那一段在这里显示「上传中」。
+  final VoiceRecordSession? voiceSession;
+
+  /// 一处讲评在共用录音里的归属。
+  final Object Function(String markId)? voiceOwnerOf;
+
+  /// 选中的那一处在屏幕上的位置。
+  final Offset? Function()? voiceSpot;
 
   final ExamCritiqueState state;
   final TextEditingController summaryController;
@@ -273,13 +286,15 @@ class _PaperEditor extends StatelessWidget {
         AppSectionTitle(
           title: '卷面讲评',
           note: marks.isEmpty
-              ? (editable ? '点卷面要说的位置加一处' : '')
+              ? (editable ? '长按卷面直接说，点一下写字' : '')
               : '${marks.length} 处',
         ),
         const SizedBox(height: AppSpace.s4),
         if (marks.isEmpty)
           Text(
-            editable ? '每张最多 ${ExamCritiqueRules.marksPerPaper} 处，每处写一句话或录一段语音。' : '没有标记。',
+            editable
+                ? '每张最多 ${ExamCritiqueRules.marksPerPaper} 处，每处写一句话或录一段语音。'
+                : '没有标记。',
             style: AppText.caption12,
           )
         else
@@ -346,6 +361,11 @@ class _MarkEditor extends StatelessWidget {
           seconds: mark.voiceSeconds,
           onUpload: panel.onUpload,
           onChanged: panel.onMarkVoiceChanged,
+          session: panel.voiceSession,
+          owner: panel.voiceOwnerOf?.call(mark.id),
+          playKey: 'mark:${draft.key}/${mark.id}',
+          title: '第 $number 处',
+          spot: panel.voiceSpot,
         ),
         const SizedBox(height: AppSpace.s8),
         Row(
@@ -489,7 +509,11 @@ class _PaperLine extends StatelessWidget {
     return AppPressable(
       onTap: onTap,
       selected: selected,
-      semanticLabel: [title, note, trailing].where((t) => t.isNotEmpty).join('，'),
+      semanticLabel: [
+        title,
+        note,
+        trailing,
+      ].where((t) => t.isNotEmpty).join('，'),
       child: SizedBox(
         height: 44,
         child: Row(

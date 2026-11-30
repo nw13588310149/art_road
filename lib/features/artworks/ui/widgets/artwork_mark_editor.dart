@@ -7,9 +7,15 @@ import 'artwork_mark_layer.dart';
 import 'artwork_mark_list.dart';
 import 'artwork_mark_response.dart';
 import 'artwork_voice_comment_field.dart';
+import 'voice_record_session.dart';
 
-/// 点评工作台「定点点评」模式下的右栏：选中一处时编辑它的文字和语音，下面列出
-/// 我在这份作品上的全部定点点评。改动随点评一起保存。
+/// 一处定点点评在页面共用录音里的归属：长按画面直接说和右栏的话筒给同一处
+/// 录音时用同一个值。
+String artworkMarkVoiceOwner(String markId) => 'mark-voice:$markId';
+
+/// 点评工作台「定点点评」模式下的右栏：选中一处时编辑它的文字和语音，没选中时
+/// 说明两种加法（点一下写字、长按直接说），下面列出我在这份作品上的全部定点
+/// 点评。改动随点评一起保存。
 class ArtworkMarkEditorPanel extends StatelessWidget {
   const ArtworkMarkEditorPanel({
     required this.marks,
@@ -21,6 +27,8 @@ class ArtworkMarkEditorPanel extends StatelessWidget {
     required this.onUpload,
     required this.onDelete,
     required this.onSelect,
+    this.voiceSession,
+    this.voiceSpot,
     super.key,
   });
 
@@ -33,6 +41,12 @@ class ArtworkMarkEditorPanel extends StatelessWidget {
   final ArtworkVoiceUpload onUpload;
   final VoidCallback onDelete;
   final ValueChanged<NumberedArtworkMark> onSelect;
+
+  /// 页面共用的录音：长按画面直接说的那一段在这里显示「上传中」。
+  final VoiceRecordSession? voiceSession;
+
+  /// 选中的那一处在屏幕上的位置；按住话筒说话时录音画面在那里留一圈亮的。
+  final Offset? Function()? voiceSpot;
 
   @override
   Widget build(BuildContext context) {
@@ -48,12 +62,27 @@ class ArtworkMarkEditorPanel extends StatelessWidget {
                 ? null
                 : ArtworkRules.markCount(marks.map((m) => m.mark)),
           ),
-          const SizedBox(height: AppSpace.s4),
-          Text(
-            '点画上要说的位置加一处，写一句话或录一段语音；按住编号可以拖动。'
-            '每张图最多 ${ArtworkRules.marksPerImage} 处，随点评一起保存。',
-            style: AppText.body13,
-          ),
+          if (current == null) ...[
+            const SizedBox(height: AppSpace.s8),
+            const _GestureGuide(
+              icon: Icons.mic_none_rounded,
+              gesture: '长按画面',
+              result: '在那里加一处，直接说话，松开结束',
+            ),
+            const _GestureGuide(
+              icon: Icons.touch_app_outlined,
+              gesture: '点一下画面',
+              result: '在那里加一处，写一句话',
+            ),
+            const SizedBox(height: AppSpace.s8),
+            Text(
+              marks.isEmpty
+                  ? '每张图最多 ${ArtworkRules.marksPerImage} 处，随点评一起保存。'
+                  : '按住编号可以拖动，点下面的一处可以修改或删除。'
+                        '每张图最多 ${ArtworkRules.marksPerImage} 处，随点评一起保存。',
+              style: AppText.caption12,
+            ),
+          ],
           const SizedBox(height: AppSpace.s16),
           if (current != null) ...[
             Row(
@@ -98,17 +127,17 @@ class ArtworkMarkEditorPanel extends StatelessWidget {
               seconds: current.mark.voiceSeconds,
               onUpload: onUpload,
               onChanged: onVoiceChanged,
+              session: voiceSession,
+              owner: artworkMarkVoiceOwner(current.mark.id),
+              playKey: artworkMarkPlayKey(current),
+              title: '第 ${current.number} 处',
+              spot: voiceSpot,
             ),
             const SizedBox(height: AppSpace.s16),
             const AppRule(),
-          ] else if (marks.isNotEmpty) ...[
-            Text('点下面的一处可以修改或删除。', style: AppText.caption12),
-            const SizedBox(height: AppSpace.s8),
+          ] else if (marks.isNotEmpty)
             const AppRule(),
-          ],
-          if (marks.isEmpty)
-            Text('还没有定点点评。', style: AppText.caption12)
-          else
+          if (marks.isNotEmpty)
             ArtworkMarkList(
               marks: marks,
               selectedKey: current?.key,
@@ -116,6 +145,51 @@ class ArtworkMarkEditorPanel extends StatelessWidget {
               showResponse: true,
               onSelect: onSelect,
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一种加法：图标、手势、结果。
+class _GestureGuide extends StatelessWidget {
+  const _GestureGuide({
+    required this.icon,
+    required this.gesture,
+    required this.result,
+  });
+
+  final IconData icon;
+  final String gesture;
+  final String result;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: AppColors.surfaceSubtle,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 20, color: AppColors.ink),
+          ),
+          const SizedBox(width: AppSpace.s12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(gesture, style: AppText.body14Strong),
+                Text(result, style: AppText.body13),
+              ],
+            ),
+          ),
         ],
       ),
     );

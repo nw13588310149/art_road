@@ -24,6 +24,8 @@ import 'widgets/artwork_review_actions.dart';
 import 'widgets/artwork_review_timeline.dart';
 import 'widgets/artwork_voice_comment_field.dart';
 import 'widgets/artwork_widgets.dart';
+import 'widgets/voice_record_overlay.dart';
+import 'widgets/voice_record_session.dart';
 
 final _scoreFormatter = FilteringTextInputFormatter.allow(
   RegExp(r'^\d{0,8}(\.\d{0,2})?'),
@@ -74,6 +76,10 @@ class _ArtworkReviewWorkspaceState
   String? _viewedMarkKey;
   final _markText = TextEditingController();
   final _markTextFocus = FocusNode();
+
+  /// 定点点评共用的录音：长按画面直接说，或按住右栏的话筒。
+  final _markVoice = VoiceRecordSession();
+  final _markLayerKey = GlobalKey();
   String _penColor = kAnnotationPenColors.first;
   double _penWidth = kAnnotationPenWidths[1];
   bool _savingNext = false;
@@ -93,6 +99,7 @@ class _ArtworkReviewWorkspaceState
     _transform.dispose();
     _markText.dispose();
     _markTextFocus.dispose();
+    _markVoice.dispose();
     super.dispose();
   }
 
@@ -166,7 +173,8 @@ class _ArtworkReviewWorkspaceState
   /// 选中一处定点点评（null 为不选）。离开的那一处没写字也没录音时去掉。
   void _selectMark(String? id, {bool focusText = false}) {
     final controller = ref.read(_provider.notifier);
-    if (id != _selectedMarkId) {
+    // 有一段语音还在上传时先不清空的标记：它的语音马上就到。
+    if (id != _selectedMarkId && !_markVoice.busy) {
       controller.pruneEmptyMarks(keep: id);
     }
     final mark = ref.read(_provider).marks.where((m) => m.id == id).firstOrNull;
@@ -204,6 +212,71 @@ class _ArtworkReviewWorkspaceState
       return;
     }
     _selectMark(id, focusText: true);
+  }
+
+  /// 长按画面：在那里加一处并直接开始录，松手后语音挂到这一处上。
+  void _holdToSpeak(int imageIndex, Offset at, Offset global) {
+    if (_markVoice.busy) {
+      return;
+    }
+    final controller = ref.read(_provider.notifier);
+    controller.pruneEmptyMarks();
+    final id = controller.addMark(imageIndex, at);
+    if (id == null) {
+      AppToast.showError(context, '每张图最多 ${ArtworkRules.marksPerImage} 处定点点评');
+      return;
+    }
+    _selectMark(id);
+    final number = _numberedMine(
+      ref.read(_provider),
+    ).where((m) => m.mark.id == id).firstOrNull?.number;
+    startVoiceRecording(
+      context,
+      session: _markVoice,
+      owner: artworkMarkVoiceOwner(id),
+      upload: controller.uploadVoice,
+      origin: global,
+      spot: global,
+      title: number == null ? '' : '第 $number 处',
+      onSaved: (path, seconds) {
+        if (mounted) {
+          controller.setMarkVoice(id, path, seconds);
+        }
+      },
+      onDiscarded: (end) {
+        // 说得太短时留着这一处，可以再按话筒说或直接写字；其他情况收回。
+        if (!mounted || end == VoiceRecordEnd.tooShort) {
+          return;
+        }
+        final mark = ref
+            .read(_provider)
+            .marks
+            .where((m) => m.id == id)
+            .firstOrNull;
+        if (mark != null && mark.isEmpty) {
+          controller.removeMark(id);
+          if (_selectedMarkId == id) {
+            _selectMark(null);
+          }
+        }
+      },
+    );
+  }
+
+  /// 选中的那一处在屏幕上的位置。
+  Offset? _selectedMarkSpot() {
+    final id = _selectedMarkId;
+    final box = _markLayerKey.currentContext?.findRenderObject();
+    final mark = ref.read(_provider).marks.where((m) => m.id == id).firstOrNull;
+    if (mark == null ||
+        mark.imageIndex != _imageIndex ||
+        box is! RenderBox ||
+        !box.hasSize) {
+      return null;
+    }
+    return box.localToGlobal(
+      Offset(mark.x * box.size.width, mark.y * box.size.height),
+    );
   }
 
   Future<void> _confirmDeleteMark(int number) async {
@@ -273,6 +346,10 @@ class _ArtworkReviewWorkspaceState
   Future<void> _save({required bool next}) async {
     final detail = ref.read(_provider).detail;
     if (detail == null || !detail.canReview) {
+      return;
+    }
+    if (_markVoice.busy) {
+      AppToast.showInfo(context, '语音还在上传，稍等一下再保存');
       return;
     }
     FocusScope.of(context).unfocus();
@@ -729,12 +806,15 @@ class _ArtworkReviewWorkspaceState
     String idOf(String key) => here.firstWhere((m) => m.key == key).mark.id;
     final controller = ref.read(_provider.notifier);
     return ArtworkMarkLayer(
+      key: _markLayerKey,
       pins: <ArtworkMarkPin>[
         for (final item in here)
           ArtworkMarkPin(
             key: item.key,
             position: item.mark.position,
             number: item.number,
+            hasVoice: item.mark.hasVoice,
+            voiceSeconds: item.mark.voiceSeconds,
             semanticLabel: ArtworkRules.markSemantics(
               item.number,
               item.mark.text,
@@ -765,6 +845,11 @@ class _ArtworkReviewWorkspaceState
             }
           : null,
       onTapBlank: adding ? (position) => _addMark(index, position) : null,
+      onHoldBlank: adding
+          ? (position, global) => _holdToSpeak(index, position, global)
+          : null,
+      onHoldMove: _markVoice.move,
+      onHoldEnd: _markVoice.release,
     );
   }
 
@@ -772,17 +857,23 @@ class _ArtworkReviewWorkspaceState
     final count = state.marksOf(index).length;
     return Row(
       children: [
-        const Icon(
-          Icons.place_outlined,
-          size: 16,
-          color: AppColors.textSecondary,
-        ),
+        const Icon(Icons.mic_none_rounded, size: 16, color: AppColors.ink),
         const SizedBox(width: AppSpace.s4),
         Expanded(
-          child: Text(
-            count == 0
-                ? '点画上要说的位置，加一处定点点评'
-                : '点画上加一处 · 按住编号拖动 · 这张 $count / ${ArtworkRules.marksPerImage} 处',
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '长按画面直接说',
+                  style: AppText.caption12Strong.copyWith(color: AppColors.ink),
+                ),
+                TextSpan(
+                  text: count == 0
+                      ? ' · 点一下写字'
+                      : ' · 点一下写字 · 这张 $count / ${ArtworkRules.marksPerImage} 处',
+                ),
+              ],
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppText.caption12,
@@ -825,6 +916,8 @@ class _ArtworkReviewWorkspaceState
       onUpload: controller.uploadVoice,
       onDelete: () => _confirmDeleteMark(selected?.number ?? 0),
       onSelect: (item) => _selectMark(item.mark.id, focusText: true),
+      voiceSession: _markVoice,
+      voiceSpot: _selectedMarkSpot,
     );
   }
 

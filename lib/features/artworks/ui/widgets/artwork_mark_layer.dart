@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/ui/ui.dart';
+import 'artwork_mark_voice_tag.dart';
 
 /// 图上一处定点点评的编号点。
 @immutable
@@ -12,6 +13,9 @@ class ArtworkMarkPin {
     required this.position,
     required this.number,
     required this.semanticLabel,
+    this.hasVoice = false,
+    this.voiceSeconds = 0,
+    this.voicePlayKey,
   });
 
   final String key;
@@ -20,6 +24,14 @@ class ArtworkMarkPin {
   final Offset position;
   final int number;
   final String semanticLabel;
+
+  /// 这一处有语音：编号旁边带一个语音标签，写着多少秒。
+  final bool hasVoice;
+  final int voiceSeconds;
+
+  /// 这段语音在页面共用播放器里的键；播放时标签变成倒计时。
+  /// 不传时用 `mark:<key>`，和 `artworkMarkPlayKey` 一致。
+  final String? voicePlayKey;
 }
 
 /// 作品图上的定点点评编号，放在 `ArtworkAnnotatedImage.overlay` 里，和图片
@@ -27,7 +39,9 @@ class ArtworkMarkPin {
 ///
 /// - [onTapPin]：点编号；
 /// - [onMovePin]：传入时编号可以拖动，松手时回调新位置；
-/// - [onTapBlank]：传入时点图上空白处回调那个位置（老师加一处点评）。
+/// - [onTapBlank]：传入时点图上空白处回调那个位置（老师加一处点评）；
+/// - [onHoldBlank]：传入时长按图上空白处回调那个位置（老师加一处，直接说话），
+///   之后手指的移动和抬起走 [onHoldMove] / [onHoldEnd]。
 class ArtworkMarkLayer extends StatefulWidget {
   const ArtworkMarkLayer({
     required this.pins,
@@ -35,6 +49,9 @@ class ArtworkMarkLayer extends StatefulWidget {
     this.onTapPin,
     this.onMovePin,
     this.onTapBlank,
+    this.onHoldBlank,
+    this.onHoldMove,
+    this.onHoldEnd,
     this.zoom,
     this.selectedLink,
     this.tapGroup,
@@ -47,6 +64,14 @@ class ArtworkMarkLayer extends StatefulWidget {
   final void Function(String key, Offset position)? onMovePin;
   final ValueChanged<Offset>? onTapBlank;
 
+  /// 长按空白处：[position] 是按图片宽高归一化的位置，[global] 是手指在整屏
+  /// 上的位置。
+  final void Function(Offset position, Offset global)? onHoldBlank;
+
+  /// 长按之后手指相对按下位置的纵向位移（整屏坐标），向上为负。
+  final ValueChanged<double>? onHoldMove;
+  final VoidCallback? onHoldEnd;
+
   /// 图片所在的缩放变换；编号点按它的倍数反向缩放。
   final ValueListenable<Matrix4>? zoom;
 
@@ -58,6 +83,9 @@ class ArtworkMarkLayer extends StatefulWidget {
 
   /// 编号点的点击区域；看得见的圆点更小。
   static const double hitExtent = 44;
+
+  /// 编号右边留不下语音标签时（离画的右边不到这么远），标签放到左边。
+  static const double voiceTagReach = 92;
 
   @override
   State<ArtworkMarkLayer> createState() => _ArtworkMarkLayerState();
@@ -119,16 +147,36 @@ class _ArtworkMarkLayerState extends State<ArtworkMarkLayer> {
       builder: (context, constraints) {
         final size = constraints.biggest;
         final onTapBlank = widget.onTapBlank;
+        final onHoldBlank = widget.onHoldBlank;
         Widget layer = Stack(
           key: _stackKey,
           clipBehavior: Clip.none,
           children: [
-            if (onTapBlank != null)
+            if (onTapBlank != null || onHoldBlank != null)
               Positioned.fill(
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTapUp: (details) =>
-                      onTapBlank(_normalize(details.localPosition, size)),
+                  onTapUp: onTapBlank == null
+                      ? null
+                      : (details) =>
+                            onTapBlank(_normalize(details.localPosition, size)),
+                  onLongPressStart: onHoldBlank == null
+                      ? null
+                      : (details) => onHoldBlank(
+                          _normalize(details.localPosition, size),
+                          details.globalPosition,
+                        ),
+                  onLongPressMoveUpdate: onHoldBlank == null
+                      ? null
+                      : (details) => widget.onHoldMove?.call(
+                          details.offsetFromOrigin.dy,
+                        ),
+                  onLongPressEnd: onHoldBlank == null
+                      ? null
+                      : (_) => widget.onHoldEnd?.call(),
+                  onLongPressCancel: onHoldBlank == null
+                      ? null
+                      : () => widget.onHoldEnd?.call(),
                 ),
               ),
             for (final pin in widget.pins) _buildPin(pin, size),
@@ -150,6 +198,15 @@ class _ArtworkMarkLayerState extends State<ArtworkMarkLayer> {
     final selected = pin.key == widget.selectedKey || dragging;
     final onTapPin = widget.onTapPin;
     final movable = widget.onMovePin != null;
+    // 有语音的一处：编号旁边接一个语音标签，整块都能点、能拖。靠近画的右边时
+    // 标签放到左边，编号始终在标记的位置上。
+    final tagged = pin.hasVoice;
+    final flip =
+        tagged &&
+        size.width - position.dx * size.width < ArtworkMarkLayer.voiceTagReach;
+    final dot = ExcludeSemantics(
+      child: ArtworkMarkDot(number: pin.number, selected: selected),
+    );
     Widget child = Semantics(
       container: true,
       button: onTapPin != null,
@@ -168,11 +225,33 @@ class _ArtworkMarkLayerState extends State<ArtworkMarkLayer> {
           onPanUpdate: movable ? _updateDrag : null,
           onPanEnd: movable ? (_) => _endDrag() : null,
           onPanCancel: movable ? _endDrag : null,
-          child: Center(
-            child: ExcludeSemantics(
-              child: ArtworkMarkDot(number: pin.number, selected: selected),
-            ),
-          ),
+          child: tagged
+              ? Stack(
+                  alignment: flip
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(
+                        left: flip ? 0 : half,
+                        right: flip ? half : 0,
+                      ),
+                      child: ExcludeSemantics(
+                        child: ArtworkMarkVoiceTag(
+                          playKey: pin.voicePlayKey ?? 'mark:${pin.key}',
+                          seconds: pin.voiceSeconds,
+                          flip: flip,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: ArtworkMarkLayer.hitExtent,
+                      height: ArtworkMarkLayer.hitExtent,
+                      child: Center(child: dot),
+                    ),
+                  ],
+                )
+              : Center(child: dot),
         ),
       ),
     );
@@ -182,6 +261,11 @@ class _ArtworkMarkLayerState extends State<ArtworkMarkLayer> {
         valueListenable: zoom,
         builder: (context, matrix, child) => Transform.scale(
           scale: 1 / matrix.getMaxScaleOnAxis().clamp(1.0, 10.0),
+          // 绕编号的圆心缩放；带语音标签时圆心不在这一块的正中。
+          alignment: !tagged
+              ? Alignment.center
+              : (flip ? Alignment.centerRight : Alignment.centerLeft),
+          origin: !tagged ? null : Offset(flip ? -half : half, 0),
           child: child,
         ),
         child: child,
@@ -193,9 +277,10 @@ class _ArtworkMarkLayerState extends State<ArtworkMarkLayer> {
     }
     return Positioned(
       key: ValueKey<String>('mark-pin-${pin.key}'),
-      left: position.dx * size.width - half,
+      left: flip ? null : position.dx * size.width - half,
+      right: flip ? size.width - position.dx * size.width - half : null,
       top: position.dy * size.height - half,
-      width: ArtworkMarkLayer.hitExtent,
+      width: tagged ? null : ArtworkMarkLayer.hitExtent,
       height: ArtworkMarkLayer.hitExtent,
       child: child,
     );

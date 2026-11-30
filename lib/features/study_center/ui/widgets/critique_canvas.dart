@@ -19,7 +19,7 @@ String critiquePaperLabel(CritiquePaper paper, {bool withName = true}) {
 }
 
 /// 讲评卷的画面：卷子完整显示，上面是编号点（和卷子一起定位），学生端再铺一层
-/// 本人的水印。老师可以点空白处加一处、按住编号拖动。
+/// 本人的水印。老师可以点空白处加一处、长按空白处加一处并直接说话、按住编号拖动。
 class CritiqueCanvas extends StatelessWidget {
   const CritiqueCanvas({
     required this.imageUrl,
@@ -31,6 +31,9 @@ class CritiqueCanvas extends StatelessWidget {
     this.onTapPin,
     this.onMovePin,
     this.onTapBlank,
+    this.onHoldBlank,
+    this.onHoldMove,
+    this.onHoldEnd,
     super.key,
   });
 
@@ -43,6 +46,11 @@ class CritiqueCanvas extends StatelessWidget {
   final ValueChanged<String>? onTapPin;
   final void Function(String key, Offset position)? onMovePin;
   final ValueChanged<Offset>? onTapBlank;
+
+  /// 长按空白处加一处并直接说话，见 [ArtworkMarkLayer.onHoldBlank]。
+  final void Function(Offset position, Offset global)? onHoldBlank;
+  final ValueChanged<double>? onHoldMove;
+  final VoidCallback? onHoldEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +72,8 @@ class CritiqueCanvas extends StatelessWidget {
                     key: item.key,
                     position: item.mark.position,
                     number: item.number,
+                    hasVoice: item.mark.hasVoice,
+                    voiceSeconds: item.mark.voiceSeconds,
                     semanticLabel: ArtworkRules.markSemantics(
                       item.number,
                       item.mark.text,
@@ -78,6 +88,9 @@ class CritiqueCanvas extends StatelessWidget {
               onTapPin: onTapPin,
               onMovePin: onMovePin,
               onTapBlank: onTapBlank,
+              onHoldBlank: onHoldBlank,
+              onHoldMove: onHoldMove,
+              onHoldEnd: onHoldEnd,
             ),
           ],
         ),

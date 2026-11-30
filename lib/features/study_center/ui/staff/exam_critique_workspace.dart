@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/art/art_tokens.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../artworks/data/artwork_models.dart';
+import '../../../artworks/ui/widgets/artwork_mark_layer.dart';
+import '../../../artworks/ui/widgets/voice_record_overlay.dart';
+import '../../../artworks/ui/widgets/voice_record_session.dart';
 import '../../../learning_issues/ui/learning_issue_create_drawer.dart';
 import '../../data/exam_critique_models.dart';
 import '../../state/exam_critique_controller.dart';
@@ -33,8 +36,8 @@ Future<void> openExamCritiqueWorkspace(
 }
 
 /// 月考讲评工作台（沉浸页）：白色顶栏下面左边是卷子和老师标的几处，右栏是选中卷子的
-/// 讲评、已选的讲评卷和按档位排好的全部原卷。能改的老师点卷面加一处，写一句话或录一段
-/// 语音；先存草稿，发布后学生才看得到。
+/// 讲评、已选的讲评卷和按档位排好的全部原卷。能改的老师点卷面加一处写一句话，或长按
+/// 卷面加一处直接说话；先存草稿，发布后学生才看得到。
 class ExamCritiqueWorkspace extends ConsumerStatefulWidget {
   const ExamCritiqueWorkspace({required this.args, super.key});
 
@@ -50,7 +53,12 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
   final _markText = TextEditingController();
   final _markFocus = FocusNode();
   final _panelScroll = ScrollController();
+
+  /// 卷面讲评共用的录音：长按卷面直接说，或按住右栏的话筒。
+  final _markVoice = VoiceRecordSession();
   bool _leaving = false;
+
+  static Object _voiceOwner(String markId) => 'critique-mark-voice:$markId';
 
   AutoDisposeStateNotifierProvider<ExamCritiqueController, ExamCritiqueState>
   get _provider => examCritiqueControllerProvider(widget.args);
@@ -63,6 +71,7 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
     _markText.dispose();
     _markFocus.dispose();
     _panelScroll.dispose();
+    _markVoice.dispose();
     super.dispose();
   }
 
@@ -150,6 +159,10 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
   }
 
   Future<void> _save() async {
+    if (_markVoice.busy) {
+      AppToast.showInfo(context, '语音还在上传，稍等一下再保存');
+      return;
+    }
     if (await _controller.save() && mounted) {
       AppToast.showSuccess(context, '已保存');
     }
@@ -213,7 +226,68 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
     }
   }
 
+  /// 长按卷面：在那里加一处并直接开始录，松手后语音挂到这一处上。
+  void _holdToSpeak(Offset at, Offset global) {
+    if (_markVoice.busy) return;
+    final id = _controller.addMark(at);
+    if (id == null) return;
+    _markFocus.unfocus();
+    final draft = ref.read(_provider).draft;
+    final number = (draft?.marks.indexWhere((m) => m.id == id) ?? -1) + 1;
+    startVoiceRecording(
+      context,
+      session: _markVoice,
+      owner: _voiceOwner(id),
+      upload: _controller.uploadVoice,
+      origin: global,
+      spot: global,
+      title: number > 0 ? '第 $number 处' : '',
+      onSaved: (path, seconds) {
+        if (mounted) _controller.setMarkVoice(id, path, seconds);
+      },
+      onDiscarded: (end) {
+        // 说得太短时留着这一处，可以再按话筒说或直接写字；其他情况收回。
+        if (!mounted || end == VoiceRecordEnd.tooShort) return;
+        final mark = ref
+            .read(_provider)
+            .draft
+            ?.marks
+            .where((m) => m.id == id)
+            .firstOrNull;
+        if (mark != null && mark.isEmpty) _controller.removeMark(id);
+      },
+    );
+  }
+
+  /// 选中的那一处在屏幕上的位置。
+  Offset? _selectedMarkSpot() {
+    final mark = ref.read(_provider).selectedMark;
+    final box = _markLayerBox();
+    if (mark == null || box == null) return null;
+    return box.localToGlobal(
+      Offset(mark.x * box.size.width, mark.y * box.size.height),
+    );
+  }
+
+  RenderBox? _markLayerBox() {
+    RenderBox? found;
+    void visit(Element element) {
+      if (found != null) return;
+      if (element.widget is ArtworkMarkLayer) {
+        final box = element.renderObject;
+        if (box is RenderBox && box.hasSize) found = box;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    context.visitChildElements(visit);
+    return found;
+  }
+
   void _selectMark(String? id) {
+    // 有一段语音还在上传时先不换选择：空的那一处马上就有语音了。
+    if (_markVoice.busy) return;
     _controller.selectMark(id);
     if (id == null) {
       _markFocus.unfocus();
@@ -280,6 +354,9 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
             onRemoveMark: _removeMark,
             onUpload: _controller.uploadVoice,
             onCreateIssue: _createLearningIssue,
+            voiceSession: _markVoice,
+            voiceOwnerOf: _voiceOwner,
+            voiceSpot: _selectedMarkSpot,
           ),
         ),
       );
@@ -328,7 +405,7 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
     if (!state.canEdit) {
       return '$label · $kind · 点编号看这一处讲评';
     }
-    return '$label · $kind · 点卷面加一处，按住编号拖动 · '
+    return '$label · $kind · 长按卷面直接说，点一下写字 · '
         '${draft.marks.length} / ${ExamCritiqueRules.marksPerPaper} 处';
   }
 
@@ -341,7 +418,8 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
       );
     }
     final draft = state.draft;
-    final marks = draft?.numberedMarks(draft.key) ?? const <NumberedArtworkMark>[];
+    final marks =
+        draft?.numberedMarks(draft.key) ?? const <NumberedArtworkMark>[];
     final editable = state.canEdit && draft != null;
     String idOf(String key) => key.substring(key.lastIndexOf('/') + 1);
     final selectedId = state.selectedMarkId;
@@ -365,6 +443,9 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
             }
           : null,
       onTapBlank: editable ? _addMark : null,
+      onHoldBlank: editable ? _holdToSpeak : null,
+      onHoldMove: _markVoice.move,
+      onHoldEnd: _markVoice.release,
     );
   }
 }
@@ -405,10 +486,7 @@ class _TopBar extends StatelessWidget {
         actions: [
           if (board != null && board.canEdit) ...[
             if (critique.published)
-              AppPlainButton(
-                label: '撤回发布',
-                onTap: busy ? null : onUnpublish,
-              )
+              AppPlainButton(label: '撤回发布', onTap: busy ? null : onUnpublish)
             else
               AppPlainButton(
                 label: '保存草稿',
@@ -424,11 +502,7 @@ class _TopBar extends StatelessWidget {
                 onTap: onSave,
               )
             else
-              AppButton(
-                label: '发布讲评',
-                enabled: !busy,
-                onTap: onPublish,
-              ),
+              AppButton(label: '发布讲评', enabled: !busy, onTap: onPublish),
           ],
         ],
       ),
@@ -438,14 +512,13 @@ class _TopBar extends StatelessWidget {
   static String _status(ExamCritiqueState state) {
     final critique = state.critique;
     final parts = <String>[
-      if (critique.published)
-        '已发布${_date(critique.publishTime)}'
-      else
-        '草稿',
+      if (critique.published) '已发布${_date(critique.publishTime)}' else '草稿',
       if (critique.sharedCount > 0) '代表卷 ${critique.sharedCount} 张',
       if (critique.personalCount > 0) '个人讲评 ${critique.personalCount} 份',
       if (!state.canEdit)
-        critique.teacherName.isEmpty ? '只读' : '只读 · ${critique.teacherName}老师录入',
+        critique.teacherName.isEmpty
+            ? '只读'
+            : '只读 · ${critique.teacherName}老师录入',
       if (state.dirty) '有改动未保存',
     ];
     return parts.join(' · ');
