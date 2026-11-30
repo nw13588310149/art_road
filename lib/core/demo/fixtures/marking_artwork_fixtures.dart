@@ -1389,7 +1389,10 @@ bool _isPastOrToday(String drawingDate) {
   if (day == null) {
     return false;
   }
-  final today = DemoArtworkData.dateOnly(DemoArtworkStore.now());
+  // DemoClock 把凌晨算作前一天晚上，客户端却按真实日期校验，两者取较晚的一天。
+  final demoToday = DemoArtworkData.dateOnly(DemoArtworkStore.now());
+  final realToday = DemoArtworkData.dateOnly(DateTime.now());
+  final today = realToday.isAfter(demoToday) ? realToday : demoToday;
   return !DemoArtworkData.dateOnly(day).isAfter(today);
 }
 
