@@ -227,6 +227,33 @@ List<Offset> fanDirections(Offset vp, Rect target, int count) {
   ];
 }
 
+/// 灭点只能放在画面以内时（看图页、随页工具）用的放射线。
+///
+/// 灭点贴着画面边缘（离边不到短边的 4%）时按「在画外」处理，[count] 条线都铺进画面；
+/// 在画面里面时铺满一周，线数加倍，疏密和前一种接近。
+List<Offset> insideFanDirections(Offset vp, Rect target, int count) {
+  final inner = target.deflate(target.shortestSide * 0.04);
+  return inner.contains(vp)
+      ? fanDirections(vp, target, count * 2)
+      : fanDirections(vp, inner, count);
+}
+
+/// 一点、两点、三点透视的默认灭点（相对画面 0–1）：前两个在同一条视平线上。
+List<Offset> defaultVanishingPoints(int count) => count <= 1
+    ? const [Offset(0.5, 0.45), Offset(1, 0.45), Offset(0.5, 1)]
+    : const [Offset(0, 0.45), Offset(1, 0.45), Offset(0.5, 1)];
+
+/// 把第 [index] 个灭点移到 [point]：灭点 1、2 共用视平线，移动其中一个，另一个跟着换高度。
+List<Offset> moveVanishingPoint(List<Offset> points, int index, Offset point) {
+  final next = [...points];
+  next[index] = point;
+  if (index < 2) {
+    final other = 1 - index;
+    next[other] = Offset(next[other].dx, point.dy);
+  }
+  return next;
+}
+
 // ── 头像比例 ─────────────────────────────────────────────────────────────
 
 /// 三庭比例，以上庭为 1：[1, 中庭 ÷ 上庭, 下庭 ÷ 上庭]。

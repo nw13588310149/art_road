@@ -176,6 +176,119 @@ void main() {
     expect(find.bySemanticsLabel('恢复页面操作'), findsOneWidget);
   });
 
+  testWidgets('the rail lists eight quick tools and fits both iPad sizes', (
+    tester,
+  ) async {
+    for (final size in [const Size(1180, 820), const Size(1024, 768)]) {
+      await _pumpHost(tester, size);
+      final rail = tester.getRect(
+        find.byKey(const ValueKey('professional-tool-rail')),
+      );
+      expect(rail.height, 156 + 8 * 44);
+      expect(rail.bottom, lessThanOrEqualTo(size.height));
+      for (final name in [
+        '构图网格',
+        '明度检查',
+        '冷暖分布',
+        '镜像翻转',
+        '比例测量',
+        '透视辅助',
+        '取色与色卡',
+        '速写计时',
+      ]) {
+        expect(find.bySemanticsLabel('在当前页面使用$name'), findsOneWidget);
+      }
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('perspective guides: type chips and draggable vanishing points', (
+    tester,
+  ) async {
+    await _pumpHost(tester, const Size(1024, 768));
+    await tester.tap(find.bySemanticsLabel('在当前页面使用透视辅助'));
+    await tester.pumpAndSettle();
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(FloatingToolboxHost)),
+    );
+    expect(find.byKey(const ValueKey('page-tool-lines')), findsOneWidget);
+    expect(find.byKey(const ValueKey('vanishing-point-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('vanishing-point-1')), findsNothing);
+    final options = tester.getRect(
+      find.byKey(const ValueKey('page-tool-options')),
+    );
+    expect(options.bottom, lessThanOrEqualTo(768));
+
+    await tester.tap(find.text('两点透视'));
+    await tester.pump();
+    expect(c.read(pageToolsProvider).vanishingCount, 2);
+    await tester.tap(find.bySemanticsLabel('收起工具参数'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('vanishing-point-1')), findsOneWidget);
+    // 右边的灭点默认不在贴边的工具栏下面，拖得到。
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('vanishing-point-1'))).dx + 12,
+      lessThan(
+        tester
+            .getRect(find.byKey(const ValueKey('professional-tool-rail')))
+            .left,
+      ),
+    );
+
+    // 拖左边的灭点：它移动，右边的灭点跟着换到同一条视平线上。
+    await tester.drag(
+      find.byKey(const ValueKey('vanishing-point-0')),
+      const Offset(200, 100),
+    );
+    await tester.pump();
+    final points = c.read(pageToolsProvider).vanishing;
+    expect(points[0].dx, greaterThan(.15));
+    expect(points[0].dy, greaterThan(.5));
+    expect(points[1].dy, points[0].dy);
+    expect(points[1].dx, .9);
+    // 辅助线不挡页面：下面的业务页面还在。
+    expect(find.text('业务页面 /'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('temperature map covers the page until the page is shown', (
+    tester,
+  ) async {
+    await _pumpHost(tester, const Size(1024, 768));
+    await tester.tap(find.bySemanticsLabel('在当前页面使用冷暖分布'));
+    await tester.pump();
+    expect(find.text('正在分析当前页面'), findsOneWidget);
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final c = ProviderScope.containerOf(
+      tester.element(find.byType(FloatingToolboxHost)),
+    );
+    final shares = c.read(pageToolsProvider).shares;
+    expect(shares, isNotNull);
+    expect(shares!.reduce((a, b) => a + b), moreOrLessEquals(1));
+    // 测试页面是白底黑字：几乎全是中性灰。
+    expect(shares[2], greaterThan(.9));
+    expect(find.byKey(const ValueKey('page-temperature-map')), findsOneWidget);
+    expect(find.text('中性灰'), findsOneWidget);
+
+    await tester.tap(find.text('显示原页面'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('page-temperature-map')), findsNothing);
+    expect(c.read(pageToolsProvider).shares, isNull);
+
+    await tester.tap(find.bySemanticsLabel('收起工具参数'));
+    await tester.pump();
+    await tester.tap(find.bySemanticsLabel('结束当前页面工具'));
+    await tester.pumpAndSettle();
+    expect(c.read(pageToolsProvider).tool, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('drag handle moves rail without opening options, tap collapses', (
     tester,
   ) async {

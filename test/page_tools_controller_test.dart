@@ -31,6 +31,40 @@ void main() {
       expect(c.state.running, false);
     },
   );
+  test('vanishing points share the horizon, stay inside the page and undo', () {
+    final c = PageToolsController();
+    addTearDown(c.dispose);
+    c.select(ArtTool.perspective);
+    expect(c.state.vanishingCount, 1);
+    c.perspective(2);
+    expect(c.state.vanishing[0], const Offset(.1, .45));
+    expect(c.state.vanishing[1], const Offset(.9, .45));
+    c.moveVanishing(1, const Offset(2, .7));
+    expect(c.state.vanishing[1], const Offset(.98, .7));
+    expect(c.state.vanishing[0], const Offset(.1, .7), reason: '同一条视平线');
+    c.perspective(3);
+    c.moveVanishing(2, const Offset(.4, -1));
+    expect(c.state.vanishing[2], const Offset(.4, .02));
+    expect(c.state.vanishing[0].dy, .45, reason: '第三个灭点不带动视平线');
+    c.undo();
+    expect(c.state.vanishingCount, 2);
+  });
+  test('temperature shares are dropped when the page is shown or left', () {
+    final c = PageToolsController();
+    addTearDown(c.dispose);
+    c.select(ArtTool.temperature);
+    c.temperatureShares(const [.5, .3, .2]);
+    expect(c.state.shares, const [.5, .3, .2]);
+    c.original(true);
+    expect(c.state.shares, isNull);
+    c.original(false);
+    c.temperatureShares(const [.1, .1, .8]);
+    c.reset();
+    expect(c.state.shares, isNull, reason: '重置后重新分析');
+    c.temperatureShares(const [.1, .1, .8]);
+    c.select(ArtTool.grid);
+    expect(c.state.shares, isNull);
+  });
   test(
     'measurement stays inside page and palette is deduplicated and bounded',
     () {

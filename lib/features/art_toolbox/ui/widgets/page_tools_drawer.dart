@@ -3,13 +3,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/toolbox_catalog.dart';
+import '../../logic/color_analysis.dart';
 import '../../state/page_tools_controller.dart';
+import 'perspective_guides.dart';
+import 'tool_swatches.dart';
 
+/// 小画工具栏上的常用工具，顺序就是工具栏上的顺序。
 const pageQuickTools = [
   ArtTool.grid,
   ArtTool.value,
+  ArtTool.temperature,
   ArtTool.mirror,
   ArtTool.measure,
+  ArtTool.perspective,
   ArtTool.color,
   ArtTool.quickSketch,
 ];
@@ -94,6 +100,81 @@ class PageToolOptions extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           note('五阶明度参考 · 从暗到亮'),
+        ],
+        ArtTool.temperature => [
+          note('把当前页面拍成一张冷暖图：暖色显示为橙，冷色为蓝，中性灰为灰。'),
+          const SizedBox(height: 12),
+          if (state.shares == null)
+            note(state.original ? '正在显示原页面。' : '正在分析当前页面')
+          else ...[
+            RatioBar(
+              colors: [
+                Color(kWarmMapColor.argb),
+                Color(kCoolMapColor.argb),
+                Color(kNeutralMapColor.argb),
+              ],
+              ratios: state.shares!,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                for (final (i, percent) in percentagesOf(state.shares!).indexed)
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          const ['暖色', '冷色', '中性灰'][i],
+                          style: AppText.caption12,
+                        ),
+                        Text('$percent%', style: AppText.number(size: 20)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            note('占比按整个页面算，留白和文字都算在中性灰里。只看一张画时，点开它，在看图页里用冷暖分布。'),
+          ],
+          toggle('显示原页面', state.original, c.original),
+          note('冷暖图是打开时的画面。要滚动或操作页面，先打开「显示原页面」，关掉后会重新分析。'),
+        ],
+        ArtTool.perspective => [
+          note('拖动灭点，让辅助线贴合画中物体的边线。灭点 1、2 在同一条视平线上，页面仍可滚动。'),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (i, name) in const ['一点透视', '两点透视', '三点透视'].indexed)
+                AppChip(
+                  label: name,
+                  selected: state.vanishingCount == i + 1,
+                  onTap: () => c.perspective(i + 1),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          for (var i = 0; i < state.vanishingCount; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: kVanishingPointColors[i],
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text('灭点 ${i + 1}', style: AppText.body14),
+                  const SizedBox(width: 8),
+                  Expanded(child: note(i < 2 ? '在视平线上' : '控制竖线的汇聚，仰视在上、俯视在下')),
+                ],
+              ),
+            ),
         ],
         ArtTool.mirror => [
           note('翻转页面寻找形体偏差，文字也会随画面翻转。'),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/ui/ui.dart';
+import '../../logic/color_analysis.dart';
 import '../../logic/color_harmony.dart';
 import '../../logic/geometry.dart';
 import '../../logic/image_ops.dart';
@@ -72,6 +73,56 @@ class ViewerColorReadout extends StatelessWidget {
                 temperature.label,
               temperature.family,
             ].join(' · '),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 冷暖分布：三种颜色各占多少面积，加一句怎么看。画面上暖色是橙、冷色是蓝、中性灰是灰，
+/// 这里的色块就是图例。
+class ViewerTemperatureReadout extends StatelessWidget {
+  const ViewerTemperatureReadout({required this.controller, super.key});
+
+  final ViewerToolsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final shares = controller.temperatureShares;
+    if (shares == null) {
+      return const ViewerNote('暖色显示为橙，冷色为蓝，中性灰为灰');
+    }
+    final percents = percentagesOf([shares.warm, shares.cool, shares.neutral]);
+    const names = ['暖色', '冷色', '中性灰'];
+    const colors = [kWarmMapColor, kCoolMapColor, kNeutralMapColor];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < 3; i++) ...[
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: Color(colors[i].argb),
+              borderRadius: AppRadius.br4,
+            ),
+          ),
+          const SizedBox(width: AppSpace.s8),
+          Text(
+            names[i],
+            style: AppText.body13.copyWith(color: AppColors.onCanvasDarkMuted),
+          ),
+          const SizedBox(width: AppSpace.s4),
+          Text(
+            '${percents[i]}%',
+            style: AppText.number(size: 16, color: AppColors.onCanvasDark),
+          ),
+          const SizedBox(width: AppSpace.s16),
+        ],
+        Flexible(
+          child: ViewerNote(
+            temperatureSummary(shares.warm, shares.cool, shares.neutral),
           ),
         ),
       ],

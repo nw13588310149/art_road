@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/toolbox_catalog.dart';
+import '../logic/geometry.dart';
 
 final pageToolsProvider =
     StateNotifierProvider.autoDispose<PageToolsController, PageToolsState>(
@@ -27,6 +28,9 @@ class PageToolsState {
       Offset(.23, .48),
       Offset(.45, .66),
     ],
+    this.vanishingCount = 1,
+    this.vanishing = const [Offset(.5, .45), Offset(.9, .45), Offset(.5, .9)],
+    this.shares,
     this.color,
     this.palette = const [],
     this.seconds = 60,
@@ -39,6 +43,13 @@ class PageToolsState {
   final double opacity;
   final bool lightLines, mirrorX, mirrorY, original;
   final List<Offset> points;
+
+  /// 透视辅助：一点、两点还是三点透视，以及三个灭点在页面上的相对位置（前两个共用视平线）。
+  final int vanishingCount;
+  final List<Offset> vanishing;
+
+  /// 冷暖分布：暖、冷、中性灰的面积占比（合计为 1）；页面的冷暖图还没算好时为 null。
+  final List<double>? shares;
   final Color? color;
   final List<Color> palette;
   final int seconds, duration;
@@ -59,6 +70,10 @@ class PageToolsState {
     bool? mirrorY,
     bool? original,
     List<Offset>? points,
+    int? vanishingCount,
+    List<Offset>? vanishing,
+    List<double>? shares,
+    bool clearShares = false,
     Color? color,
     List<Color>? palette,
     int? seconds,
@@ -74,6 +89,9 @@ class PageToolsState {
     mirrorY: mirrorY ?? this.mirrorY,
     original: original ?? this.original,
     points: points ?? this.points,
+    vanishingCount: vanishingCount ?? this.vanishingCount,
+    vanishing: vanishing ?? this.vanishing,
+    shares: clearShares ? null : shares ?? this.shares,
     color: color ?? this.color,
     palette: palette ?? this.palette,
     seconds: seconds ?? this.seconds,
@@ -120,13 +138,23 @@ class PageToolsController extends StateNotifier<PageToolsState> {
   void select(ArtTool tool) {
     pause();
     _undo.clear();
-    state = state.copy(tool: tool, original: false, canUndo: false);
+    state = state.copy(
+      tool: tool,
+      original: false,
+      canUndo: false,
+      clearShares: true,
+    );
   }
 
   void end() {
     pause();
     _undo.clear();
-    state = state.copy(clearTool: true, original: false, canUndo: false);
+    state = state.copy(
+      clearTool: true,
+      original: false,
+      canUndo: false,
+      clearShares: true,
+    );
   }
 
   void grid(int value) => _change(state.copy(grid: value));
@@ -135,7 +163,36 @@ class PageToolsController extends StateNotifier<PageToolsState> {
   void lightLines(bool value) => _change(state.copy(lightLines: value));
   void mirrorX(bool value) => _change(state.copy(mirrorX: value));
   void mirrorY(bool value) => _change(state.copy(mirrorY: value));
-  void original(bool value) => _change(state.copy(original: value));
+
+  /// 回到原页面时冷暖图作废（页面可能被滚动或操作过），再打开时重新分析。
+  void original(bool value) =>
+      _change(state.copy(original: value, clearShares: value));
+
+  /// 页面冷暖图的分析结果；传 null 表示要重新分析。
+  void temperatureShares(List<double>? shares) =>
+      state = state.copy(shares: shares, clearShares: shares == null);
+
+  void perspective(int count) => _change(
+    state.copy(
+      vanishingCount: count.clamp(1, 3),
+      // 默认位置离页面边缘留一段，不被贴边的工具栏和底部的工具条盖住。
+      vanishing: [
+        Offset(count <= 1 ? .5 : .1, .45),
+        const Offset(.9, .45),
+        const Offset(.5, .9),
+      ],
+    ),
+  );
+
+  void moveVanishing(int index, Offset point) => state = state.copy(
+    vanishing: _insidePage(moveVanishingPoint(state.vanishing, index, point)),
+  );
+
+  /// 把手要留在页面里才拖得到。
+  static List<Offset> _insidePage(List<Offset> points) => [
+    for (final p in points) Offset(p.dx.clamp(.02, .98), p.dy.clamp(.02, .98)),
+  ];
+
   void movePoint(int index, Offset point) {
     final points = [...state.points];
     points[index] = Offset(point.dx.clamp(.02, .98), point.dy.clamp(.02, .98));

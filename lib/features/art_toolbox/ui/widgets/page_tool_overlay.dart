@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/toolbox_catalog.dart';
 import '../../state/page_tools_controller.dart';
+import 'perspective_guides.dart';
 
 /// 页面的绘制与命中坐标始终相同；抽屉不改变页面大小。
 class PageToolOverlay extends ConsumerWidget {
@@ -25,7 +26,9 @@ class PageToolOverlay extends ConsumerWidget {
         ),
       );
     }
-    if (state.tool != ArtTool.grid && state.tool != ArtTool.measure) {
+    if (state.tool != ArtTool.grid &&
+        state.tool != ArtTool.measure &&
+        state.tool != ArtTool.perspective) {
       return const SizedBox.shrink();
     }
     return LayoutBuilder(
@@ -85,6 +88,46 @@ class PageToolOverlay extends ConsumerWidget {
                     ),
                   ),
                 ),
+            if (state.tool == ArtTool.perspective)
+              for (var i = 0; i < state.vanishingCount; i++)
+                Positioned(
+                  left: state.vanishing[i].dx * size.width - 24,
+                  top: state.vanishing[i].dy * size.height - 24,
+                  width: 48,
+                  height: 48,
+                  child: Semantics(
+                    label: '灭点 ${i + 1}',
+                    onIncrease: () => ref
+                        .read(pageToolsProvider.notifier)
+                        .moveVanishing(
+                          i,
+                          state.vanishing[i] + const Offset(.01, 0),
+                        ),
+                    onDecrease: () => ref
+                        .read(pageToolsProvider.notifier)
+                        .moveVanishing(
+                          i,
+                          state.vanishing[i] - const Offset(.01, 0),
+                        ),
+                    child: GestureDetector(
+                      key: ValueKey('vanishing-point-$i'),
+                      behavior: HitTestBehavior.opaque,
+                      onPanStart: (_) =>
+                          ref.read(pageToolsProvider.notifier).checkpoint(),
+                      onPanUpdate: (event) => ref
+                          .read(pageToolsProvider.notifier)
+                          .moveVanishing(
+                            i,
+                            ref.read(pageToolsProvider).vanishing[i] +
+                                Offset(
+                                  event.delta.dx / size.width,
+                                  event.delta.dy / size.height,
+                                ),
+                          ),
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
           ],
         );
       },
@@ -115,6 +158,12 @@ class _LinesPainter extends CustomPainter {
           paint,
         );
       }
+    } else if (state.tool == ArtTool.perspective) {
+      paintPerspectiveGuides(
+        canvas,
+        size,
+        state.vanishing.take(state.vanishingCount).toList(),
+      );
     } else {
       for (var i = 0; i < 4; i += 2) {
         final a = Offset(

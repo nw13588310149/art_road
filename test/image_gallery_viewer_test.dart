@@ -13,6 +13,8 @@ import 'package:the_road_of_art_flutter/core/ui/ui.dart';
 import 'package:the_road_of_art_flutter/core/widgets/image_gallery_viewer.dart';
 import 'package:the_road_of_art_flutter/core/widgets/image_viewer_page.dart';
 import 'package:the_road_of_art_flutter/features/art_toolbox/ui/viewer/art_viewer_toolkit.dart';
+import 'package:the_road_of_art_flutter/features/art_toolbox/ui/viewer/viewer_image_layer.dart';
+import 'package:the_road_of_art_flutter/features/art_toolbox/ui/viewer/viewer_tools_controller.dart';
 
 /// 纯色 PNG 的 data 地址，看图页按普通图片地址加载。
 String _png(int width, int height, {int r = 200, int g = 120, int b = 60}) {
@@ -245,6 +247,104 @@ void main() {
     await tester.tap(find.bySemanticsLabel('清除测量线'));
     await tester.pump();
     expect(find.text('依次点两个点量出 A 段，再点两个点量出 B 段'), findsOneWidget);
+  });
+
+  testWidgets('冷暖分布 recolours the picture and shows the area shares', (
+    tester,
+  ) async {
+    await _open(tester, [_png(60, 80, r: 200, g: 120, b: 60)]);
+    await tester.tap(find.bySemanticsLabel('灰度'));
+    await tester.tap(find.bySemanticsLabel('冷暖分布'));
+    await tester.pump();
+    expect(_selected(tester, '冷暖分布'), isTrue);
+    expect(_selected(tester, '灰度'), isFalse, reason: '画面处理只能选一种');
+    expect(find.text('暖色显示为橙，冷色为蓝，中性灰为灰'), findsOneWidget);
+
+    await _settle(tester, 10);
+    // 整张图是橙色：全部算暖色。
+    expect(find.text('暖色'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('0%'), findsNWidgets(2));
+    expect(find.textContaining('画面整体偏暖'), findsOneWidget);
+    final shown = tester.widget<RawImage>(find.byType(RawImage).first).image!;
+    final bytes = (await tester.runAsync(
+      () => shown.toByteData(format: ui.ImageByteFormat.rawRgba),
+    ))!;
+    // 冷暖图里的暖色是橙色系，红大于绿大于蓝，且不是原来的 (200, 120, 60)。
+    expect(bytes.getUint8(0), greaterThan(bytes.getUint8(1)));
+    expect(bytes.getUint8(1), greaterThan(bytes.getUint8(2)));
+    expect(
+      [bytes.getUint8(0), bytes.getUint8(1), bytes.getUint8(2)],
+      isNot([200, 120, 60]),
+    );
+
+    await tester.tap(find.bySemanticsLabel('更多工具，在画室工具箱里打开这张图'));
+    await _settle(tester, 2);
+  });
+
+  testWidgets('透视辅助 moves the nearest vanishing point to the tap', (
+    tester,
+  ) async {
+    await _open(tester, [_png(600, 800)]);
+    await tester.tap(find.bySemanticsLabel('比例测量'));
+    await tester.tap(find.bySemanticsLabel('透视辅助'));
+    await tester.pump();
+    expect(_selected(tester, '透视辅助'), isTrue);
+    expect(_selected(tester, '比例测量'), isFalse, reason: '点画面的工具只开一个');
+    expect(_selected(tester, '一点透视'), isTrue);
+    expect(find.text('点画面，最近的灭点移到那里'), findsOneWidget);
+
+    final rect = tester.getRect(find.byType(RawImage).first);
+    ViewerToolsController controller() => tester
+        .widget<ViewerImageLayer>(find.byType(ViewerImageLayer).first)
+        .controller;
+    Future<void> tapImage(double x, double y) async {
+      await tester.tapAt(
+        Offset(rect.left + rect.width * x, rect.top + rect.height * y),
+      );
+      await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
+      await tester.pump();
+    }
+
+    expect(controller().vanishingPoints, [const Offset(0.5, 0.45)]);
+    await tapImage(0.3, 0.6);
+    final one = controller().vanishingPoints.single;
+    expect(one.dx, moreOrLessEquals(0.3, epsilon: 0.01));
+    expect(one.dy, moreOrLessEquals(0.6, epsilon: 0.01));
+
+    await tester.tap(find.bySemanticsLabel('两点透视'));
+    await tester.pump();
+    expect(controller().vanishingPoints, [
+      const Offset(0, 0.45),
+      const Offset(1, 0.45),
+    ]);
+    // 点在右半边：右边的灭点过去，左边的跟着换到同一条视平线上。
+    await tapImage(0.8, 0.3);
+    final two = controller().vanishingPoints;
+    expect(two[1].dx, moreOrLessEquals(0.8, epsilon: 0.01));
+    expect(two[0].dx, 0);
+    expect(two[0].dy, two[1].dy);
+    expect(two[1].dy, moreOrLessEquals(0.3, epsilon: 0.01));
+
+    await tester.tap(find.bySemanticsLabel('三点透视'));
+    await tester.pump();
+    expect(controller().vanishingPoints, hasLength(3));
+
+    await tester.tap(find.bySemanticsLabel('原图'));
+    await tester.pump();
+    expect(_selected(tester, '透视辅助'), isFalse);
+  });
+
+  testWidgets('the tool bar fits 1024 wide without scrolling', (tester) async {
+    await _open(tester, [_png(60, 80)]);
+    tester.view.physicalSize = const Size(1024, 768);
+    await tester.pump();
+    final first = tester.getRect(find.bySemanticsLabel('原图'));
+    final last = tester.getRect(
+      find.bySemanticsLabel('更多工具，在画室工具箱里打开这张图'),
+    );
+    expect(first.left, greaterThanOrEqualTo(0));
+    expect(last.right, lessThanOrEqualTo(1024));
   });
 
   testWidgets('mirroring flips the picture but not the tool bar', (

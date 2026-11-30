@@ -120,6 +120,34 @@ void main() {
       }
       expect(fanDirections(Offset.zero, picture, 0), isEmpty);
     });
+
+    test('a vanishing point on the edge sends every line into the picture', () {
+      const picture = Rect.fromLTWH(0, 0, 400, 300);
+      for (final vp in const [Offset(0, 135), Offset(400, 135), Offset(200, 300), Offset(0, 0)]) {
+        final directions = insideFanDirections(vp, picture, 9);
+        expect(directions, hasLength(9));
+        for (final direction in directions) {
+          final segment = clipRay(vp, direction, picture)!;
+          expect((segment.$2 - segment.$1).distance, greaterThan(10));
+        }
+      }
+      // 在画面里面：铺满一周，线数加倍。
+      expect(insideFanDirections(const Offset(200, 150), picture, 9), hasLength(18));
+    });
+
+    test('default vanishing points and the shared horizon', () {
+      expect(defaultVanishingPoints(1).first, const Offset(0.5, 0.45));
+      final two = defaultVanishingPoints(2);
+      expect(two[0].dy, two[1].dy);
+      expect(two[0].dx, lessThan(two[1].dx));
+      final moved = moveVanishingPoint(two, 0, const Offset(0.2, 0.6));
+      expect(moved[0], const Offset(0.2, 0.6));
+      expect(moved[1], Offset(two[1].dx, 0.6));
+      expect(moved[2], two[2]);
+      final third = moveVanishingPoint(two, 2, const Offset(0.4, 0.9));
+      expect(third[0], two[0]);
+      expect(third[2], const Offset(0.4, 0.9));
+    });
   });
 
   group('portrait', () {

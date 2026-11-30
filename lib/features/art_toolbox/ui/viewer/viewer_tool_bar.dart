@@ -58,9 +58,11 @@ class ViewerToolBar extends StatelessWidget {
                   tool(ViewerTool.gray),
                   tool(ViewerTool.levels),
                   tool(ViewerTool.blur),
+                  tool(ViewerTool.temperature),
                   const _GroupRule(),
                   tool(ViewerTool.mirror),
                   tool(ViewerTool.grid),
+                  tool(ViewerTool.perspective),
                   const _GroupRule(),
                   tool(ViewerTool.color),
                   tool(ViewerTool.measure),
@@ -85,8 +87,10 @@ class ViewerToolBar extends StatelessWidget {
     final tool = switch (controller.leadTool) {
       ViewerTool.gray || ViewerTool.levels => ArtTool.value,
       ViewerTool.blur => ArtTool.blur,
+      ViewerTool.temperature => ArtTool.temperature,
       ViewerTool.mirror => ArtTool.mirror,
       ViewerTool.grid => ArtTool.grid,
+      ViewerTool.perspective => ArtTool.perspective,
       ViewerTool.color => ArtTool.color,
       ViewerTool.measure => ArtTool.measure,
       _ => null,
@@ -106,8 +110,10 @@ class ViewerToolBar extends StatelessWidget {
     ViewerTool.gray => '灰度',
     ViewerTool.levels => '明度色阶',
     ViewerTool.blur => '眯眼模糊',
+    ViewerTool.temperature => '冷暖分布',
     ViewerTool.mirror => '镜像',
     ViewerTool.grid => '构图网格',
+    ViewerTool.perspective => '透视辅助',
     ViewerTool.color => '取色',
     ViewerTool.measure => '比例测量',
   };
@@ -117,8 +123,10 @@ class ViewerToolBar extends StatelessWidget {
     ViewerTool.gray => Icons.filter_b_and_w_rounded,
     ViewerTool.levels => Icons.contrast_rounded,
     ViewerTool.blur => Icons.blur_on_rounded,
+    ViewerTool.temperature => Icons.thermostat_rounded,
     ViewerTool.mirror => Icons.flip_rounded,
     ViewerTool.grid => Icons.grid_4x4_rounded,
+    ViewerTool.perspective => Icons.view_in_ar_rounded,
     ViewerTool.color => Icons.colorize_rounded,
     ViewerTool.measure => Icons.straighten_rounded,
   };
@@ -192,7 +200,7 @@ class _GroupRule extends StatelessWidget {
   }
 }
 
-/// 选项行：当前工具的选项（档数、程度、方向、构图线）或读数（颜色、比例）。
+/// 选项行：当前工具的选项（档数、程度、方向、构图线、透视类型）或读数（冷暖、颜色、比例）。
 class _OptionsRow extends StatelessWidget {
   const _OptionsRow({required this.controller});
 
@@ -205,6 +213,7 @@ class _OptionsRow extends StatelessWidget {
     final needsPixels =
         focus == ViewerTool.levels ||
         focus == ViewerTool.blur ||
+        focus == ViewerTool.temperature ||
         focus == ViewerTool.color;
     final Widget content = switch (focus) {
       ViewerTool.levels => _Choices(
@@ -257,6 +266,26 @@ class _OptionsRow extends StatelessWidget {
               selected: c.grid.contains(line),
               onTap: () => c.toggleGrid(line),
             ),
+        ],
+      ),
+      ViewerTool.temperature => ViewerTemperatureReadout(controller: c),
+      ViewerTool.perspective => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _Choices(
+            label: '类型',
+            children: [
+              for (final (i, name) in const ['一点', '两点', '三点'].indexed)
+                _OptionChip(
+                  label: name,
+                  semanticLabel: '$name透视',
+                  selected: c.vanishingCount == i + 1,
+                  onTap: () => c.setVanishingCount(i + 1),
+                ),
+            ],
+          ),
+          const SizedBox(width: AppSpace.s16),
+          const Flexible(child: ViewerNote('点画面，最近的灭点移到那里')),
         ],
       ),
       ViewerTool.color => ViewerColorReadout(controller: c),
@@ -316,9 +345,11 @@ class _OptionChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.semanticLabel,
   });
 
   final String label;
+  final String? semanticLabel;
   final bool selected;
   final VoidCallback onTap;
 
@@ -327,7 +358,7 @@ class _OptionChip extends StatelessWidget {
     return AppPressable(
       onTap: onTap,
       selected: selected,
-      semanticLabel: label,
+      semanticLabel: semanticLabel ?? label,
       child: ExcludeSemantics(
         child: SizedBox(
           height: 44,

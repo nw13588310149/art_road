@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -12,12 +14,16 @@ import '../../my_notes/state/my_notes_controller.dart';
 import '../../my_notes/state/my_notes_state.dart';
 import '../data/toolbox_catalog.dart';
 import '../data/toolbox_dock_preferences.dart';
+import '../data/toolbox_image_source.dart';
+import '../logic/color_analysis.dart';
+import '../logic/image_ops.dart';
 import '../state/toolbox_dock_controller.dart';
 import '../state/page_tools_controller.dart';
 import '../state/toolbox_image_controller.dart';
 import '../state/companion_controller.dart';
 import 'art_toolbox_page.dart';
 import 'toolbox_route_observer.dart';
+import 'widgets/image_job.dart';
 import 'widgets/page_tools_drawer.dart';
 import 'widgets/page_tool_overlay.dart';
 import 'widgets/professional_tool_rail.dart';
@@ -54,6 +60,10 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
   Offset? _dragPosition;
   ModalRoute<dynamic>? _lastPage;
   bool _portraitWarmed = false;
+
+  /// 冷暖分布：当前页面的冷暖图（打开工具时拍下的画面），盖在页面上。
+  ui.Image? _temperatureImage;
+  bool _capturingTemperature = false;
 
   @override
   void initState() {
@@ -216,6 +226,92 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
     }
   }
 
+  /// 冷暖分布打开着、没在看原页面时要有一张冷暖图；别的时候把它收掉。
+  void _syncTemperature(PageToolsState state) {
+    if (state.tool != ArtTool.temperature || state.original) {
+      final image = _temperatureImage;
+      if (image != null) {
+        _temperatureImage = null;
+        disposeImageLater(image);
+        if (mounted) setState(() {});
+      }
+      return;
+    }
+    if ((_temperatureImage == null || state.shares == null) &&
+        !_capturingTemperature) {
+      unawaited(_captureTemperature());
+    }
+  }
+
+  Future<void> _captureTemperature() async {
+    _capturingTemperature = true;
+    final version = ++_sampleVersion;
+    var resync = false;
+    bool stale() {
+      final state = ref.read(pageToolsProvider);
+      return version != _sampleVersion ||
+          state.tool != ArtTool.temperature ||
+          state.original;
+    }
+
+    ui.Image? shot;
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final boundary =
+          _pageCapture.currentContext?.findRenderObject()
+              as RenderRepaintBoundary?;
+      if (stale() || boundary == null) {
+        resync = boundary != null;
+        return;
+      }
+      shot = await boundary.toImage(pixelRatio: 1);
+      final bytes = await shot.toByteData(format: ui.ImageByteFormat.rawRgba);
+      if (!mounted) return;
+      if (stale() || bytes == null) {
+        resync = bytes != null;
+        return;
+      }
+      final map = await compute(
+        temperatureMap,
+        TemperatureRequest(
+          artImageFromPremultiplied(
+            shot.width,
+            shot.height,
+            bytes.buffer.asUint8List(),
+          ),
+        ),
+      );
+      final image = await artImageToUiImage(map.image);
+      if (!mounted || stale()) {
+        image.dispose();
+        resync = mounted;
+        return;
+      }
+      disposeImageLater(_temperatureImage);
+      setState(() => _temperatureImage = image);
+      ref.read(pageToolsProvider.notifier).temperatureShares([
+        map.warm,
+        map.cool,
+        map.neutral,
+      ]);
+    } catch (_) {
+      if (mounted) {
+        AppToast.showError(
+          _pageCapture.currentContext ?? context,
+          '暂时无法分析页面冷暖，请稍后再试',
+        );
+      }
+    } finally {
+      shot?.dispose();
+      _capturingTemperature = false;
+      // 分析途中页面或开关变了：按最新的状态再看一次要不要重拍。
+      if (resync && mounted) {
+        _syncTemperature(ref.read(pageToolsProvider));
+      }
+    }
+  }
+
   Future<void> _escape() async {
     if (_workspaceOpen &&
         await (_workspaceNavigator.currentState?.maybePop() ??
@@ -239,6 +335,7 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
     WidgetsBinding.instance.removeObserver(this);
     _selection.dispose();
     _toolFocus.dispose();
+    _temperatureImage?.dispose();
     super.dispose();
   }
 
@@ -247,6 +344,10 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
     final inSession = widget.observer.inSession;
     if (inSession) ref.watch(toolboxImageControllerProvider);
     final pageTools = ref.watch(pageToolsProvider);
+    ref.listen<PageToolsState>(
+      pageToolsProvider,
+      (_, next) => _syncTemperature(next),
+    );
     final dock = ref.watch(toolboxDockControllerProvider);
     final media = MediaQuery.of(context);
     final motion = ref.watch(companionMotionProvider);
@@ -277,7 +378,9 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
                 media.viewInsets.bottom,
               );
               final railHeight = math.min(
-                _railExpanded ? 420.0 : ToolboxCompanion.extent,
+                _railExpanded
+                    ? 156.0 + pageQuickTools.length * 44
+                    : ToolboxCompanion.extent,
                 math.max(
                   ToolboxCompanion.extent,
                   constraints.maxHeight - media.padding.top - safeBottom - 16,
@@ -333,6 +436,8 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
                 ArtTool.value => 320.0,
                 ArtTool.mirror => 300.0,
                 ArtTool.measure => 250.0,
+                ArtTool.perspective => 300.0,
+                ArtTool.temperature => 440.0,
                 ArtTool.color => 460.0,
                 _ => 400.0,
               }, constraints.maxHeight - media.padding.top - safeBottom - 24);
@@ -536,6 +641,22 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
                       ),
                     ),
 
+                  if (visible &&
+                      _temperatureImage != null &&
+                      pageTools.tool == ArtTool.temperature &&
+                      !pageTools.original)
+                    // 冷暖图是一张静止的画面，盖住时不让点到下面的页面。
+                    Positioned.fill(
+                      child: ExcludeSemantics(
+                        child: AbsorbPointer(
+                          child: RawImage(
+                            key: const ValueKey('page-temperature-map'),
+                            image: _temperatureImage,
+                            fit: BoxFit.fill,
+                          ),
+                        ),
+                      ),
+                    ),
                   if (visible && pageTools.tool != null)
                     Positioned.fill(
                       child: PageToolOverlay(onSample: _sampleColor),

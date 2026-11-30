@@ -7,6 +7,7 @@ import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/image_viewer_tools.dart';
 import '../../logic/geometry.dart';
 import '../../logic/image_ops.dart';
+import '../widgets/perspective_guides.dart';
 import 'viewer_tools_controller.dart';
 
 /// 和工具箱「明度检查」同样的感知亮度权重（Rec.601）。
@@ -67,6 +68,13 @@ class ViewerImageLayer extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         picture,
+        if (current && c.tapMode == ViewerTapMode.perspective)
+          CustomPaint(
+            painter: _PerspectivePainter(
+              points: [for (final p in c.vanishingPoints) c.visible(p)],
+              scale: scale,
+            ),
+          ),
         if (c.grid.isNotEmpty)
           CustomPaint(
             painter: _GridPainter(lines: c.grid.toSet(), scale: scale),
@@ -130,6 +138,24 @@ class _GridPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _GridPainter old) =>
       !setEquals(old.lines, lines) || old.scale != scale;
+}
+
+/// 透视辅助：视平线、灭点和放射线，灭点只在画面以内（可以贴着边）。
+class _PerspectivePainter extends CustomPainter {
+  _PerspectivePainter({required this.points, required this.scale})
+    : super(repaint: scale);
+
+  /// 相对图片 0–1 的位置，前两个在同一条视平线上。
+  final List<Offset> points;
+  final ValueListenable<double> scale;
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      paintPerspectiveGuides(canvas, size, points, scale: scale.value);
+
+  @override
+  bool shouldRepaint(covariant _PerspectivePainter old) =>
+      !listEquals(old.points, points) || old.scale != scale;
 }
 
 class _MarksPainter extends CustomPainter {
