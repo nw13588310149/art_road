@@ -409,7 +409,12 @@ void main() {
         account: DemoAccounts.student,
       );
       final first = saved.marks.first.id;
-      await tester.tap(find.byKey(ValueKey('mark-pin-t-1/$first')));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(ValueKey('mark-pin-t-1/$first')),
+          matching: find.byType(ArtworkMarkDot),
+        ),
+      );
       await _settle(tester);
       expect(find.text('第 1 处'), findsOneWidget);
       expect(find.text('三大面区分不够'), findsNWidgets(2));

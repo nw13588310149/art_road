@@ -737,7 +737,12 @@ void main() {
       ];
       expect(tops, [...tops]..sort());
 
-      await tester.tap(find.byKey(const ValueKey('mark-pin-cp-26-39-p1/mk-1')));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('mark-pin-cp-26-39-p1/mk-1')),
+          matching: find.byType(ArtworkMarkDot),
+        ),
+      );
       await _settle(tester);
       expect(find.text('第 1 处'), findsOneWidget);
       expect(_FakePlayback.created, hasLength(1));

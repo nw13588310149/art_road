@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:the_road_of_art_flutter/core/audio/recording/recording_capture.dart';
+import 'package:the_road_of_art_flutter/core/audio/recording/recording_playback.dart';
 import 'package:the_road_of_art_flutter/core/demo/data/demo_artwork_seed.dart';
 import 'package:the_road_of_art_flutter/core/demo/data/demo_artwork_store.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_accounts.dart';
@@ -19,6 +20,8 @@ import 'package:the_road_of_art_flutter/core/theme/app_theme.dart';
 import 'package:the_road_of_art_flutter/core/ui/ui.dart';
 import 'package:the_road_of_art_flutter/features/artworks/data/artwork_models.dart';
 import 'package:the_road_of_art_flutter/features/artworks/state/artwork_review_controller.dart';
+import 'package:the_road_of_art_flutter/features/artworks/state/artwork_voice_player.dart';
+import 'package:the_road_of_art_flutter/features/artworks/ui/widgets/artwork_mark_editor.dart';
 import 'package:the_road_of_art_flutter/features/artworks/ui/artwork_review_workspace.dart';
 import 'package:the_road_of_art_flutter/features/artworks/ui/student_artwork_detail_view.dart';
 import 'package:the_road_of_art_flutter/features/artworks/ui/widgets/artwork_annotation.dart';
@@ -76,6 +79,66 @@ class _FakeCapture implements RecordingCapture {
   Future<void> dispose() async => _levels.close();
 }
 
+/// 不出声的播放器：记下播了哪一段、是不是在播。
+class _FakePlayback implements RecordingPlayback {
+  _FakePlayback() {
+    created.add(this);
+  }
+
+  static final created = <_FakePlayback>[];
+
+  final _status = StreamController<RecordingPlaybackStatus>.broadcast();
+  String? source;
+  bool playing = false;
+
+  @override
+  Stream<int> get positionMs => const Stream<int>.empty();
+  @override
+  Stream<int> get durationMs => const Stream<int>.empty();
+  @override
+  Stream<RecordingPlaybackStatus> get status => _status.stream;
+  @override
+  bool get isPlaying => playing;
+  @override
+  bool get isCompleted => false;
+  @override
+  int? get currentDurationMs => 9000;
+  @override
+  Future<int?> setSource(String source, {required bool isUrl}) async {
+    this.source = source;
+    return 9000;
+  }
+
+  @override
+  Future<int?> setSources(
+    List<String> sources, {
+    required bool isUrl,
+    List<int>? segmentDurationsMs,
+    int? totalDurationMs,
+  }) async => null;
+
+  void _emit(bool value) {
+    playing = value;
+    if (!_status.isClosed) {
+      _status.add(RecordingPlaybackStatus(playing: value, completed: false));
+    }
+  }
+
+  @override
+  Future<void> play() async => _emit(true);
+  @override
+  Future<void> pause() async => _emit(false);
+  @override
+  Future<void> stop() async => _emit(false);
+  @override
+  Future<void> seek(int positionMs) async {}
+  @override
+  Future<void> dispose() async {
+    playing = false;
+    await _status.close();
+  }
+}
+
 final _pixel = Uint8List.fromList(
   base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
@@ -110,6 +173,7 @@ Future<void> _pump(
         artworkVoiceUploaderProvider.overrideWithValue(
           (bytes, filename) async => _uploaded,
         ),
+        artworkPlaybackFactoryProvider.overrideWithValue(_FakePlayback.new),
       ],
       child: MaterialApp(
         theme: AppTheme.light,
@@ -144,14 +208,54 @@ Future<List<ArtworkReview>> _reviewsAsStudent(String artworkId) async {
   return ArtworkDetail.fromJson(data).reviews;
 }
 
+Future<void> _seedVoiceMarks(String artworkId) async {
+  final router = DemoBackend.marking;
+  const path = '/school/teacher/artworks/review';
+  final endpoint = router.match('POST', path)!;
+  await endpoint.handler(
+    DemoRequest(
+      method: 'POST',
+      path: path,
+      query: const {'next': 'false'},
+      body: {
+        'artworkId': artworkId,
+        'score': 85,
+        'maxScore': 100,
+        'content': null,
+        'tagIds': <String>[],
+        'marks': [
+          {
+            'id': 'mk-a',
+            'imageIndex': 0,
+            'x': 0.3,
+            'y': 0.3,
+            'text': '',
+            'voiceUrl': _uploaded,
+            'voiceSeconds': 75,
+          },
+          // 靠右边的一处：标签放到编号左边，不伸出画面。
+          {
+            'id': 'mk-b',
+            'imageIndex': 0,
+            'x': 0.98,
+            'y': 0.5,
+            'text': '',
+            'voiceUrl': _uploaded,
+            'voiceSeconds': 9,
+          },
+          {'id': 'mk-c', 'imageIndex': 0, 'x': 0.6, 'y': 0.7, 'text': '投影再虚一些'},
+        ],
+      },
+      headers: {'token': DemoAccounts.teacher.token},
+      pathParams: endpoint.params,
+    ),
+  );
+}
+
 Future<void> _openMarking(WidgetTester tester, String id) async {
   await _pump(
     tester,
-    ArtworkReviewWorkspace(
-      artworkId: id,
-      onBack: () {},
-      onOpenArtwork: (_) {},
-    ),
+    ArtworkReviewWorkspace(artworkId: id, onBack: () {}, onOpenArtwork: (_) {}),
     account: DemoAccounts.teacher,
   );
   await tester.tap(find.widgetWithText(AppButton, '定点点评'));
@@ -166,6 +270,7 @@ void main() {
     await DemoStore.reset();
     DemoArtworkStore.clearCache();
     _FakeCapture.created.clear();
+    _FakePlayback.created.clear();
     _FakeCapture.allowed = true;
     _FakeCapture.gate = null;
     VoiceRecordSession.debugCreateCapture = _FakeCapture.new;
@@ -377,65 +482,61 @@ void main() {
     });
   });
 
-  testWidgets('学生端：有语音的一处在画上带语音标签和时长，没语音的不带', (tester) async {
-    const id = DemoArtworkSeed.storyPendingId2;
-    final router = DemoBackend.marking;
-    const path = '/school/teacher/artworks/review';
-    final endpoint = router.match('POST', path)!;
-    await endpoint.handler(
-      DemoRequest(
-        method: 'POST',
-        path: path,
-        query: const {'next': 'false'},
-        body: {
-          'artworkId': id,
-          'score': 85,
-          'maxScore': 100,
-          'content': null,
-          'tagIds': <String>[],
-          'marks': [
-            {
-              'id': 'mk-a',
-              'imageIndex': 0,
-              'x': 0.3,
-              'y': 0.3,
-              'text': '',
-              'voiceUrl': _uploaded,
-              'voiceSeconds': 75,
-            },
-            // 靠右边的一处：标签放到编号左边，不伸出画面。
-            {
-              'id': 'mk-b',
-              'imageIndex': 0,
-              'x': 0.98,
-              'y': 0.5,
-              'text': '',
-              'voiceUrl': _uploaded,
-              'voiceSeconds': 9,
-            },
-            {'id': 'mk-c', 'imageIndex': 0, 'x': 0.6, 'y': 0.7, 'text': '投影再虚一些'},
-          ],
-        },
-        headers: {'token': DemoAccounts.teacher.token},
-        pathParams: endpoint.params,
-      ),
-    );
-    await _pump(
-      tester,
-      StudentArtworkDetailView(artworkId: id, onBack: () {}),
-      account: DemoAccounts.student,
-    );
-    expect(find.byType(ArtworkMarkVoiceTag), findsNWidgets(2));
-    expect(find.text('1′15″'), findsOneWidget);
-    expect(find.text('9″'), findsOneWidget);
-    final layer = tester.getRect(find.byType(ArtworkMarkLayer));
-    final flipped = tester.getRect(
-      find.ancestor(
-        of: find.text('9″'),
-        matching: find.byType(ArtworkMarkVoiceTag),
-      ),
-    );
-    expect(flipped.right, lessThanOrEqualTo(layer.right));
-    await _unmount(tester);
+  group('点图上的语音标签直接播放', () {
+    testWidgets('学生端：带标签和时长，靠右的标签不伸出画面；点标签就播，再点暂停', (tester) async {
+      const id = DemoArtworkSeed.storyPendingId2;
+      await _seedVoiceMarks(id);
+      await _pump(
+        tester,
+        StudentArtworkDetailView(artworkId: id, onBack: () {}),
+        account: DemoAccounts.student,
+      );
+      expect(find.byType(ArtworkMarkVoiceTag), findsNWidgets(2));
+      expect(find.text('1′15″'), findsOneWidget);
+      expect(find.text('9″'), findsOneWidget);
+      final layer = tester.getRect(find.byType(ArtworkMarkLayer));
+      final flipped = tester.getRect(
+        find
+            .ancestor(of: find.text('9″'), matching: find.byType(Container))
+            .first,
+      );
+      expect(flipped.right, lessThanOrEqualTo(layer.right));
+
+      await tester.tap(find.text('1′15″'));
+      await _settle(tester);
+      expect(_FakePlayback.created, hasLength(1));
+      expect(_FakePlayback.created.single.source, _uploaded);
+      expect(_FakePlayback.created.single.playing, true);
+      expect(find.bySemanticsLabel('暂停第 1 处的语音'), findsOneWidget);
+
+      await tester.tap(find.byType(ArtworkMarkVoiceTag).first);
+      await _settle(tester);
+      expect(_FakePlayback.created.single.playing, false);
+      await _unmount(tester);
+    });
+
+    testWidgets('老师端：点标签只播放、不进定点点评；点编号照常进入', (tester) async {
+      const id = DemoArtworkSeed.storyPendingId2;
+      await _seedVoiceMarks(id);
+      await _pump(
+        tester,
+        ArtworkReviewWorkspace(
+          artworkId: id,
+          onBack: () {},
+          onOpenArtwork: (_) {},
+        ),
+        account: DemoAccounts.teacher,
+      );
+      expect(find.byType(ArtworkMarkVoiceTag), findsNWidgets(2));
+      await tester.tap(find.bySemanticsLabel('播放第 2 处的语音，9 秒'));
+      await _settle(tester);
+      expect(_FakePlayback.created.single.playing, true);
+      expect(find.byType(ArtworkMarkEditorPanel), findsNothing);
+
+      await tester.tap(find.byType(ArtworkMarkDot).first);
+      await _settle(tester);
+      expect(find.byType(ArtworkMarkEditorPanel), findsOneWidget);
+      await _unmount(tester);
+    });
   });
 }

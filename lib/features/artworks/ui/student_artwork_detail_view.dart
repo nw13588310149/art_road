@@ -355,6 +355,7 @@ class _StudentArtworkDetailViewState
             number: item.number,
             hasVoice: item.mark.hasVoice,
             voiceSeconds: item.mark.voiceSeconds,
+            voiceSource: item.mark.voiceUrl,
             semanticLabel: ArtworkRules.markSemantics(
               item.number,
               item.mark.text,

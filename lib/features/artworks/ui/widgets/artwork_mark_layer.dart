@@ -15,6 +15,7 @@ class ArtworkMarkPin {
     required this.semanticLabel,
     this.hasVoice = false,
     this.voiceSeconds = 0,
+    this.voiceSource = '',
     this.voicePlayKey,
   });
 
@@ -28,6 +29,9 @@ class ArtworkMarkPin {
   /// 这一处有语音：编号旁边带一个语音标签，写着多少秒。
   final bool hasVoice;
   final int voiceSeconds;
+
+  /// 语音的路径或地址；有时点语音标签就在图上播放，不用去右栏找。
+  final String voiceSource;
 
   /// 这段语音在页面共用播放器里的键；播放时标签变成倒计时。
   /// 不传时用 `mark:<key>`，和 `artworkMarkPlayKey` 一致。
@@ -198,8 +202,9 @@ class _ArtworkMarkLayerState extends State<ArtworkMarkLayer> {
     final selected = pin.key == widget.selectedKey || dragging;
     final onTapPin = widget.onTapPin;
     final movable = widget.onMovePin != null;
-    // 有语音的一处：编号旁边接一个语音标签，整块都能点、能拖。靠近画的右边时
-    // 标签放到左边，编号始终在标记的位置上。
+    // 有语音的一处：编号旁边接一个语音标签。点编号照常（选中、打开这一处），
+    // 点标签直接播放；整块都能拖。靠近画的右边时标签放到左边，编号始终在标记
+    // 的位置上。
     final tagged = pin.hasVoice;
     final flip =
         tagged &&
@@ -236,12 +241,12 @@ class _ArtworkMarkLayerState extends State<ArtworkMarkLayer> {
                         left: flip ? 0 : half,
                         right: flip ? half : 0,
                       ),
-                      child: ExcludeSemantics(
-                        child: ArtworkMarkVoiceTag(
-                          playKey: pin.voicePlayKey ?? 'mark:${pin.key}',
-                          seconds: pin.voiceSeconds,
-                          flip: flip,
-                        ),
+                      child: ArtworkMarkVoiceTag(
+                        playKey: pin.voicePlayKey ?? 'mark:${pin.key}',
+                        seconds: pin.voiceSeconds,
+                        source: pin.voiceSource,
+                        number: pin.number,
+                        flip: flip,
                       ),
                     ),
                     SizedBox(

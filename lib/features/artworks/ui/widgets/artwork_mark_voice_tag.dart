@@ -17,12 +17,17 @@ String artworkVoiceLength(int seconds) {
 /// 图上有语音的那一处，编号旁边接出来的语音标签：三根声波条加时长，白底墨字，
 /// 深浅的画上都看得清。左端压在编号下面，看起来是从编号里伸出来的。
 ///
+/// 有 [source] 时标签本身就是播放键：点一下播放，再点暂停，和页面上其他语音
+/// 共用一个播放器。点击区域是 44 高的一整条，看得见的胶囊只有 22。
+///
 /// 这段语音在播时换成品牌紫底、白字，声波条起伏，时长变成剩余秒数的倒计时；
 /// 播完回到原样。
 class ArtworkMarkVoiceTag extends ConsumerWidget {
   const ArtworkMarkVoiceTag({
     required this.playKey,
     required this.seconds,
+    this.source = '',
+    this.number = 0,
     this.flip = false,
     super.key,
   });
@@ -32,6 +37,12 @@ class ArtworkMarkVoiceTag extends ConsumerWidget {
 
   /// 录的时候记下的时长；0 表示不知道，只画声波条。
   final int seconds;
+
+  /// 语音的路径或地址；为空时标签只显示、不能点。
+  final String source;
+
+  /// 第几处，读屏用。
+  final int number;
 
   /// 标签在编号左边（编号靠近画的右边时）。
   final bool flip;
@@ -45,7 +56,8 @@ class ArtworkMarkVoiceTag extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final (playing, remaining) = ref.watch(
       artworkVoicePlayerProvider.select((playback) {
-        if (!playback.isActive(playKey) || !playback.playing) {
+        if (!playback.isActive(playKey) ||
+            !(playback.playing || playback.loading)) {
           return (false, 0);
         }
         final left = playback.durationMs - playback.positionMs;
@@ -67,7 +79,7 @@ class ArtworkMarkVoiceTag extends ConsumerWidget {
       ],
     ];
     const outer = Radius.circular(height / 2);
-    return Container(
+    final pill = Container(
       height: height,
       alignment: Alignment.center,
       padding: EdgeInsets.only(
@@ -92,6 +104,42 @@ class ArtworkMarkVoiceTag extends ConsumerWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: flip ? content.reversed.toList() : content,
+      ),
+    );
+    if (source.isEmpty) {
+      return ExcludeSemantics(child: pill);
+    }
+    final where = number > 0 ? '第 $number 处' : '这一处';
+    final length = seconds > 0 ? '，$seconds 秒' : '';
+    return Semantics(
+      button: true,
+      label: playing ? '暂停$where的语音' : '播放$where的语音$length',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () async {
+            await ref
+                .read(artworkVoicePlayerProvider.notifier)
+                .toggle(playKey, source, seconds: seconds);
+            final playback = ref.read(artworkVoicePlayerProvider);
+            if (context.mounted &&
+                playback.isActive(playKey) &&
+                playback.failed) {
+              AppToast.showError(context, '语音暂时无法播放');
+            }
+          },
+          child: ExcludeSemantics(
+            child: SizedBox(
+              height: 44,
+              child: Align(
+                alignment: flip ? Alignment.centerRight : Alignment.centerLeft,
+                widthFactor: 1,
+                child: pill,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
