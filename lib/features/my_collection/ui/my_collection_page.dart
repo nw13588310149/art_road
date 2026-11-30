@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/router/route_paths.dart';
 import '../../../core/constants/app_assets.dart';
 import '../../../core/network/media_url.dart';
+import '../../../core/providers/app_providers.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/anchored_popup_menu.dart';
 import '../../../core/widgets/class_share_drawer.dart';
@@ -814,7 +815,7 @@ const double _kCollectionVideoCardDesignW = 220;
 const double _kCollectionVideoCardDesignH = 180;
 const double _kCollectionVideoCoverDesignH = 124;
 
-class _VideoCollectionCard extends StatelessWidget {
+class _VideoCollectionCard extends ConsumerWidget {
   const _VideoCollectionCard({
     required this.item,
     required this.onTap,
@@ -826,8 +827,9 @@ class _VideoCollectionCard extends StatelessWidget {
   final VoidCallback onMenu;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final ui = DashboardScaleScope.of(context).ui;
+    final demo = ref.watch(demoSessionProvider);
     return LayoutBuilder(
       builder: (context, box) {
         final cw = box.maxWidth;
@@ -858,7 +860,7 @@ class _VideoCollectionCard extends StatelessWidget {
                 nickname: item.authorName,
                 avatarUrl: item.avatarUrl,
               )
-            : _publisherFor(item);
+            : _publisherFor(item, demoFallback: demo);
 
         return Material(
           color: const Color(0xFFF5F6FA),
@@ -956,39 +958,44 @@ class _VideoCollectionCard extends StatelessWidget {
                                     alignment: Alignment.centerLeft,
                                     child: Row(
                                       children: [
-                                        ClipOval(
-                                          child: Image.network(
-                                            MediaUrl.resolve(
-                                              publisher.avatarUrl,
-                                            ),
-                                            width: 16.0 * s,
-                                            height: 16.0 * s,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, _, _) =>
-                                                Container(
-                                                  width: 16.0 * s,
-                                                  height: 16.0 * s,
-                                                  color: const Color(
-                                                    0xFFE0DEFF,
+                                        if (publisher.nickname.isEmpty &&
+                                            publisher.avatarUrl.isEmpty)
+                                          const Spacer()
+                                        else ...[
+                                          ClipOval(
+                                            child: Image.network(
+                                              MediaUrl.resolve(
+                                                publisher.avatarUrl,
+                                              ),
+                                              width: 16.0 * s,
+                                              height: 16.0 * s,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, _, _) =>
+                                                  Container(
+                                                    width: 16.0 * s,
+                                                    height: 16.0 * s,
+                                                    color: const Color(
+                                                      0xFFE0DEFF,
+                                                    ),
                                                   ),
-                                                ),
-                                          ),
-                                        ),
-                                        SizedBox(width: 4.0 * s),
-                                        Expanded(
-                                          child: Text(
-                                            publisher.nickname,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 10.0 * s,
-                                              color: const Color(0xFFB6B5BB),
-                                              fontFamily: 'PingFang SC',
-                                              fontWeight: AppFont.w500,
-                                              height: 1,
                                             ),
                                           ),
-                                        ),
+                                          SizedBox(width: 4.0 * s),
+                                          Expanded(
+                                            child: Text(
+                                              publisher.nickname,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 10.0 * s,
+                                                color: const Color(0xFFB6B5BB),
+                                                fontFamily: 'PingFang SC',
+                                                fontWeight: AppFont.w500,
+                                                height: 1,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                         Image.asset(
                                           AppAssets.videoV2CardViews,
                                           width: 12.0 * s,
@@ -1060,9 +1067,16 @@ class _StaticPublisher {
   final String avatarUrl;
 }
 
-_StaticPublisher _publisherFor(CollectionEntry item) {
+_StaticPublisher _publisherFor(
+  CollectionEntry item, {
+  required bool demoFallback,
+}) {
   final id = item.targetId.isNotEmpty ? item.targetId : item.id;
-  final info = videoPublisherFor(id);
+  final info = videoPublisherFor(
+    id,
+    avatarUrl: item.avatarUrl,
+    demoFallback: demoFallback,
+  );
   return _StaticPublisher(nickname: info.nickname, avatarUrl: info.avatarUrl);
 }
 
