@@ -94,7 +94,8 @@ class AiChatController extends StateNotifier<AiChatState> {
   }
 
   void toggleDeepThinking() {
-    if (!state.selectedModel.supportsDeepThinking) {
+    final model = state.selectedModel;
+    if (!model.supportsDeepThinking || model.alwaysDeepThinking) {
       return;
     }
     state = state.copyWith(isDeepThinking: !state.isDeepThinking);
@@ -114,7 +115,8 @@ class AiChatController extends StateNotifier<AiChatState> {
     _cancelAiStream(removeStreamingMessage: true);
     state = state.copyWith(
       selectedModel: model,
-      isDeepThinking: model.supportsDeepThinking && state.isDeepThinking,
+      // 专业档固定带深度思考；切回标准档时关掉，避免不知情地按专业档提问。
+      isDeepThinking: model.alwaysDeepThinking,
       isWebSearching: model.supportsWebSearch && state.isWebSearching,
       clearActiveSessionId: true,
       sessions: const [],

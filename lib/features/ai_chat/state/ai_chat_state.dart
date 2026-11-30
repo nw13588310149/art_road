@@ -2,9 +2,13 @@ enum AiChatMessageType { user, ai }
 
 enum AiChatMessageStatus { sending, sent, failed }
 
+/// 小美同学的两个回答档位。
+///
+/// [label] 是界面上显示的档位名；[robot] 是传给服务端的值，沿用线上协议，
+/// 不代表底层型号（型号由服务端按档位决定）。
 enum AiChatModel {
-  deepSeek(label: 'DeepSeek', robot: 'DeepSeek'),
-  doubao(label: 'Doubao', robot: 'Doubao');
+  deepSeek(label: '小美 · 标准', robot: 'DeepSeek'),
+  doubao(label: '小美 · 专业', robot: 'Doubao');
 
   const AiChatModel({required this.label, required this.robot});
 
@@ -12,7 +16,12 @@ enum AiChatModel {
   final String robot;
 
   bool get supportsDeepThinking => true;
-  bool get supportsWebSearch => this == AiChatModel.doubao;
+
+  /// 专业档固定带深度思考，开关保持选中、不能关。
+  bool get alwaysDeepThinking => this == AiChatModel.doubao;
+
+  /// 服务端还没有接联网搜索，开关先保持置灰。
+  bool get supportsWebSearch => false;
 
   String get requestModel => robot;
 }

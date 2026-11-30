@@ -140,20 +140,20 @@ const sharedContent = [
   {
     id: 'ai', route: '/', actions: [
       nav(/^小美同学$/), { check: '我是小美同学，很高兴见到你！' },
-      { check: /切换模型，当前 DeepSeek/, role: 'button' },
+      { check: /切换档位，当前 小美 · 标准/, role: 'button' },
     ],
   },
   {
     id: 'ai-model', route: '/personal-Ai', actions: [
-      { click: /切换模型，当前 DeepSeek/, after: 300 }, { click: /^Doubao$/, role: 'menuitem' },
-      { check: /切换模型，当前 Doubao/, role: 'button' },
-      { click: /^联网搜索$/, after: 400 },
+      { click: /切换档位，当前 小美 · 标准/, after: 300 }, { click: /^小美 · 专业$/, role: 'menuitem' },
+      { check: /切换档位，当前 小美 · 专业/, role: 'button' },
     ],
   },
   {
     id: 'ai-send', route: '/personal-Ai', actions: [
       { click: /明暗五大调子分别是什么？/, after: 350 },
       { click: /^发送$/, after: 2400 }, { check: /受光最直接/ },
+      { check: /内容由 AI 生成，仅供参考，请以任课老师意见为准/ },
     ],
   },
   {

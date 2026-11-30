@@ -37,6 +37,14 @@ const _mainBottomPadding = 12.0;
 const _landingBottomPadding = 41.0;
 const _conversationBottomInset = 8.0;
 
+/// 每条生成的回答下面固定显示的标识。
+const _aiGeneratedNotice = '内容由 AI 生成，仅供参考，请以任课老师意见为准';
+
+/// 服务端的固定提示（暂未开通、生成失败）不是生成内容，不挂标识。
+const _serverNotices = <String>{'小美同学暂未开通，敬请期待。', '回复没有生成成功，请重新发送'};
+
+bool _isGeneratedAnswer(String text) => !_serverNotices.contains(text.trim());
+
 // Figma 题项编号配色：1/2 红 #EB2F2F；3 橙 #FE7B3F；4/5/6 浅灰 #CECED1
 // 注意：4/5/6 用的是 #CECED1（更淡），不是 #B6B5BB（_textHint），肉眼能看出差别。
 const Color _theoryRankDim = Color(0xFFCECED1);
@@ -1163,6 +1171,21 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
                     asset: AppAssets.aiChatCopy,
                     onTap: () => _copyText(message.text),
                   ),
+                  if (_isGeneratedAnswer(message.text)) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        _aiGeneratedNotice,
+                        style: TextStyle(
+                          color: const Color(0xFF99A1AF),
+                          fontSize: 12,
+                          fontFamily: 'PingFang SC',
+                          fontWeight: AppFont.w400,
+                          height: 16 / 12,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
           ],
@@ -1370,8 +1393,8 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
   Widget _modelSelector(AiChatState state, AiChatController controller) {
     return PopupMenuButton<AiChatModel>(
       enabled: !state.sending,
-      tooltip: '切换模型，当前 ${state.selectedModel.label}',
-      // 菜单仅剩两个模型；向上紧贴按钮展开，避免使用旧三项菜单的固定偏移。
+      tooltip: '切换档位，当前 ${state.selectedModel.label}',
+      // 菜单只有两个档位；向上紧贴按钮展开，避免使用旧三项菜单的固定偏移。
       offset: const Offset(0, -96),
       color: Colors.white,
       surfaceTintColor: Colors.white,
