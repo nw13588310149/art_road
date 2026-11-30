@@ -51,6 +51,8 @@ Map<String, dynamic> demoUserInfo(DemoAccount account) {
         profile['introduce'] ??
         (isStudent ? '目标：联考素描 90+，色彩稳定在 85 分以上。' : '示范画室教学团队'),
     'vipExpireDate': profile['vipExpireDate'] ?? '2027-12-31 23:59:59',
+    'wallet': '0.00',
+    'points': 100,
   };
   if (account.isGroupLeader) {
     info['groupLeader'] = <String, dynamic>{

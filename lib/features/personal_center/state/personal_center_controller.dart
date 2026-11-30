@@ -127,7 +127,7 @@ class PersonalCenterController extends StateNotifier<PersonalCenterState> {
   String _pointsFromUser(Map<String, dynamic> u) {
     final v = u['points'] ?? u['integral'];
     if (v == null) {
-      return '100';
+      return '0';
     }
     return v.toString();
   }
