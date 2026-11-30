@@ -55,6 +55,9 @@ class ShellController extends StateNotifier<ShellState> {
   /// 应用退到后台（`AppLifecycleState.paused`）期间不轮询。
   bool _backgrounded = false;
 
+  Future<void>? _userAndSchoolInFlight;
+  String? _userAndSchoolSession;
+
   /// 轮询回包和当前一致时不通知监听者，外壳和各页面不随 30 秒轮询重建。
   @override
   bool updateShouldNotify(ShellState old, ShellState current) =>
@@ -181,16 +184,16 @@ class ShellController extends StateNotifier<ShellState> {
     if (session.isEmpty) {
       return;
     }
-    final countResponse = await _repository.getUnreadCount();
+    final responses = await Future.wait([
+      _repository.getUnreadCount(),
+      _repository.getMessageList(),
+    ]);
+    final countResponse = responses[0];
+    final listResponse = responses[1];
     if (countResponse.code != 0 || !mounted || _storage.token != session) {
       return;
     }
     final count = _readUnreadCount(countResponse.data);
-
-    final listResponse = await _repository.getMessageList();
-    if (!mounted || _storage.token != session) {
-      return;
-    }
     state = state.copyWith(
       unreadCount: count,
       noticeItems: listResponse.code == 0
@@ -200,7 +203,43 @@ class ShellController extends StateNotifier<ShellState> {
     _syncCampusBadge(count);
   }
 
-  Future<void> refreshUserAndSchool() async {
+  /// 同一会话里已有一次 myInfo + schoolList 在路上时直接复用它，登录页、
+  /// 外壳初始化、首页和智慧校园同时要数据也只发一轮请求。
+  Future<void> refreshUserAndSchool() {
+    final session = _storage.token;
+    final inFlight = _userAndSchoolInFlight;
+    if (inFlight != null && _userAndSchoolSession == session) return inFlight;
+    _userAndSchoolSession = session;
+    late final Future<void> request;
+    request = _loadUserAndSchool().whenComplete(() {
+      if (identical(_userAndSchoolInFlight, request)) {
+        _userAndSchoolInFlight = null;
+      }
+    });
+    return _userAndSchoolInFlight = request;
+  }
+
+  /// 不发请求就能拿到的身份：本会话 myInfo 已回包时取它，否则取上次缓存的身份
+  /// （换账号时随身份缓存一起清空）。
+  String get knownRole =>
+      authenticatedUserId.isNotEmpty ? state.user.role : _storage.role;
+
+  /// 当前会话的身份；myInfo 还没回包时等外壳这一轮（或新发一轮）拿到再返回。
+  Future<String> ensureUserRole() async {
+    if (authenticatedUserId.isEmpty) {
+      await refreshUserAndSchool();
+    }
+    return mounted ? state.user.role : '';
+  }
+
+  /// 外壳这一轮 schoolList 是否已拿到学校；正在请求时等它回包。
+  Future<bool> schoolReadyFromProfile() async {
+    final inFlight = _userAndSchoolInFlight;
+    if (inFlight != null) await inFlight;
+    return mounted && state.isSchoolReady;
+  }
+
+  Future<void> _loadUserAndSchool() async {
     final session = _storage.token;
     if (session.isEmpty) {
       return;
@@ -248,6 +287,7 @@ class ShellController extends StateNotifier<ShellState> {
       // 持久化头像与昵称，供下次启动/重新登录时在 API 回包前立刻渲染。
       unawaited(_storage.saveAvatarUrl(avatarUrl));
       unawaited(_storage.saveNickname(nickname));
+      unawaited(_storage.saveRole(role));
     }
 
     if (schoolResponse.code == 0) {
@@ -351,7 +391,8 @@ class ShellController extends StateNotifier<ShellState> {
     if (response.code != 0) {
       return response.displayMsg;
     }
-    await refreshUserAndSchool();
+    // 改完地区要拿改后的资料，不复用改之前已经发出的那一轮。
+    await _loadUserAndSchool();
     return null;
   }
 

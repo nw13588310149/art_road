@@ -7,6 +7,7 @@ import '../../../core/providers/app_providers.dart';
 import '../../../core/storage/app_storage.dart';
 import '../../school/data/school_repository.dart';
 import 'school_binding_state.dart';
+import 'shell_controller.dart';
 
 /// 「绑定学校」模态弹窗的全局控制器。
 ///
@@ -17,9 +18,11 @@ final schoolBindingControllerProvider =
     StateNotifierProvider<SchoolBindingController, SchoolBindingState>((ref) {
       final repository = ref.watch(schoolRepositoryProvider);
       final storage = ref.watch(appStorageProvider);
+      final shell = ref.read(shellControllerProvider.notifier);
       return SchoolBindingController(
         repository: repository,
         storage: storage,
+        knownHasSchool: shell.schoolReadyFromProfile,
       );
     });
 
@@ -40,8 +43,10 @@ class SchoolBindingController extends StateNotifier<SchoolBindingState> {
   SchoolBindingController({
     required SchoolRepository repository,
     required AppStorage storage,
+    Future<bool> Function()? knownHasSchool,
   }) : _repository = repository,
        _storage = storage,
+       _knownHasSchool = knownHasSchool,
        super(const SchoolBindingState()) {
     // 构造即启动；若 token 为空（用户尚未登录的边缘场景）会跳过 API 并
     // 不起定时器，等显式 refresh() 再启动。
@@ -50,6 +55,9 @@ class SchoolBindingController extends StateNotifier<SchoolBindingState> {
 
   final SchoolRepository _repository;
   final AppStorage _storage;
+
+  /// 外壳那一轮 schoolList 已经拿到学校时，首查不再重复请求 schoolList。
+  Future<bool> Function()? _knownHasSchool;
 
   Timer? _timer;
   bool _disposed = false;
@@ -181,6 +189,14 @@ class SchoolBindingController extends StateNotifier<SchoolBindingState> {
     }
     _refreshing = true;
     try {
+      final known = _knownHasSchool;
+      _knownHasSchool = null;
+      if (known != null && await known()) {
+        if (_disposed) return;
+        _markHasSchool();
+        return;
+      }
+      if (_disposed) return;
       final schoolResp = await _repository.getSchoolInfo();
       if (_disposed) return;
       if (schoolResp.code != 0) {
@@ -191,15 +207,7 @@ class SchoolBindingController extends StateNotifier<SchoolBindingState> {
       final hasSchool = data is List && data.isNotEmpty;
 
       if (hasSchool) {
-        _timer?.cancel();
-        state = state.copyWith(
-          resolved: true,
-          hasSchool: true,
-          serverStage: SchoolBindingStage.initial,
-          userOverride: null,
-          rejectReason: '',
-          errorMessage: '',
-        );
+        _markHasSchool();
         return;
       }
 
@@ -222,6 +230,18 @@ class SchoolBindingController extends StateNotifier<SchoolBindingState> {
     } finally {
       _refreshing = false;
     }
+  }
+
+  void _markHasSchool() {
+    _timer?.cancel();
+    state = state.copyWith(
+      resolved: true,
+      hasSchool: true,
+      serverStage: SchoolBindingStage.initial,
+      userOverride: null,
+      rejectReason: '',
+      errorMessage: '',
+    );
   }
 
   /// 解析 `schoolJoinList` 数组里第一条记录的 `status` 字段。

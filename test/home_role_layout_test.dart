@@ -11,6 +11,7 @@ import 'package:the_road_of_art_flutter/core/storage/app_storage.dart';
 import 'package:the_road_of_art_flutter/core/ui/ui.dart';
 import 'package:the_road_of_art_flutter/core/widgets/art_subject_card.dart';
 import 'package:the_road_of_art_flutter/features/home/data/home_repository.dart';
+import 'package:the_road_of_art_flutter/features/home/state/home_dashboard_controller.dart';
 import 'package:the_road_of_art_flutter/features/home/ui/home_page.dart';
 import 'package:the_road_of_art_flutter/features/home/ui/widgets/home_course_notice_card.dart';
 import 'package:the_road_of_art_flutter/features/school/data/school_config_data.dart';
@@ -133,6 +134,10 @@ Future<_RoleHomeRepository> _pumpHome(WidgetTester tester, String role) async {
       overrides: [
         appStorageProvider.overrideWithValue(storage),
         homeRepositoryProvider.overrideWithValue(repository),
+        homeRoleSourceProvider.overrideWithValue((
+          known: () => '',
+          load: () async => role,
+        )),
         schoolDormitoryCheckConfigProvider.overrideWith(
           (ref) async => const SchoolDormitoryCheckConfig(
             eveningDeadline: '22:30前',

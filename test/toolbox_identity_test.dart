@@ -47,6 +47,9 @@ class _ShellRepository extends Fake implements ShellRepository {
 
   @override
   Future<ApiResponse> getUnreadCount() async => ApiResponse.failure('无测试消息');
+
+  @override
+  Future<ApiResponse> getMessageList() async => ApiResponse.failure('无测试消息');
 }
 
 void main() {

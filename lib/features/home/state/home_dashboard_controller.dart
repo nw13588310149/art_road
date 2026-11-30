@@ -16,8 +16,24 @@ final homeDashboardControllerProvider =
     >((ref) {
       final repository = ref.watch(homeRepositoryProvider);
       final role = ref.read(shellControllerProvider).user.role;
-      return HomeDashboardController(repository: repository, initialRole: role);
+      return HomeDashboardController(
+        repository: repository,
+        initialRole: role,
+        roles: ref.read(homeRoleSourceProvider),
+      );
     });
+
+/// 首页的身份来源：[known] 是不发请求就有的身份（可能是上次缓存的），
+/// [load] 等外壳的 myInfo 回包。首页不再单独请求 myInfo。
+typedef HomeRoleSource = ({
+  String Function() known,
+  Future<String> Function() load,
+});
+
+final homeRoleSourceProvider = Provider<HomeRoleSource>((ref) {
+  final shell = ref.read(shellControllerProvider.notifier);
+  return (known: () => shell.knownRole, load: shell.ensureUserRole);
+});
 
 const _weekdayLabels = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
 
@@ -50,8 +66,10 @@ bool homeRoleSeesSchoolTimetable(String role) =>
 class HomeDashboardController extends StateNotifier<HomeDashboardState> {
   HomeDashboardController({
     required HomeRepository repository,
+    required HomeRoleSource roles,
     String initialRole = '',
   }) : _repository = repository,
+       _roles = roles,
        super(
          HomeDashboardState(
            role: initialRole,
@@ -62,6 +80,8 @@ class HomeDashboardController extends StateNotifier<HomeDashboardState> {
   }
 
   final HomeRepository _repository;
+
+  final HomeRoleSource _roles;
   bool _refreshInFlight = false;
 
   Future<void> refresh() async {
@@ -73,46 +93,50 @@ class HomeDashboardController extends StateNotifier<HomeDashboardState> {
       if (!mounted) return;
       state = state.copyWith(loading: true, errorMessage: '');
 
+      final now = DateTime.now();
+      // 本周课表按身份选接口：身份已知（含上次缓存）时和轮播、资讯、下一节课
+      // 同一批发出；未知时等外壳的 myInfo 回包后马上接上。
+      final known = _roles.known();
+      final role = Future<String>.sync(
+        _roles.load,
+      ).catchError((Object _) => '');
+      final timetable = known.isNotEmpty
+          ? _loadTimetable(known, now)
+          : role.then((role) => _loadTimetable(role, now));
       final responses = await Future.wait<ApiResponse>([
-        _safeRequest(_repository.getMyInfo),
         _safeRequest(_repository.getBannerList),
         _safeRequest(_repository.getLatestInfo),
         _safeRequest(_repository.getNextSchoolCourse),
       ]);
+      final loadedRole = await role;
+      final resolvedRole = loadedRole.isEmpty ? known : loadedRole;
+      var week = await timetable;
+      if (known.isNotEmpty && known != resolvedRole) {
+        week = await _loadTimetable(resolvedRole, now);
+      }
       if (!mounted) return;
 
-      final myInfoResponse = responses[0];
-      final bannerResponse = responses[1];
-      final latestResponse = responses[2];
-      final nextCourseResponse = responses[3];
+      final bannerResponse = responses[0];
+      final latestResponse = responses[1];
+      final nextCourseResponse = responses[2];
 
-      final role = _extractUser(myInfoResponse.data)['role']?.toString() ?? '';
-      final now = DateTime.now();
       final banners = _parseBanners(bannerResponse.data);
       final newsItems = _parseNews(latestResponse.data);
 
       // 学生与带课老师看本人课表；管理员与校长看全校课表；宿管没有课表，
       // 右栏显示值班时间。
-      final List<HomeWeekDayItem> weekItems;
-      final List<HomeCourseNotice> notices;
-      if (homeRoleSeesSchoolTimetable(role)) {
-        final school = await _loadSchoolTimetable(now);
-        if (!mounted) return;
-        weekItems = school.week;
-        notices = school.courses;
-      } else {
-        weekItems = await _buildWeekItems(role, now);
-        if (!mounted) return;
-        notices = homeRoleHasTimetable(role)
-            ? _parseCourseNotices(nextCourseResponse.data, now)
-            : const <HomeCourseNotice>[];
-      }
+      final weekItems = week.week;
+      final notices =
+          week.courses ??
+          (homeRoleHasTimetable(resolvedRole)
+              ? _parseCourseNotices(nextCourseResponse.data, now)
+              : const <HomeCourseNotice>[]);
 
       final next = HomeDashboardState(
         loading: false,
-        role: role,
+        role: resolvedRole,
         bannerItems: banners,
-        quickActions: buildQuickActions(role: role),
+        quickActions: buildQuickActions(role: resolvedRole),
         newsItems: newsItems,
         weekItems: alignWeekWithCourses(weekItems, notices),
         courseNotices: notices,
@@ -138,6 +162,17 @@ class HomeDashboardController extends StateNotifier<HomeDashboardState> {
     return Future<ApiResponse>.sync(request)
         .timeout(const Duration(seconds: 8))
         .catchError((_) => const ApiResponse(code: -1, msg: '', data: null));
+  }
+
+  /// 本周课表：管理员与校长取全校课表（连同今天的课程），其余身份取个人课表，
+  /// 课程列表由 nextSchoolCourse 给出（[courses] 为 null）。
+  Future<({List<HomeWeekDayItem> week, List<HomeCourseNotice>? courses})>
+  _loadTimetable(String role, DateTime now) async {
+    if (homeRoleSeesSchoolTimetable(role)) {
+      final school = await _loadSchoolTimetable(now);
+      return (week: school.week, courses: school.courses);
+    }
+    return (week: await _buildWeekItems(role, now), courses: null);
   }
 
   /// 全校课表：本周七天各有几节课，以及今天的课程；今天没有课时取本周之后
@@ -427,13 +462,6 @@ class HomeDashboardController extends StateNotifier<HomeDashboardState> {
     final month = date.month.toString().padLeft(2, '0');
     final day = date.day.toString().padLeft(2, '0');
     return '${date.year}-$month-$day';
-  }
-
-  Map<String, dynamic> _extractUser(dynamic data) {
-    if (data is Map<String, dynamic> && data['user'] is Map<String, dynamic>) {
-      return data['user'] as Map<String, dynamic>;
-    }
-    return const {};
   }
 
   Map<String, dynamic> _extractMap(dynamic data) {

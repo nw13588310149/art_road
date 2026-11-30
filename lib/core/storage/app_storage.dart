@@ -24,6 +24,9 @@ class AppStorage {
   static const _avatarUrlKey = 'avatar_url';
   static const _nicknameKey = 'nickname';
 
+  /// 上次 myInfo 的 `user.role`，冷启动时首页据此和其它首屏请求一起拉本周课表。
+  static const _roleKey = 'role';
+
   /// 通过 `/app/common/v2/configList` 拉取的「文件服务器域名」。所有
   /// 后端返回的相对路径（如 `app/upload/.../foo.png`）需要拼接到这个域名
   /// 上才能加载到。为空时回退到 `AppConstants.apiBaseUrl`。
@@ -53,6 +56,8 @@ class AppStorage {
   String get avatarUrl => _prefs.getString(_avatarUrlKey) ?? '';
 
   String get nickname => _prefs.getString(_nicknameKey) ?? '';
+
+  String get role => _prefs.getString(_roleKey) ?? '';
 
   String get fileBaseUrl => _prefs.getString(_fileBaseUrlKey) ?? '';
 
@@ -113,6 +118,7 @@ class AppStorage {
       _mobileKey,
       _avatarUrlKey,
       _nicknameKey,
+      _roleKey,
       _fileBaseUrlKey,
       _checkStatusKey,
     ]) {
@@ -131,6 +137,7 @@ class AppStorage {
       _mobileKey,
       _avatarUrlKey,
       _nicknameKey,
+      _roleKey,
       _fileBaseUrlKey,
       _checkStatusKey,
     ]) {
@@ -180,6 +187,14 @@ class AppStorage {
 
   Future<void> clearNickname() async {
     await _prefs.remove(_nicknameKey);
+  }
+
+  Future<void> saveRole(String role) async {
+    if (role.isEmpty) {
+      await _prefs.remove(_roleKey);
+    } else {
+      await _prefs.setString(_roleKey, role);
+    }
   }
 
   Future<void> savePushId(String pushId) async {
