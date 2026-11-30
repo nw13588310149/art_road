@@ -2,6 +2,7 @@ import 'package:the_road_of_art_flutter/core/ui/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/router/route_paths.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../circle/ui/circle_page.dart';
 import '../../shell/state/shell_controller.dart';
@@ -168,6 +169,9 @@ class _SmartCampusPageState extends ConsumerState<SmartCampusPage> {
       // 登出清 token 后不再 bootstrap，避免 identity 永远 unresolved 卡在 loading。
       return const SizedBox.shrink();
     }
+    if (shellState.user.role.trim() == 'admissionsTeacher') {
+      return const _AdmissionsCampusPlaceholder();
+    }
     final campusState = ref.watch(smartCampusControllerProvider);
     final ready =
         shellState.user.isMyInfoReady &&
@@ -183,6 +187,27 @@ class _SmartCampusPageState extends ConsumerState<SmartCampusPage> {
     }
 
     return const _SmartCampusPageBody();
+  }
+}
+
+/// 招生老师没有班级、课表和宿舍：智慧校园只说明去哪里办招生的事，
+/// 不进入学生端视图，也不请求校园接口。
+class _AdmissionsCampusPlaceholder extends StatelessWidget {
+  const _AdmissionsCampusPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppEmptyState(
+      icon: Icons.campaign_outlined,
+      title: '智慧校园暂未对招生老师开放',
+      description: '班级、课表和宿舍由任课老师、班主任和宿管使用。线索跟进和今天要联系的家长都在「招生工作台」。',
+      action: AppButton(
+        label: '去招生工作台',
+        size: AppButtonSize.sm,
+        onTap: () =>
+            Navigator.of(context).pushReplacementNamed(RoutePaths.admissions),
+      ),
+    );
   }
 }
 

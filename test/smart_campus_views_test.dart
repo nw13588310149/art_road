@@ -57,6 +57,7 @@ Future<void> _visitAll(
   Map<String, _Open> views, {
   required Size viewport,
   Map<String, Future<void> Function(WidgetTester)> interactions = const {},
+  Future<void> Function(WidgetTester)? dashboard,
 }) async {
   final errors = <String>[];
   final original = FlutterError.onError;
@@ -101,6 +102,7 @@ Future<void> _visitAll(
       ),
     );
     await _settle(tester, steps: 30);
+    await dashboard?.call(tester);
     for (final text in _lessonKindTexts(tester)) {
       errors.add('仍出现课型字样：$text');
     }
@@ -329,6 +331,22 @@ void main() {
           },
           viewport: viewport,
           interactions: {'排课与课表': _checkAdminSchedule, '签课管理': _checkAdminSign},
+        );
+      },
+    );
+
+    testWidgets(
+      'admissions teacher sees a placeholder at ${viewport.width}',
+      (tester) async {
+        await _visitAll(
+          tester,
+          DemoAccounts.admissionsTeacher,
+          const {},
+          viewport: viewport,
+          dashboard: (tester) async {
+            expect(find.text('智慧校园暂未对招生老师开放'), findsOneWidget);
+            expect(find.text('去招生工作台'), findsOneWidget);
+          },
         );
       },
     );
