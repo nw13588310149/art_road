@@ -61,8 +61,14 @@ class ImageAskController extends StateNotifier<ImageAskState> {
   int _sequence = 0;
   bool _imageSentSuccessfully = false;
 
+  /// 流式增量最多攒这么久再写进状态，避免每个字重建一次面板；收尾帧立即落地。
+  static const streamFlushInterval = Duration(milliseconds: 50);
+  final StringBuffer _pendingDelta = StringBuffer();
+  Timer? _flushTimer;
+
   @override
   void dispose() {
+    _dropDelta();
     _fallbackTimer?.cancel();
     final sessionId = _listeningSessionId;
     if (sessionId != null) {
@@ -77,6 +83,7 @@ class ImageAskController extends StateNotifier<ImageAskState> {
       return null;
     }
     final firstQuestion = !_imageSentSuccessfully;
+    _dropDelta();
     final userId = 'ask-user-${_sequence++}';
     final assistantId = 'ask-answer-${_sequence++}';
     _assistantId = assistantId;
@@ -244,12 +251,12 @@ class ImageAskController extends StateNotifier<ImageAskState> {
     if (type == 10004) {
       final delta = aiChatSocketDeltaText(event.payload);
       if (delta.isNotEmpty) {
-        _updateAssistant(
-          (message) => message.copyWith(text: message.text + delta),
-        );
+        _pendingDelta.write(delta);
+        _flushTimer ??= Timer(streamFlushInterval, _flushDelta);
       }
       return;
     }
+    _flushDelta();
     _fallbackTimer?.cancel();
     final content = aiChatSocketFullText(event.payload);
     final balance = aiChatSocketInt(event.payload, 'balance');
@@ -270,6 +277,28 @@ class ImageAskController extends StateNotifier<ImageAskState> {
       );
     });
     state = state.copyWith(sending: false);
+  }
+
+  /// 把攒下的增量一次接到回答后面。
+  void _flushDelta() {
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    if (_pendingDelta.isEmpty) {
+      return;
+    }
+    final delta = _pendingDelta.toString();
+    _pendingDelta.clear();
+    if (mounted) {
+      _updateAssistant(
+        (message) => message.copyWith(text: message.text + delta),
+      );
+    }
+  }
+
+  void _dropDelta() {
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    _pendingDelta.clear();
   }
 
   Future<void> _loadFallback(
@@ -307,6 +336,7 @@ class ImageAskController extends StateNotifier<ImageAskState> {
         return;
       }
       final failed = _isServerFailureNotice(text);
+      _dropDelta();
       _updateAssistant(
         (message) => message.copyWith(
           text: text,
@@ -336,6 +366,7 @@ class ImageAskController extends StateNotifier<ImageAskState> {
     required String retryText,
     bool insufficientBalance = false,
   }) {
+    _dropDelta();
     _fallbackTimer?.cancel();
     _updateAssistant(
       (item) => ImageAskMessage(

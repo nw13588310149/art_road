@@ -246,23 +246,21 @@ Future<ProviderContainer> _pumpHarness(
       aiChatSocketDispatcherProvider.overrideWithValue(dispatcher),
       walletRepositoryProvider.overrideWithValue(walletRepo),
       imageAskControllerProvider.overrideWithProvider(
-        StateNotifierProvider.autoDispose
-            .family<ImageAskController, ImageAskState, ImageAskRequest>((
-              ref,
-              request,
-            ) {
-              return ImageAskController(
-                request: request,
-                repository: ref.watch(aiChatRepositoryProvider),
-                dispatcher: ref.watch(aiChatSocketDispatcherProvider),
-                onBalanceChanged: (balance) {
-                  ref
-                      .read(walletControllerProvider.notifier)
-                      .applyBalance(balance);
-                },
-                imagePreparer: (_) async => _fakeJpeg,
-              );
-            }),
+        StateNotifierProvider.autoDispose.family<
+          ImageAskController,
+          ImageAskState,
+          ImageAskRequest
+        >((ref, request) {
+          return ImageAskController(
+            request: request,
+            repository: ref.watch(aiChatRepositoryProvider),
+            dispatcher: ref.watch(aiChatSocketDispatcherProvider),
+            onBalanceChanged: (balance) {
+              ref.read(walletControllerProvider.notifier).applyBalance(balance);
+            },
+            imagePreparer: (_) async => _fakeJpeg,
+          );
+        }),
       ),
     ],
   );
@@ -286,8 +284,7 @@ Future<ProviderContainer> _pumpHarness(
           }
           return MaterialPageRoute<void>(
             settings: settings,
-            builder: (_) =>
-                const Scaffold(body: Center(child: Text('底层画布区域'))),
+            builder: (_) => const Scaffold(body: Center(child: Text('底层画布区域'))),
           );
         },
       ),
@@ -331,8 +328,7 @@ void main() {
     final ui.Image duplicateSnapshot = (await tester.runAsync(
       () => createTestImage(width: 120, height: 120),
     ))!;
-    final longTitle =
-        '石膏头像写生练习标题超过四十个字石膏头像写生练习标题超过四十个字石膏头像写生练习标题超过四十个字';
+    final longTitle = '石膏头像写生练习标题超过四十个字石膏头像写生练习标题超过四十个字石膏头像写生练习标题超过四十个字';
     final request = ImageAskRequest(
       src: 'http://127.0.0.1/a/sketch.jpg',
       snapshot: snapshot,
@@ -372,10 +368,7 @@ void main() {
     expect(repo.createSessionCount, 1);
     expect(repo.sentCalls.length, 1);
     final firstCall = repo.sentCalls.first;
-    expect(
-      firstCall['content'],
-      '这张画有哪些地方可以加强？请按优先顺序说，并给出具体的练习办法。',
-    );
+    expect(firstCall['content'], '这张画有哪些地方可以加强？请按优先顺序说，并给出具体的练习办法。');
     expect((firstCall['attachments'] as List).length, 1);
     final ctx = firstCall['imageContext'] as Map<String, dynamic>;
     expect(ctx['source'], 'viewer');
@@ -402,7 +395,7 @@ void main() {
         },
       ),
     );
-    await tester.pump();
+    await tester.pump(ImageAskController.streamFlushInterval);
     expect(find.textContaining('先统一暗部，'), findsOneWidget);
     expect(find.text(aiGeneratedNotice), findsNothing);
 
@@ -541,9 +534,7 @@ void main() {
     expect(find.text('我的算力'), findsOneWidget);
   });
 
-  testWidgets('麦克风按钮：按住说话松开后上传并转写填入输入框（不自动发送），上滑取消，转写失败提示', (
-    tester,
-  ) async {
+  testWidgets('麦克风按钮：按住说话松开后上传并转写填入输入框（不自动发送），上滑取消，转写失败提示', (tester) async {
     final repo = _FakeAskAiChatRepository();
     final dispatcher = AiChatSocketDispatcher();
     await _pumpHarness(tester, repo: repo, dispatcher: dispatcher);
@@ -606,9 +597,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('小美同学主页面：传入 sessionId 自动选中该会话并加载历史消息，输入区包含语音按钮', (
-    tester,
-  ) async {
+  testWidgets('小美同学主页面：传入 sessionId 自动选中该会话并加载历史消息，输入区包含语音按钮', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final prefs = await SharedPreferences.getInstance();
     tester.view.physicalSize = const Size(1180, 820);

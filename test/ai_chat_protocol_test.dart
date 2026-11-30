@@ -66,6 +66,7 @@ void main() {
       await controller.sendMessage('分析');
       const text = '{"content":"keep this JSON","reasoning":"a field"}';
       frame(10004, text);
+      await Future<void>.delayed(AiChatController.streamFlushInterval * 2);
       expect(controller.state.messages.last.text, text);
       frame(10005, text);
       frame(10005, text);
@@ -98,24 +99,27 @@ void main() {
       expect(controller.state.messages.last.status, AiChatMessageStatus.failed);
     },
   );
-  test('tiers keep the wire values; the pro tier always thinks deeply', () async {
-    expect(AiChatModel.deepSeek.label, '小美 · 标准');
-    expect(AiChatModel.doubao.label, '小美 · 专业');
-    expect(AiChatModel.deepSeek.requestModel, 'DeepSeek');
-    expect(AiChatModel.doubao.requestModel, 'Doubao');
+  test(
+    'tiers keep the wire values; the pro tier always thinks deeply',
+    () async {
+      expect(AiChatModel.deepSeek.label, '小美 · 标准');
+      expect(AiChatModel.doubao.label, '小美 · 专业');
+      expect(AiChatModel.deepSeek.requestModel, 'DeepSeek');
+      expect(AiChatModel.doubao.requestModel, 'Doubao');
 
-    await controller.selectModel(AiChatModel.doubao);
-    expect(controller.state.isDeepThinking, isTrue);
-    controller.toggleDeepThinking();
-    expect(controller.state.isDeepThinking, isTrue);
-    controller.toggleWebSearching();
-    expect(controller.state.isWebSearching, isFalse);
+      await controller.selectModel(AiChatModel.doubao);
+      expect(controller.state.isDeepThinking, isTrue);
+      controller.toggleDeepThinking();
+      expect(controller.state.isDeepThinking, isTrue);
+      controller.toggleWebSearching();
+      expect(controller.state.isWebSearching, isFalse);
 
-    await controller.selectModel(AiChatModel.deepSeek);
-    expect(controller.state.isDeepThinking, isFalse);
-    controller.toggleDeepThinking();
-    expect(controller.state.isDeepThinking, isTrue);
-  });
+      await controller.selectModel(AiChatModel.deepSeek);
+      expect(controller.state.isDeepThinking, isFalse);
+      controller.toggleDeepThinking();
+      expect(controller.state.isDeepThinking, isTrue);
+    },
+  );
   test('persisted JSON reply remains intact on reopening', () async {
     const text = '{"content":"literal JSON"}';
     repository.history = [

@@ -51,6 +51,12 @@ class AiChatController extends StateNotifier<AiChatState> {
   }
 
   Timer? _streamFallbackTimer;
+
+  /// 流式增量最多攒这么久再写进状态，避免每个字重建一次页面；收尾帧立即落地。
+  static const streamFlushInterval = Duration(milliseconds: 50);
+  Timer? _streamFlushTimer;
+  String? _bufferedText;
+  String? _bufferedReasoning;
   int _localMessageSequence = 0;
   String? _streamingMessageId;
   String? _streamTargetSessionId;
@@ -61,6 +67,7 @@ class AiChatController extends StateNotifier<AiChatState> {
   @override
   void dispose() {
     detachSocketHandler();
+    _dropStreamChunks();
     _clearStreamTimers();
     super.dispose();
   }
@@ -641,6 +648,7 @@ class AiChatController extends StateNotifier<AiChatState> {
       _onWsChatGptStream(json);
       return;
     }
+    _flushStreamChunks();
 
     // New backend frames carry literal text, even when that text is JSON.
     final plainText =
@@ -699,14 +707,40 @@ class AiChatController extends StateNotifier<AiChatState> {
       plainText ? piece : _unwrapJsonStringContent(piece),
     );
     final rawReasoning = _normalizeAssistantDisplayText(reasoningPiece);
-    _updateMessageById(streamId, (current) {
-      var nextText = current.text;
-      if (rawText.isNotEmpty) {
-        nextText = nextText.isNotEmpty && rawText.startsWith(nextText)
-            ? rawText
-            : nextText + rawText;
+    if (_bufferedText == null) {
+      final current = state.messages
+          .where((item) => item.id == streamId)
+          .lastOrNull;
+      if (current == null) {
+        return;
       }
-      final nextReasoning = current.reasoning + rawReasoning;
+      _bufferedText = current.text;
+      _bufferedReasoning = current.reasoning;
+    }
+    var nextText = _bufferedText!;
+    if (rawText.isNotEmpty) {
+      nextText = nextText.isNotEmpty && rawText.startsWith(nextText)
+          ? rawText
+          : nextText + rawText;
+    }
+    _bufferedText = nextText;
+    _bufferedReasoning = _bufferedReasoning! + rawReasoning;
+    _streamFlushTimer ??= Timer(streamFlushInterval, _flushStreamChunks);
+  }
+
+  /// 把攒下的增量一次写进正在流式的那条消息。
+  void _flushStreamChunks() {
+    _streamFlushTimer?.cancel();
+    _streamFlushTimer = null;
+    final nextText = _bufferedText;
+    final nextReasoning = _bufferedReasoning ?? '';
+    _bufferedText = null;
+    _bufferedReasoning = null;
+    final streamId = _streamingMessageId;
+    if (nextText == null || streamId == null || !mounted) {
+      return;
+    }
+    _updateMessageById(streamId, (current) {
       return current.copyWith(
         text: nextText,
         reasoning: nextReasoning,
@@ -720,7 +754,15 @@ class AiChatController extends StateNotifier<AiChatState> {
     });
   }
 
+  void _dropStreamChunks() {
+    _streamFlushTimer?.cancel();
+    _streamFlushTimer = null;
+    _bufferedText = null;
+    _bufferedReasoning = null;
+  }
+
   void _finishAiStream() {
+    _flushStreamChunks();
     _clearStreamTimers();
     final streamId = _streamingMessageId;
     _streamingMessageId = null;
@@ -739,6 +781,7 @@ class AiChatController extends StateNotifier<AiChatState> {
   }
 
   void _cancelAiStream({required bool removeStreamingMessage}) {
+    _dropStreamChunks();
     _clearStreamTimers();
     final streamId = _streamingMessageId;
     _streamingMessageId = null;
