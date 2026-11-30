@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -23,7 +25,8 @@ import 'snowflake_id.dart';
 /// 行为对齐 1.0 `utils/wsClient.js`：
 /// * 仅在本地存在 `token` 时连接；连接成功后发送 `{type:1000, token}`；
 /// * 每 60s 上行心跳 `{type:100}`；
-/// * 非主动断开时 5s 自动重连；
+/// * 非主动断开时按 5 / 10 / 20 / 40 / 60 秒退避（带抖动）自动重连，握手成功后
+///   退避归零，应用回到前台时立即重连一次；
 /// * 全部事件以广播 `Stream<ChatSocketEvent>` 暴露，业务侧按 `type` 过滤。
 ///
 /// 与 1.0 的差异：
@@ -94,15 +97,26 @@ class ChatSocketService {
     required AppStorage storage,
     String? baseUrl,
     WebSocketChannel Function(Uri) openChannel = connectChatWebSocket,
+    math.Random? random,
   }) : _storage = storage,
        _baseUrl = AppConstants.secureApiBase(
          baseUrl ?? AppConstants.apiBaseUrl,
        ),
-       _openChannel = openChannel;
+       _openChannel = openChannel,
+       _random = random ?? math.Random();
 
   final AppStorage _storage;
   final String _baseUrl;
   final WebSocketChannel Function(Uri) _openChannel;
+  final math.Random _random;
+
+  /// 连续重连的退避（秒）；握手成功或主动断开后从头开始。
+  static const reconnectBackoffSeconds = <int>[5, 10, 20, 40, 60];
+
+  /// 每次等待在退避值的 80%–100% 之间随机，避免大量设备同一秒重连。
+  static const reconnectJitter = 0.2;
+
+  int _reconnectAttempt = 0;
   final StreamController<ChatSocketEvent> _events =
       StreamController<ChatSocketEvent>.broadcast();
 
@@ -215,6 +229,7 @@ class ChatSocketService {
     if (_demoOnline) DemoSocketBridge.instance.detach(this);
     _demoOnline = false;
     _connectedToken = null;
+    _reconnectAttempt = 0;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _heartbeatTimer?.cancel();
@@ -226,6 +241,19 @@ class ChatSocketService {
   void reconnect() {
     disconnect();
     _intentionallyClosed = false;
+    connect();
+  }
+
+  /// 应用回到前台：后台期间断开、正在等退避的连接立即重连一次（不重置退避，
+  /// 这次失败仍按下一档等待）。已在线或已主动断开时不动。
+  void resumeFromBackground() {
+    if (_disposed || _intentionallyClosed || _demoOnline || _connecting) {
+      return;
+    }
+    if (_channel != null && _reconnectTimer == null) return;
+    if (_storage.token.isEmpty) return;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     connect();
   }
 
@@ -276,6 +304,7 @@ class ChatSocketService {
       // 系统事件。
       if (rootType == 1001 && !_authenticated) {
         _authenticated = true;
+        _reconnectAttempt = 0;
         _emit(ChatSocketEventType.connected, map);
         return;
       }
@@ -492,7 +521,7 @@ class ChatSocketService {
     if (_disposed || _intentionallyClosed || _reconnectTimer != null) {
       return;
     }
-    _reconnectTimer = Timer(const Duration(seconds: 5), () {
+    _reconnectTimer = Timer(nextReconnectDelay(), () {
       _reconnectTimer = null;
       // 重连前再次校验 token，避免登出后还在静默重连。
       if (_storage.token.isEmpty) {
@@ -500,6 +529,19 @@ class ChatSocketService {
       }
       connect();
     });
+  }
+
+  /// 取下一次重连的等待时间并推进退避档位。
+  @visibleForTesting
+  Duration nextReconnectDelay() {
+    final index = math.min(
+      _reconnectAttempt,
+      reconnectBackoffSeconds.length - 1,
+    );
+    _reconnectAttempt++;
+    final base = reconnectBackoffSeconds[index] * 1000;
+    final factor = 1 - reconnectJitter * _random.nextDouble();
+    return Duration(milliseconds: (base * factor).round());
   }
 
   void _closeChannel() {

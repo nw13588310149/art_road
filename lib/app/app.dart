@@ -126,6 +126,9 @@ class _MyAppState extends ConsumerState<MyApp> {
   }
 
   void _onForeground() {
+    if (ref.exists(chatSocketServiceProvider)) {
+      ref.read(chatSocketServiceProvider).resumeFromBackground();
+    }
     if (ref.exists(shellControllerProvider)) {
       ref.read(shellControllerProvider.notifier).resumeFromBackground();
     }
