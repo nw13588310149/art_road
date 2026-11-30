@@ -52,6 +52,14 @@ class ShellController extends StateNotifier<ShellState> {
   /// 为 true 时即使已登录也不启动定时器（认证页 / 登出后）。
   bool _pollingPaused = false;
 
+  /// 应用退到后台（`AppLifecycleState.paused`）期间不轮询。
+  bool _backgrounded = false;
+
+  /// 轮询回包和当前一致时不通知监听者，外壳和各页面不随 30 秒轮询重建。
+  @override
+  bool updateShouldNotify(ShellState old, ShellState current) =>
+      old != current;
+
   List<String> _cachedProvinces = const <String>[];
 
   void toggleCollapse() {
@@ -115,6 +123,21 @@ class ShellController extends StateNotifier<ShellState> {
     }
     _pollingPaused = false;
     _ensurePollingTimersStarted();
+  }
+
+  /// 应用退到后台时停掉 myInfo / schoolList / 未读轮询。
+  void pauseForBackground() {
+    _backgrounded = true;
+    _stopPollingTimers();
+  }
+
+  /// 回到前台：恢复轮询，并立刻拉一次未读，补上后台期间漏掉的消息。
+  void resumeFromBackground() {
+    if (!_backgrounded) return;
+    _backgrounded = false;
+    if (_pollingPaused || _storage.token.isEmpty) return;
+    _ensurePollingTimersStarted();
+    unawaited(refreshNoticeData());
   }
 
   Future<void> markAllNoticeRead() async {
@@ -382,7 +405,7 @@ class ShellController extends StateNotifier<ShellState> {
   }
 
   void _ensurePollingTimersStarted() {
-    if (_pollingPaused || _storage.token.isEmpty) {
+    if (_pollingPaused || _backgrounded || _storage.token.isEmpty) {
       return;
     }
     _logoTimer ??= Timer.periodic(const Duration(seconds: 30), (_) {

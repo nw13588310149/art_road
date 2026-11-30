@@ -1009,7 +1009,7 @@ class _ChatDetailDialogState extends ConsumerState<_ChatDetailDialog> {
   @override
   Widget build(BuildContext context) {
     final ui = DashboardScaleScope.of(context).ui;
-    final shellUser = ref.watch(shellControllerProvider).user;
+    final shellUser = ref.watch(shellControllerProvider.select((s) => s.user));
     final teacherName = widget.conversation.displayTeacherName(
       shellUser.displayName,
     );

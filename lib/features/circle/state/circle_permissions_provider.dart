@@ -35,7 +35,11 @@ final circleTeacherRoleAdminProvider = FutureProvider<bool>((ref) async {
 
 /// 校圈删除权限：myInfo 管理员 + `teacherRole` 管理员（取最高权限）。
 final circlePermissionsProvider = Provider<CirclePermissions>((ref) {
-  final user = ref.watch(shellControllerProvider).user;
+  final user = ref.watch(
+    shellControllerProvider.select(
+      (s) => (id: s.user.id, role: s.user.role, identity: s.user.identity),
+    ),
+  );
   final teacherAdmin = ref.watch(circleTeacherRoleAdminProvider).value ?? false;
   return CirclePermissions(
     currentUserId: user.id,

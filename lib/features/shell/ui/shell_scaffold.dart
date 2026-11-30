@@ -57,6 +57,10 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
   bool _offlineDialogScheduled = false;
   bool _roleGuideChecked = false;
 
+  /// 外壳状态不变时不再随轮询重建，会员到期和延后的新手引导靠这两个定时器重查。
+  Timer? _vipExpiryTimer;
+  Timer? _roleGuideRetryTimer;
+
   @override
   void initState() {
     super.initState();
@@ -64,6 +68,17 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
       _syncOfflineDialogForCurrentNetwork();
     });
   }
+
+  @override
+  void dispose() {
+    _vipExpiryTimer?.cancel();
+    _roleGuideRetryTimer?.cancel();
+    super.dispose();
+  }
+
+  Timer _rebuildAfter(Duration delay) => Timer(delay, () {
+    if (mounted) setState(() {});
+  });
 
   void _syncOfflineDialogForCurrentNetwork() {
     if (!mounted) {
@@ -168,7 +183,9 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
     // 观察「绑定学校」遮罩状态：未绑定时 DashboardScaffold 渲染 overlayChild
     // 强制盖在所有内容之上。read notifier 只是为了在 ShellScaffold 挂载
     // 时把 SchoolBindingController 实例化（构造里会自动开启 5s 轮询）。
-    final bindingState = ref.watch(schoolBindingControllerProvider);
+    final showBindingOverlay = ref.watch(
+      schoolBindingControllerProvider.select((s) => s.shouldShowOverlay),
+    );
     ref.read(schoolBindingControllerProvider.notifier);
 
     // 绑定学校成功后立即刷新 schoolList，更新侧栏 logo。
@@ -188,7 +205,7 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
 
     // 学校绑定遮罩优先：一旦遮罩生效，所有点击都被它兜住，VIP 校验暂停。
     // 等绑定完成、遮罩消失，下一帧 build 会按需触发 VIP 跳转。
-    if (!bindingState.shouldShowOverlay) {
+    if (!showBindingOverlay) {
       _maybeScheduleVipRedirect(state);
       _maybeShowRoleGuide(state);
     }
@@ -197,7 +214,7 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
       sidebarWidth: state.collapsed
           ? ShellLayoutSpec.collapsedSidebarWidth
           : ShellLayoutSpec.sidebarWidth,
-      overlayChild: bindingState.shouldShowOverlay
+      overlayChild: showBindingOverlay
           ? const SchoolBindingOverlay()
           : null,
       resizeToAvoidBottomInset: true,
@@ -244,6 +261,14 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
       return;
     }
     if (state.user.isVipActive) {
+      if (!(_vipExpiryTimer?.isActive ?? false)) {
+        final left = state.user.vipExpireDate!.difference(DateTime.now());
+        // web 的 setTimeout 上限约 24 天，超过一天的按天分段重查。
+        const day = Duration(days: 1);
+        _vipExpiryTimer = _rebuildAfter(
+          (left > day ? day : left) + const Duration(seconds: 1),
+        );
+      }
       return;
     }
     _vipRedirectScheduled = true;
@@ -268,6 +293,7 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
         role.isEmpty ||
         !user.isVipActive ||
         _offlineDialogOpen) {
+      if (_offlineDialogOpen) _retryRoleGuideLater();
       return;
     }
     _roleGuideChecked = true;
@@ -275,13 +301,19 @@ class _ShellScaffoldState extends ConsumerState<ShellScaffold> {
       if (!mounted) {
         return;
       }
-      // 首次启动的权限说明等弹窗还开着时先不弹，等外壳下次刷新再判断。
+      // 首次启动的权限说明等弹窗还开着时先不弹，30 秒后再判断。
       if (ModalRoute.of(context)?.isCurrent == false) {
         _roleGuideChecked = false;
+        _retryRoleGuideLater();
         return;
       }
       unawaited(RoleGuideLauncher.maybeShow(context, role: role));
     });
+  }
+
+  void _retryRoleGuideLater() {
+    if (_roleGuideRetryTimer?.isActive ?? false) return;
+    _roleGuideRetryTimer = _rebuildAfter(const Duration(seconds: 30));
   }
 
   void _navigate(BuildContext context, WidgetRef ref, String route) {

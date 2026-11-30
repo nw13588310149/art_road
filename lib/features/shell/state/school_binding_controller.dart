@@ -53,6 +53,11 @@ class SchoolBindingController extends StateNotifier<SchoolBindingState> {
 
   Timer? _timer;
   bool _disposed = false;
+  bool _backgrounded = false;
+
+  @override
+  bool updateShouldNotify(SchoolBindingState old, SchoolBindingState current) =>
+      old != current;
 
   /// 当前是否处于「拉数据中」，避免上一次请求未完成时下一个 tick 又叠
   /// 加进来打满网络。仅用于防抖，不暴露给 UI。
@@ -138,10 +143,25 @@ class SchoolBindingController extends StateNotifier<SchoolBindingState> {
     return true;
   }
 
+  /// 应用退到后台时停掉 5 秒轮询。
+  void pauseForBackground() {
+    _backgrounded = true;
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// 回到前台：还没绑定学校时立刻查一次并恢复轮询。
+  void resumeFromBackground() {
+    if (!_backgrounded) return;
+    _backgrounded = false;
+    if (state.hasSchool) return;
+    _start();
+  }
+
   // ── 内部实现 ─────────────────────────────────────────────────────────
 
   void _start() {
-    if (_storage.token.isEmpty) return;
+    if (_storage.token.isEmpty || _backgrounded) return;
     _restartTimer();
     unawaited(_refresh());
   }
