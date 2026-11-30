@@ -24,7 +24,7 @@
   - Kept pages also use `lib/core/ui`, so the default look of an existing kit component or color token must not change. Add a new component or a new variant instead.
   - Exception approved by Gary: tapping an image anywhere, kept pages included, opens the shared full-screen viewer `showImageGallery` (`lib/core/widgets/image_gallery_viewer.dart`). Only the viewer follows the new-page language on kept pages. Its art tool bar lives in `art_toolbox/ui/viewer` and is injected through `imageViewerToolkitProvider` (overridden in `main.dart` and `tool/qa/page_preview_test.dart`), so `lib/core` does not import features. Face and ID photos pass `tools: false`. The floating tool rail hides on `imageViewerRouteName`.
 - UI is built from the component library `lib/core/ui` (import `ui.dart`) and follows `docs/设计规范.md`: brand #715EFE only for primary actions, selected states and key numbers; font sizes 12/13/14/16/20/24/32 only; no tap or press animations (selection switches instantly, only overlays fade, ≤200 ms); confirmations via `showAppConfirm` (`danger: true` for destructive actions); icon-only buttons need a `semanticLabel`.
-- Copy must pass the banned-word list `D:\桌面\阅卷系统\yikao-marketing\brand\compliance\banned-words.json` (no absolute words, no score or admission promises, no unbacked AI claims).
+- Copy must pass the banned-word list `D:\桌面\艺考网-阅卷系统\阅卷系统\yikao-marketing\brand\compliance\banned-words.json` (no absolute words, no score or admission promises, no unbacked AI claims).
 - Commit locally after each verified phase. Push only when the user asks; GitHub `art_road` main feeds the Codemagic iOS preview, which keeps the 音乐之路 bundle id `com.uniapp.music`.
 
 ## Layout Notes
@@ -119,7 +119,7 @@
 - Native changes can't be compiled on this machine (no Xcode / Android SDK); verify them on a Mac.
 - Web QA:
   - build with `tool/build_web.ps1` and serve `build/web`;
-  - screenshot every role at 1180×820 with `node tool/qa/screens.mjs --out=build/qa/after` (steps in `tool/qa/pages.mjs`; Playwright is loaded from `grading-web`, no new dependency); add a step when you add a page or entry;
+  - screenshot every role at 1180×820 with `node tool/qa/screens.mjs --out=build/qa/after` (steps in `tool/qa/pages.mjs`; Playwright is loaded from `D:\桌面\examAdmin`, no new dependency; set `PLAYWRIGHT_FROM` to another `package.json` that has `@playwright/test` to override); add a step when you add a page or entry;
   - in automated browsers, enable Flutter semantics (click `flt-semantics-placeholder`) before clicking;
   - Web QA enters Chinese text with Playwright `keyboard.insertText`. Use widget tests for field geometry and validation states.
   - render a single page without a web build with `flutter test --no-pub tool/qa/page_preview_test.dart` (shots, roles and sizes are listed at the top of that file; images land in `build/qa/preview/`);

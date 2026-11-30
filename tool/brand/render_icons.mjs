@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const requireFrom = createRequire(
-  process.env.PLAYWRIGHT_FROM || 'D:/桌面/阅卷系统/grading-web/package.json',
+  process.env.PLAYWRIGHT_FROM || 'D:/桌面/examAdmin/package.json',
 );
 const { chromium } = requireFrom('@playwright/test');
 

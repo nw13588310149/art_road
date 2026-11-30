@@ -16,7 +16,7 @@
 // 步骤动作见 pages.mjs：click 支持 role / nth / attempts（重试次数），optional 为 true 时
 // 找不到元素不算失败。
 //
-// Playwright 取自机构端工程的依赖（不给本工程新增依赖），可用环境变量
+// Playwright 取自总后台工程 examAdmin 的依赖（不给本工程新增依赖），可用环境变量
 // PLAYWRIGHT_FROM 指向任一装有 @playwright/test 的 package.json。
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -37,7 +37,7 @@ const onlyFilter = args.only ? args.only.split(',') : null;
 const scale = Number(args.scale || 1);
 
 const requireFrom = createRequire(
-  process.env.PLAYWRIGHT_FROM || 'D:/桌面/阅卷系统/grading-web/package.json',
+  process.env.PLAYWRIGHT_FROM || 'D:/桌面/examAdmin/package.json',
 );
 const { chromium, expect } = requireFrom('@playwright/test');
 const viewport = {

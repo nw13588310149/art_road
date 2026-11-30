@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { ROLES } from './pages.mjs';
 
-const requireFrom = createRequire(process.env.PLAYWRIGHT_FROM || 'D:/桌面/阅卷系统/grading-web/package.json');
+const requireFrom = createRequire(process.env.PLAYWRIGHT_FROM || 'D:/桌面/examAdmin/package.json');
 const { chromium, expect } = requireFrom('@playwright/test');
 const base = process.argv[2] || 'http://127.0.0.1:8793';
 const out = 'build/qa/floating-toolbox';

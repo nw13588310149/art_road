@@ -118,7 +118,7 @@ dart analyze lib test
 flutter test --no-pub
 ```
 
-界面改动后跑一遍截图走查（先构建并启动 `build/web` 的静态服务；Playwright 取自机构端工程 `grading-web` 的依赖，不给本工程新增依赖）：
+界面改动后跑一遍截图走查（先构建并启动 `build/web` 的静态服务；Playwright 取自总后台工程 `D:\桌面\examAdmin` 的依赖，不给本工程新增依赖；换别的来源时把环境变量 `PLAYWRIGHT_FROM` 指向一个装有 `@playwright/test` 的 `package.json`）：
 
 ```powershell
 node tool/qa/screens.mjs --out=build/qa/after                       # 全部身份

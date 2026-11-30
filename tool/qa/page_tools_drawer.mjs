@@ -2,7 +2,7 @@
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { ROLES } from './pages.mjs';
-const require = createRequire('D:/桌面/阅卷系统/grading-web/package.json');
+const require = createRequire(process.env.PLAYWRIGHT_FROM || 'D:/桌面/examAdmin/package.json');
 const { chromium, expect } = require('@playwright/test');
 const out = 'build/qa/page-tools-drawer';
 mkdirSync(out, { recursive: true });

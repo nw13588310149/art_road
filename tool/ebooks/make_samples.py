@@ -67,7 +67,7 @@ _FONT_FILES = {
     'bold': ['C:/Windows/Fonts/msyhbd.ttc', 'C:/Windows/Fonts/simhei.ttf'],
     'hei': ['C:/Windows/Fonts/simhei.ttf', 'C:/Windows/Fonts/msyhbd.ttc'],
     'kai': [
-        r'D:\桌面\阅卷系统\yikao-marketing\brand\fonts\LXGWWenKai-Regular.ttf',
+        r'D:\桌面\艺考网-阅卷系统\阅卷系统\yikao-marketing\brand\fonts\LXGWWenKai-Regular.ttf',
         'C:/Windows/Fonts/msyhbd.ttc',
     ],
     'num': [
