@@ -163,16 +163,23 @@ class _SmartCampusPageState extends ConsumerState<SmartCampusPage> {
 
   @override
   Widget build(BuildContext context) {
-    final shellState = ref.watch(shellControllerProvider);
-    if (shellState.user.id.isEmpty) {
+    final shell = ref.watch(
+      shellControllerProvider.select(
+        (s) => (
+          hasUser: s.user.id.isNotEmpty,
+          myInfoReady: s.user.isMyInfoReady,
+          schoolReady: s.isSchoolReady,
+        ),
+      ),
+    );
+    if (!shell.hasUser) {
       // 登出清 token 后不再 bootstrap，避免 identity 永远 unresolved 卡在 loading。
       return const SizedBox.shrink();
     }
-    final campusState = ref.watch(smartCampusControllerProvider);
-    final ready =
-        shellState.user.isMyInfoReady &&
-        shellState.isSchoolReady &&
-        campusState.identityResolved;
+    final identityResolved = ref.watch(
+      smartCampusControllerProvider.select((s) => s.identityResolved),
+    );
+    final ready = shell.myInfoReady && shell.schoolReady && identityResolved;
 
     if (!ready) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrapEntry());
@@ -193,7 +200,7 @@ class _SmartCampusPageBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(smartCampusControllerProvider);
     final controller = ref.read(smartCampusControllerProvider.notifier);
-    final shellState = ref.watch(shellControllerProvider);
+    final shellUser = ref.watch(shellControllerProvider.select((s) => s.user));
 
     final isTeacherOrHead =
         state.selectedRole == SmartCampusRole.teacher ||
@@ -223,9 +230,9 @@ class _SmartCampusPageBody extends ConsumerWidget {
       if (state.mainView == SmartCampusMainView.groupChat) {
         return GroupChatView(
           onBack: controller.backToDashboard,
-          currentUserId: shellState.user.id,
-          currentUserName: shellState.user.displayName,
-          currentUserAvatarUrl: shellState.user.avatarUrl,
+          currentUserId: shellUser.id,
+          currentUserName: shellUser.displayName,
+          currentUserAvatarUrl: shellUser.avatarUrl,
         );
       }
       if (state.mainView == SmartCampusMainView.schoolCircle) {
@@ -290,8 +297,8 @@ class _SmartCampusPageBody extends ConsumerWidget {
       }
       if (state.mainView == SmartCampusMainView.dashboard) {
         return AdminHomeView(
-          shellDisplayName: shellState.user.displayName,
-          avatarUrl: shellState.user.avatarUrl,
+          shellDisplayName: shellUser.displayName,
+          avatarUrl: shellUser.avatarUrl,
           // 右侧栏「身份切换」按钮：让多端管理员 / 跨端教师可以从 admin
           // 视图直接切到任课老师 / 班主任 / 宿管 / 学生 dashboard，
           // 与教师 dashboard 的按钮组对齐。
@@ -388,9 +395,9 @@ class _SmartCampusPageBody extends ConsumerWidget {
       if (state.mainView == SmartCampusMainView.groupChat) {
         return GroupChatView(
           onBack: controller.backToDashboard,
-          currentUserId: shellState.user.id,
-          currentUserName: shellState.user.displayName,
-          currentUserAvatarUrl: shellState.user.avatarUrl,
+          currentUserId: shellUser.id,
+          currentUserName: shellUser.displayName,
+          currentUserAvatarUrl: shellUser.avatarUrl,
         );
       }
       if (state.mainView == SmartCampusMainView.schoolCircle) {
@@ -402,8 +409,8 @@ class _SmartCampusPageBody extends ConsumerWidget {
         // 时，把全量可切身份传下去，右侧栏的「身份切换」按钮组按它渲染，
         // 让用户能从教师 dashboard 直接跳回 admin / 宿管 / 学生 端。
         availableRoles: state.availableRoles,
-        shellDisplayName: shellState.user.displayName,
-        avatarUrl: shellState.user.avatarUrl,
+        shellDisplayName: shellUser.displayName,
+        avatarUrl: shellUser.avatarUrl,
         onOpenPrincipalMailbox: controller.openPrincipalMailbox,
         onOpenMyClass: controller.openMyClass,
         onOpenClassWorkbench: controller.openClassWorkbench,
@@ -453,9 +460,9 @@ class _SmartCampusPageBody extends ConsumerWidget {
       if (state.mainView == SmartCampusMainView.groupChat) {
         return GroupChatView(
           onBack: controller.backToDashboard,
-          currentUserId: shellState.user.id,
-          currentUserName: shellState.user.displayName,
-          currentUserAvatarUrl: shellState.user.avatarUrl,
+          currentUserId: shellUser.id,
+          currentUserName: shellUser.displayName,
+          currentUserAvatarUrl: shellUser.avatarUrl,
         );
       }
       if (state.mainView == SmartCampusMainView.schoolCircle) {
@@ -469,11 +476,11 @@ class _SmartCampusPageBody extends ConsumerWidget {
       if (state.mainView == SmartCampusMainView.dormCheck) {
         return StudentDormCheckView(
           onBack: controller.backToDashboard,
-          studentName: shellState.user.displayName,
+          studentName: shellUser.displayName,
         );
       }
       return StudentDashboardLayout(
-        shellUser: shellState.user,
+        shellUser: shellUser,
         onOpenPrincipalMailbox: controller.openPrincipalMailbox,
         onOpenMyClass: controller.openMyClass,
         onOpenMySchedule: controller.openMySchedule,
@@ -496,9 +503,9 @@ class _SmartCampusPageBody extends ConsumerWidget {
       if (state.mainView == SmartCampusMainView.groupChat) {
         return GroupChatView(
           onBack: controller.backToDashboard,
-          currentUserId: shellState.user.id,
-          currentUserName: shellState.user.displayName,
-          currentUserAvatarUrl: shellState.user.avatarUrl,
+          currentUserId: shellUser.id,
+          currentUserName: shellUser.displayName,
+          currentUserAvatarUrl: shellUser.avatarUrl,
         );
       }
       if (state.mainView == SmartCampusMainView.schoolCircle) {
@@ -528,8 +535,8 @@ class _SmartCampusPageBody extends ConsumerWidget {
       }
       if (state.mainView == SmartCampusMainView.dashboard) {
         return DormManagerHomeView(
-          shellDisplayName: shellState.user.displayName,
-          avatarUrl: shellState.user.avatarUrl,
+          shellDisplayName: shellUser.displayName,
+          avatarUrl: shellUser.avatarUrl,
           availableRoles: state.availableRoles,
           selectedRole: state.selectedRole,
           onSelectRole: controller.selectRole,

@@ -18,7 +18,9 @@ final teacherAttendanceControllerProvider =
       final controller = TeacherAttendanceController(
         repository: ref.watch(teacherRepositoryProvider),
         schoolRepository: ref.watch(schoolRepositoryProvider),
-        currentTeacherId: ref.watch(shellControllerProvider).user.id,
+        currentTeacherId: ref.watch(
+          shellControllerProvider.select((s) => s.user.id),
+        ),
       );
       ref.onDispose(controller.stopLiveSync);
       return controller;
@@ -213,6 +215,10 @@ class TeacherAttendanceController
     );
     if (response.isSuccess) {
       final detail = TeacherClassSignDetail.fromJson(response.data);
+      final current = _courseById(courseId);
+      if (silent && current != null && _detailMatches(current, detail)) {
+        return;
+      }
       state = state.copyWith(
         todayCourses: [
           for (final course in state.todayCourses)
@@ -331,6 +337,33 @@ class TeacherAttendanceController
       records,
       currentTeacherId: _currentTeacherId,
     );
+  }
+
+  /// 轮询拿到的名单与当前一致时不写 state，签课页不用每 5 秒重建一次。
+  bool _detailMatches(CourseSignSession course, TeacherClassSignDetail detail) {
+    if (course.signStatus != detail.courseSignStatus ||
+        (detail.teacherSignInTime != null &&
+            detail.teacherSignInTime != course.teacherCheckInTime) ||
+        (detail.colorHex.isNotEmpty && detail.colorHex != course.colorHex) ||
+        (detail.className.isNotEmpty && detail.className != course.className) ||
+        (detail.logoUrl.isNotEmpty && detail.logoUrl != course.logoUrl) ||
+        course.students.length != detail.students.length) {
+      return false;
+    }
+    for (var i = 0; i < course.students.length; i++) {
+      final a = course.students[i];
+      final b = detail.students[i];
+      if (a.studentId != b.studentId ||
+          a.name != b.name ||
+          a.studentNo != b.studentNo ||
+          a.headUrl != b.headUrl ||
+          a.status != b.status ||
+          a.checkInTime != b.checkInTime ||
+          a.remark != b.remark) {
+        return false;
+      }
+    }
+    return true;
   }
 
   CourseSignSession? _courseById(String courseId) {

@@ -1,10 +1,34 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:image/image.dart' as img;
 
 import 'face_id_photo_spec.dart';
+
+/// [cropFaceIdPhotoFromViewport] 的后台版本：先等当前帧画完（「处理中」状态
+/// 先上屏），再在 `compute` 里解码、裁切、缩放、编码，不卡 UI 线程。
+Future<Uint8List?> cropFaceIdPhotoFromViewportInBackground({
+  required Uint8List sourceBytes,
+  required Rect frameInViewport,
+  required Matrix4 imageToViewport,
+}) async {
+  await SchedulerBinding.instance.endOfFrame;
+  return compute(_cropFromViewportJob, (
+    sourceBytes: sourceBytes,
+    frameInViewport: frameInViewport,
+    imageToViewport: imageToViewport,
+  ));
+}
+
+Uint8List? _cropFromViewportJob(
+  ({Uint8List sourceBytes, Rect frameInViewport, Matrix4 imageToViewport}) job,
+) => cropFaceIdPhotoFromViewport(
+  sourceBytes: job.sourceBytes,
+  frameInViewport: job.frameInViewport,
+  imageToViewport: job.imageToViewport,
+);
 
 /// 将 [InteractiveViewer] 中的原图按取景框裁切并缩放到标准证件照尺寸。
 Uint8List? cropFaceIdPhotoFromViewport({

@@ -18,6 +18,7 @@ import '../features/auth/data/auth_repository.dart';
 import '../features/art_toolbox/ui/floating_toolbox_host.dart';
 import '../features/art_toolbox/ui/toolbox_route_observer.dart';
 import '../features/shell/navigation/shell_polling_route_observer.dart';
+import '../features/shell/state/school_binding_controller.dart';
 import '../features/shell/state/shell_controller.dart';
 import 'router/app_navigator.dart';
 import 'router/app_router.dart';
@@ -33,6 +34,7 @@ class MyApp extends ConsumerStatefulWidget {
 class _MyAppState extends ConsumerState<MyApp> {
   StreamSubscription<String>? _cidSubscription;
   late final ShellPollingRouteObserver _shellPollingRouteObserver;
+  late final AppLifecycleListener _lifecycle;
   final _toolboxRouteObserver = ToolboxRouteObserver();
 
   @override
@@ -48,6 +50,10 @@ class _MyAppState extends ConsumerState<MyApp> {
           controller.resumePolling();
         }
       },
+    );
+    _lifecycle = AppLifecycleListener(
+      onPause: _onBackground,
+      onResume: _onForeground,
     );
     bindApiUnauthorizedSessionCleanup(ref);
     ref.read(appNetworkMonitorProvider);
@@ -110,8 +116,30 @@ class _MyAppState extends ConsumerState<MyApp> {
     }
   }
 
+  void _onBackground() {
+    if (ref.exists(shellControllerProvider)) {
+      ref.read(shellControllerProvider.notifier).pauseForBackground();
+    }
+    if (ref.exists(schoolBindingControllerProvider)) {
+      ref.read(schoolBindingControllerProvider.notifier).pauseForBackground();
+    }
+  }
+
+  void _onForeground() {
+    if (ref.exists(chatSocketServiceProvider)) {
+      ref.read(chatSocketServiceProvider).resumeFromBackground();
+    }
+    if (ref.exists(shellControllerProvider)) {
+      ref.read(shellControllerProvider.notifier).resumeFromBackground();
+    }
+    if (ref.exists(schoolBindingControllerProvider)) {
+      ref.read(schoolBindingControllerProvider.notifier).resumeFromBackground();
+    }
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
     _toolboxRouteObserver.dispose();
     unawaited(_cidSubscription?.cancel());
     super.dispose();

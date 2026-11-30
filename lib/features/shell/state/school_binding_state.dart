@@ -90,6 +90,30 @@ class SchoolBindingState {
     );
   }
 
+  @override
+  bool operator ==(Object other) =>
+      other is SchoolBindingState &&
+      other.resolved == resolved &&
+      other.hasSchool == hasSchool &&
+      other.serverStage == serverStage &&
+      other.userOverride == userOverride &&
+      other.rejectReason == rejectReason &&
+      other.schoolIdInput == schoolIdInput &&
+      other.submitting == submitting &&
+      other.errorMessage == errorMessage;
+
+  @override
+  int get hashCode => Object.hash(
+    resolved,
+    hasSchool,
+    serverStage,
+    userOverride,
+    rejectReason,
+    schoolIdInput,
+    submitting,
+    errorMessage,
+  );
+
   /// 用于 [copyWith] 区分「未传 userOverride」与「显式传 null」。
   static const Object _sentinel = Object();
 }

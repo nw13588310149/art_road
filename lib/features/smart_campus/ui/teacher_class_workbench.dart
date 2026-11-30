@@ -1389,7 +1389,7 @@ class _TeacherInfoCardState extends ConsumerState<_TeacherInfoCard> {
   @override
   Widget build(BuildContext context) {
     final ui = DashboardScaleScope.of(context).ui;
-    final shellUser = ref.watch(shellControllerProvider).user;
+    final shellUser = ref.watch(shellControllerProvider.select((s) => s.user));
     final profile = _profile ?? _MyInfoProfile.fromShellUser(shellUser);
     final classes = widget.classes;
     final hasMultiple = classes.length > 1;

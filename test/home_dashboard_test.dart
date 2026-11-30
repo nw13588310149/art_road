@@ -281,6 +281,10 @@ void main() {
         overrides: [
           appStorageProvider.overrideWithValue(storage),
           homeRepositoryProvider.overrideWithValue(_FakeHomeRepository(now)),
+          homeRoleSourceProvider.overrideWithValue((
+            known: () => '',
+            load: () async => 'student',
+          )),
         ],
         child: const MaterialApp(
           home: Scaffold(

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart' show IconData;
 
 import '../../../app/router/route_paths.dart';
@@ -44,6 +45,30 @@ class ShellNavItem {
       iconData: iconData,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShellNavItem &&
+      other.label == label &&
+      other.route == route &&
+      other.icon == icon &&
+      other.activeIcon == activeIcon &&
+      other.badge == badge &&
+      other.badgeColor == badgeColor &&
+      other.iconSize == iconSize &&
+      other.iconData == iconData;
+
+  @override
+  int get hashCode => Object.hash(
+    label,
+    route,
+    icon,
+    activeIcon,
+    badge,
+    badgeColor,
+    iconSize,
+    iconData,
+  );
 }
 
 /// 顶栏铃铛里的一条消息。[targetType] + [targetId] 决定点开后去哪一页，
@@ -77,6 +102,20 @@ class ShellNoticeItem {
       read: read ?? this.read,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShellNoticeItem &&
+      other.id == id &&
+      other.targetType == targetType &&
+      other.content == content &&
+      other.createTime == createTime &&
+      other.targetId == targetId &&
+      other.read == read;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, targetType, content, createTime, targetId, read);
 }
 
 class ShellUser {
@@ -201,6 +240,42 @@ class ShellUser {
       vipExpireDate: vipExpireDate ?? this.vipExpireDate,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShellUser &&
+      other.id == id &&
+      other.nickname == nickname &&
+      other.realname == realname &&
+      other.avatarUrl == avatarUrl &&
+      other.province == province &&
+      other.role == role &&
+      other.identity == identity &&
+      other.gender == gender &&
+      other.primary == primary &&
+      other.secondary == secondary &&
+      other.school == school &&
+      other.targetSchool == targetSchool &&
+      listEquals(other.groupLeaderSubjects, groupLeaderSubjects) &&
+      other.vipExpireDate == vipExpireDate;
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    nickname,
+    realname,
+    avatarUrl,
+    province,
+    role,
+    identity,
+    gender,
+    primary,
+    secondary,
+    school,
+    targetSchool,
+    Object.hashAll(groupLeaderSubjects),
+    vipExpireDate,
+  );
 }
 
 class ShellState {
@@ -267,6 +342,36 @@ class ShellState {
       isSchoolReady: isSchoolReady ?? this.isSchoolReady,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ShellState &&
+      other.collapsed == collapsed &&
+      other.showFloatingMenu == showFloatingMenu &&
+      other.logoUrl == logoUrl &&
+      other.schoolName == schoolName &&
+      other.unreadCount == unreadCount &&
+      other.schoolCoursewareEnabled == schoolCoursewareEnabled &&
+      other.isSchoolReady == isSchoolReady &&
+      other.footerNavItem == footerNavItem &&
+      other.user == user &&
+      listEquals(other.navItems, navItems) &&
+      listEquals(other.noticeItems, noticeItems);
+
+  @override
+  int get hashCode => Object.hash(
+    collapsed,
+    showFloatingMenu,
+    logoUrl,
+    schoolName,
+    unreadCount,
+    schoolCoursewareEnabled,
+    isSchoolReady,
+    footerNavItem,
+    user,
+    Object.hashAll(navItems),
+    Object.hashAll(noticeItems),
+  );
 }
 
 /// 后端 `myInfo.user.role` 是否为教职角色（任课老师 / 班主任 / 宿管 / 管理员）。
