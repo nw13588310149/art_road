@@ -155,21 +155,19 @@ class GalleryBrowser extends StatelessWidget {
     }
     final works = state.works;
     return [
-      SliverToBoxAdapter(
-        child: AppMasonryGrid(
-          columns: wide ? 4 : 3,
-          gap: AppPageBody.tileGap(wide),
-          itemCount: works.length,
-          aspectRatioOf: (index) => GalleryWorkTile.aspectOf(works[index]),
-          itemBuilder: (context, index) {
-            final work = works[index];
-            return GalleryWorkTile(
-              work: work,
-              onOpen: () => onOpen(work),
-              onToggleFavorite: () => onToggleFavorite(work),
-            );
-          },
-        ),
+      SliverAppMasonryGrid(
+        columns: wide ? 4 : 3,
+        gap: AppPageBody.tileGap(wide),
+        itemCount: works.length,
+        aspectRatioOf: (index) => GalleryWorkTile.aspectOf(works[index]),
+        itemBuilder: (context, index) {
+          final work = works[index];
+          return GalleryWorkTile(
+            work: work,
+            onOpen: () => onOpen(work),
+            onToggleFavorite: () => onToggleFavorite(work),
+          );
+        },
       ),
       SliverToBoxAdapter(child: _ListFooter(state: state)),
     ];

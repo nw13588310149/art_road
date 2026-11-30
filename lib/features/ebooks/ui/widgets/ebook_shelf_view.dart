@@ -14,6 +14,7 @@ List<EbookSummary> ebookShelfOrder(List<EbookSummary> items) {
 }
 
 /// 我的书架：收藏和读过的书，封面网格和书库一样，点封面进详情。
+/// 它是一段 sliver，封面网格按行惰性构建。
 class EbookShelfView extends StatelessWidget {
   const EbookShelfView({
     required this.state,
@@ -34,21 +35,24 @@ class EbookShelfView extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = ebookShelfOrder(state.shelfItems);
     if (items.isEmpty) {
-      return SizedBox(height: kEbookStateHeight, child: _buildState());
+      return SliverToBoxAdapter(
+        child: SizedBox(height: kEbookStateHeight, child: _buildState()),
+      );
     }
-    return Padding(
+    return SliverPadding(
       padding: const EdgeInsets.only(top: AppSpace.s24),
-      child: AppTileGrid(
+      sliver: SliverAppTileGrid(
         columns: wide ? 5 : 4,
         gap: AppPageBody.tileGap(wide),
-        children: [
-          for (final book in items)
-            EbookTile(
-              book: book,
-              meta: book.started ? ebookProgressLabel(book) : '尚未开始阅读',
-              onTap: () => onOpen(book),
-            ),
-        ],
+        itemCount: items.length,
+        itemBuilder: (context, i) {
+          final book = items[i];
+          return EbookTile(
+            book: book,
+            meta: book.started ? ebookProgressLabel(book) : '尚未开始阅读',
+            onTap: () => onOpen(book),
+          );
+        },
       ),
     );
   }
