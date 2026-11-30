@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../network/media_url.dart';
 import 'app_colors.dart';
+import 'image_ask_marker.dart';
 
 /// 图片：统一处理网络地址、后端相对路径、打包资源（`assets/...`）与演示数据引用
 /// （`asset:assets/...`），加载中显示浅灰占位，失败显示占位图标，加载完成直接显示。
@@ -91,6 +92,10 @@ class AppImage extends StatelessWidget {
     }
     if (borderRadius != null) {
       child = ClipRRect(borderRadius: borderRadius!, child: child);
+    }
+    if (value.isNotEmpty) {
+      // 长按问图要用原图地址（屏幕上的可能是缩小过的缩略图）。
+      child = ImageAskSource(src: value, child: child);
     }
     return SizedBox(width: width, height: height, child: child);
   }

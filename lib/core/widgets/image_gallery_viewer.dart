@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:photo_view/photo_view.dart';
 
 import '../ui/ui.dart';
+import 'image_ask_layer.dart';
 import 'image_viewer_page.dart';
 import 'image_viewer_tools.dart';
 
@@ -20,11 +21,12 @@ const imageViewerRouteName = '/image-viewer';
 ///
 /// 不透明的深色底，看不到下面的页面；顶栏是关闭、名称、第几张和旋转；画完整显示，
 /// 双指缩放、双击放大、左右滑或方向键翻页。[tools] 为 true 且 App 注入了
-/// [imageViewerToolkitProvider] 时，画面下方是看画工具（灰度、明度色阶、眯眼模糊等）。
+/// [imageViewerToolkitProvider] 时，画面下方是看画工具（灰度、明度色阶、眯眼模糊等）；
+/// 注入了 [imageAskHandlerProvider] 时，顶栏多一个「问小美」，长按画面也能问。
 ///
 /// - [titles]：每张图的名称；只给一个时所有图共用。
 /// - [headers]：网络图需要鉴权时一起发送。
-/// - [tools]：证件照、人脸照片这类不需要看画工具的图传 false。
+/// - [tools]：证件照、人脸照片这类不需要看画工具、也不让问小美的图传 false。
 /// - [heroTagPrefix]：保留给旧的调用方，看图页只淡入，不做 Hero 转场。
 ///
 /// ```dart
@@ -193,10 +195,38 @@ class _ImageGalleryViewerState extends ConsumerState<ImageGalleryViewer> {
 
   void _close() => Navigator.of(context).maybePop();
 
+  /// 针对正在看的这张图问小美。
+  void _ask() {
+    final handler = ref.read(imageAskHandlerProvider);
+    if (handler == null || !widget.tools) {
+      return;
+    }
+    final item = _item(_index);
+    handler(
+      ImageAskRequest(
+        src: item.src,
+        snapshot: _images[_index]?.clone(),
+        title: item.title,
+        origin: ImageAskOrigin.viewer,
+        headers: widget.headers,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = _item(_index);
     final session = _session;
+    final canAsk = widget.tools && ref.watch(imageAskHandlerProvider) != null;
+    // 看图页自己接「问小美」（顶栏按钮和长按画面），全局长按层在这里不参与。
+    return ImageAskOptOut(child: _buildViewer(item, session, canAsk));
+  }
+
+  Widget _buildViewer(
+    ImageViewerItem item,
+    ImageViewerToolSession? session,
+    bool canAsk,
+  ) {
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _go(-1),
@@ -220,8 +250,16 @@ class _ImageGalleryViewerState extends ConsumerState<ImageGalleryViewer> {
                   onPrevious: _index > 0 ? () => _go(-1) : null,
                   onNext: _index < _count - 1 ? () => _go(1) : null,
                   onRotate: _rotate,
+                  onAsk: canAsk ? _ask : null,
                 ),
-                Expanded(child: _buildPages()),
+                Expanded(
+                  child: canAsk
+                      ? GestureDetector(
+                          onLongPress: _ask,
+                          child: _buildPages(),
+                        )
+                      : _buildPages(),
+                ),
                 if (session != null) session.buildBar(context, item),
               ],
             ),
@@ -276,7 +314,7 @@ class _ImageGalleryViewerState extends ConsumerState<ImageGalleryViewer> {
   }
 }
 
-/// 顶栏：关闭、名称、第几张（多张时带上一张 / 下一张）、旋转。
+/// 顶栏：关闭、名称、第几张（多张时带上一张 / 下一张）、问小美、旋转。
 class _ViewerTopBar extends StatelessWidget {
   const _ViewerTopBar({
     required this.title,
@@ -286,6 +324,7 @@ class _ViewerTopBar extends StatelessWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onRotate,
+    required this.onAsk,
   });
 
   final String title;
@@ -295,6 +334,9 @@ class _ViewerTopBar extends StatelessWidget {
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
   final ValueChanged<int> onRotate;
+
+  /// 为 null 时不显示「问小美」。
+  final VoidCallback? onAsk;
 
   @override
   Widget build(BuildContext context) {
@@ -353,6 +395,10 @@ class _ViewerTopBar extends StatelessWidget {
                 ],
               ),
             ),
+            if (onAsk != null) ...[
+              _AskAction(onTap: onAsk!),
+              const SizedBox(width: AppSpace.s8),
+            ],
             AppIconAction(
               icon: Icons.rotate_left_rounded,
               semanticLabel: '向左旋转',
@@ -364,6 +410,46 @@ class _ViewerTopBar extends StatelessWidget {
               semanticLabel: '向右旋转',
               color: AppColors.onCanvasDark,
               onTap: () => onRotate(1),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 顶栏上的「问小美」：深色底上的描边按钮。
+class _AskAction extends StatelessWidget {
+  const _AskAction({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppPressable(
+      onTap: onTap,
+      semanticLabel: '问小美',
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s12),
+        decoration: BoxDecoration(
+          borderRadius: AppRadius.br8,
+          border: Border.all(color: AppColors.onCanvasDarkLine),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.auto_awesome_outlined,
+              size: 16,
+              color: AppColors.onCanvasDark,
+            ),
+            const SizedBox(width: AppSpace.s4),
+            ExcludeSemantics(
+              child: Text(
+                '问小美',
+                style: AppText.body14.copyWith(color: AppColors.onCanvasDark),
+              ),
             ),
           ],
         ),

@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:the_road_of_art_flutter/app/router/route_paths.dart';
 import 'package:the_road_of_art_flutter/core/ui/ui.dart';
+import 'package:the_road_of_art_flutter/core/widgets/image_ask_layer.dart';
 import 'package:the_road_of_art_flutter/core/widgets/image_gallery_viewer.dart';
 import 'package:the_road_of_art_flutter/core/widgets/image_viewer_page.dart';
 import 'package:the_road_of_art_flutter/features/art_toolbox/ui/viewer/art_viewer_toolkit.dart';
@@ -47,6 +48,7 @@ Future<_Pushes> _open(
   bool tools = true,
   bool injectTools = true,
   int initialIndex = 0,
+  ImageAskHandler? onAsk,
 }) async {
   tester.view.physicalSize = const Size(1180, 820);
   tester.view.devicePixelRatio = 1;
@@ -59,6 +61,7 @@ Future<_Pushes> _open(
           imageViewerToolkitProvider.overrideWithValue(
             const ArtImageViewerToolkit(),
           ),
+        if (onAsk != null) imageAskHandlerProvider.overrideWithValue(onAsk),
       ],
       child: MaterialApp(
         navigatorObservers: [pushes],
@@ -417,6 +420,66 @@ void main() {
     await _open(tester, [_png(60, 80)], injectTools: false);
     expect(find.bySemanticsLabel('灰度'), findsNothing);
     expect(find.byType(RawImage), findsOneWidget);
+  });
+
+  testWidgets('问小美 asks about the picture on screen, by button or by hold', (
+    tester,
+  ) async {
+    final requests = <ImageAskRequest>[];
+    addTearDown(() {
+      for (final request in requests) {
+        request.dispose();
+      }
+    });
+    final first = _png(60, 80);
+    final second = _png(80, 60, r: 20);
+    await _open(
+      tester,
+      [first, second],
+      titles: ['石膏像', '静物'],
+      onAsk: requests.add,
+    );
+
+    await tester.tap(find.bySemanticsLabel('问小美'));
+    await tester.pump();
+    expect(requests, hasLength(1));
+    expect(requests.single.src, first);
+    expect(requests.single.title, '石膏像');
+    expect(requests.single.origin, ImageAskOrigin.viewer);
+    expect(requests.single.snapshot, isNotNull);
+
+    await tester.tap(find.bySemanticsLabel('下一张'));
+    await _settle(tester);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    await gesture.up();
+    await tester.pump();
+    expect(requests, hasLength(2));
+    expect(requests.last.src, second);
+    expect(requests.last.title, '静物');
+  });
+
+  testWidgets('face and ID photos (tools: false) cannot be asked about', (
+    tester,
+  ) async {
+    final requests = <ImageAskRequest>[];
+    await _open(tester, [_png(60, 80)], tools: false, onAsk: requests.add);
+
+    expect(find.bySemanticsLabel('问小美'), findsNothing);
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PageView)),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    await gesture.up();
+    await tester.pump();
+    expect(requests, isEmpty);
+  });
+
+  testWidgets('without an ask handler the viewer has no 问小美', (tester) async {
+    await _open(tester, [_png(60, 80)]);
+    expect(find.bySemanticsLabel('问小美'), findsNothing);
   });
 
   test('image addresses: assets, network with headers, size limit', () {

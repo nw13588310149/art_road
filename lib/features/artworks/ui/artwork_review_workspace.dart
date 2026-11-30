@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/art/art_tokens.dart';
 import '../../../core/ui/ui.dart';
+import '../../../core/widgets/image_ask_layer.dart';
 import '../../../core/widgets/image_gallery_viewer.dart';
 import '../../smart_campus/ui/widgets/homework_voice_comment.dart';
 import '../data/artwork_models.dart';
@@ -717,6 +718,7 @@ class _ArtworkReviewWorkspaceState
       if (marks > 0) '定点 $marks 处',
       if (state.dirtyImages.contains(index)) '未保存',
     ];
+    final askHandler = ref.watch(imageAskHandlerProvider);
     return Row(
       children: [
         Expanded(
@@ -748,6 +750,22 @@ class _ArtworkReviewWorkspaceState
             heroTagPrefix: 'review_${widget.artworkId}',
           ),
         ),
+        // 这里的长按用来语音定点，问图改成按钮。
+        if (askHandler != null && index < images.length)
+          AppButton(
+            label: '问小美',
+            icon: Icons.auto_awesome_outlined,
+            variant: AppButtonVariant.quiet,
+            size: AppButtonSize.sm,
+            onTap: () => askHandler(
+              ImageAskRequest(
+                src: images[index].url,
+                title: state.detail?.work.title ?? '',
+                subject: state.detail?.work.subject ?? '',
+                origin: ImageAskOrigin.review,
+              ),
+            ),
+          ),
         if ((state.previous?.images.isNotEmpty ?? false) && images.isNotEmpty)
           AppButton(
             label: '版本对比',

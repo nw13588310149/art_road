@@ -1022,7 +1022,11 @@ class _TeacherFaceImgPreview extends StatelessWidget {
   final String heroTag;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 人脸照片不参与长按问图。
+      ImageAskOptOut(child: _buildPreview(context));
+
+  Widget _buildPreview(BuildContext context) {
     final ui = DashboardScaleScope.of(context).ui;
     final hasImage = faceImgUrl.trim().isNotEmpty;
     final resolvedUrl = hasImage ? MediaUrl.resolve(faceImgUrl) : '';

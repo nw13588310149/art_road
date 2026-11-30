@@ -203,7 +203,11 @@ class _FaceIdPhotoCropPageState extends State<FaceIdPhotoCropPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 证件照不参与长按问图。
+      ImageAskOptOut(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     final ui = DashboardScaleScope.of(context).ui;
 
     return Scaffold(

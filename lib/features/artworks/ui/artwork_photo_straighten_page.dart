@@ -142,7 +142,11 @@ class _ArtworkPhotoStraightenPageState
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 矫正时手指要按住四个角拖动，这里不参与长按问图。
+      ImageAskOptOut(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     final image = _image;
     return PopScope(
       canPop: false,

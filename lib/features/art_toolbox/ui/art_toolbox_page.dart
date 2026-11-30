@@ -144,7 +144,11 @@ class _ArtToolboxPageState extends ConsumerState<ArtToolboxPage> {
   };
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 工具要按住画面取色、量比例、拖辅助线，这里不参与长按问图。
+      ImageAskOptOut(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     // 监听同时让共享图片在整页生命周期内保持（换工具不丢图）。
     ref.listen<ToolboxImageState>(toolboxImageControllerProvider, (
       previous,

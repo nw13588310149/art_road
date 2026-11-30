@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/art/art_tokens.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../../core/widgets/image_ask_layer.dart';
 import '../../../artworks/data/artwork_models.dart';
 import '../../../artworks/ui/widgets/artwork_mark_layer.dart';
 import '../../../artworks/ui/widgets/voice_record_overlay.dart';
@@ -379,12 +380,29 @@ class _ExamCritiqueWorkspaceState extends ConsumerState<ExamCritiqueWorkspace> {
                 onSave: _save,
                 onPublish: () => _publish(state),
                 onUnpublish: _unpublish,
+                onAsk: _askAction(state),
               ),
               const AppRule(),
               Expanded(child: body),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  VoidCallback? _askAction(ExamCritiqueState state) {
+    final handler = ref.watch(imageAskHandlerProvider);
+    final candidate = state.selectedCandidate;
+    if (handler == null || candidate == null || candidate.imageUrl.isEmpty) {
+      return null;
+    }
+    return () => handler(
+      ImageAskRequest(
+        src: candidate.imageUrl,
+        title: state.board?.examName ?? '',
+        subject: state.board?.subjectName ?? '',
+        origin: ImageAskOrigin.review,
       ),
     );
   }
@@ -457,6 +475,7 @@ class _TopBar extends StatelessWidget {
     required this.onSave,
     required this.onPublish,
     required this.onUnpublish,
+    required this.onAsk,
   });
 
   final ExamCritiqueState state;
@@ -464,6 +483,9 @@ class _TopBar extends StatelessWidget {
   final VoidCallback onSave;
   final VoidCallback onPublish;
   final VoidCallback onUnpublish;
+
+  /// 针对正在看的这张卷问小美；没有卷或没有接入时为 null，不显示按钮。
+  final VoidCallback? onAsk;
 
   @override
   Widget build(BuildContext context) {
@@ -484,6 +506,11 @@ class _TopBar extends StatelessWidget {
         onBack: onBack,
         backLabel: '关闭讲评',
         actions: [
+          // 卷面上的长按用来语音定点，问图走这个按钮。
+          if (onAsk != null) ...[
+            AppPlainButton(label: '问小美', onTap: onAsk),
+            const SizedBox(width: AppSpace.s8),
+          ],
           if (board != null && board.canEdit) ...[
             if (critique.published)
               AppPlainButton(label: '撤回发布', onTap: busy ? null : onUnpublish)

@@ -9,6 +9,7 @@ import 'app_compare_divider.dart';
 import 'app_compare_zoom_box.dart';
 import 'app_pressable.dart';
 import 'app_text.dart';
+import 'image_ask_marker.dart';
 
 /// 整屏对比页的路由名。随页工具栏据此让开（对比页有自己的工具）。
 const imageCompareRouteName = '/image-compare';
@@ -169,7 +170,11 @@ class _AppCompareViewState extends State<AppCompareView> {
   Color get _background => widget.dark ? AppColors.canvasDark : AppColors.canvas;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 对比时手指要停在画面上拖分隔线、平移，这里不参与长按问图。
+      ImageAskOptOut(child: _buildCompare(context));
+
+  Widget _buildCompare(BuildContext context) {
     final c = _c;
     void when(bool enabled, VoidCallback action) {
       if (enabled) {

@@ -184,7 +184,11 @@ class _QuickSketchSessionPageState extends State<QuickSketchSessionPage>
   void _restart() => setState(_begin);
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 限时速写时不弹出问图。
+      ImageAskOptOut(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     return PopScope(
       canPop: _finished,
       onPopInvokedWithResult: (didPop, _) {

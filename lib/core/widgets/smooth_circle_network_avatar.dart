@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../ui/app_colors.dart';
+import '../ui/image_ask_marker.dart';
 
 /// 网络圆形头像（旧组件；有名字时请用组件库 AppAvatar，失败时显示姓氏）。
 ///
@@ -24,7 +25,11 @@ class SmoothCircleNetworkAvatar extends StatelessWidget {
   final FilterQuality filterQuality;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 头像不参与长按问图。
+      ImageAskOptOut(child: _buildAvatar(context));
+
+  Widget _buildAvatar(BuildContext context) {
     final trimmed = url.trim();
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final decodePx = (size * dpr).round().clamp(48, 256);

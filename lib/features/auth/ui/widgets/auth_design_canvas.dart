@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_assets.dart';
+import '../../../../core/ui/image_ask_marker.dart';
 
 class AuthDesignCanvas extends StatelessWidget {
   const AuthDesignCanvas({
@@ -17,7 +18,11 @@ class AuthDesignCanvas extends StatelessWidget {
   final Color backgroundColor;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 登录、注册、找回密码页的图片不参与长按问图。
+      ImageAskOptOut(child: _buildCanvas(context));
+
+  Widget _buildCanvas(BuildContext context) {
     // 注意：登录 / 注册 / 忘记密码 这三个页面共用本 Canvas，并且页面里
     // 都包含 TextField。当 Scaffold 默认 `resizeToAvoidBottomInset: true`
     // 时，键盘弹出会压缩 body 高度，导致下面 LayoutBuilder 拿到的

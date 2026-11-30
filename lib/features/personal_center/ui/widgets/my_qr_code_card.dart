@@ -28,7 +28,11 @@ class MyQrCodeCard extends StatelessWidget {
   final double qrSize;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 二维码不参与长按问图。
+      ImageAskOptOut(child: _buildCard(context));
+
+  Widget _buildCard(BuildContext context) {
     final phone = maskMobile(mobile);
     return Container(
       decoration: BoxDecoration(

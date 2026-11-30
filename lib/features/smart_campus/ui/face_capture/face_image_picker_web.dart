@@ -298,7 +298,9 @@ class _FaceCameraDialogState extends State<_FaceCameraDialog> {
                 child: Container(
                   color: AppColors.ink,
                   child: hasShot
-                      ? Image.memory(_shotBytes!, fit: BoxFit.cover)
+                      ? ImageAskOptOut(
+                          child: Image.memory(_shotBytes!, fit: BoxFit.cover),
+                        )
                       : HtmlElementView(viewType: _viewType),
                 ),
               ),

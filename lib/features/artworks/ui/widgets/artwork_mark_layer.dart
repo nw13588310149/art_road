@@ -147,6 +147,12 @@ class _ArtworkMarkLayerState extends State<ArtworkMarkLayer> {
 
   @override
   Widget build(BuildContext context) {
+    final layer = _buildLayer(context);
+    // 这里的长按用来按住说话加定点点评，不让长按问图抢手势；问图走工具栏的「问小美」。
+    return widget.onHoldBlank == null ? layer : ImageAskOptOut(child: layer);
+  }
+
+  Widget _buildLayer(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;

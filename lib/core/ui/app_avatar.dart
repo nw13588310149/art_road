@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_font.dart';
 import 'app_colors.dart';
 import 'app_image.dart';
+import 'image_ask_marker.dart';
 
 /// 圆形头像：有图显示图片（网络 / 相对路径 / `asset:` 引用），没有图或加载失败时
 /// 显示姓氏（名字第一个字），底色按名字在 6 个浅色中固定取一个。
@@ -46,7 +47,11 @@ class AppAvatar extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 头像不参与长按问图。
+      ImageAskOptOut(child: _buildAvatar(context));
+
+  Widget _buildAvatar(BuildContext context) {
     final color = colorOf(name);
     final initials = Container(
       width: size,

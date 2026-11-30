@@ -11,6 +11,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../../../../core/constants/baidu_map_config.dart';
+import '../../../../core/ui/image_ask_marker.dart';
 import '../../services/baidu_geo_service.dart';
 
 const _hostChannel = 'BaiduMapHost';
@@ -364,20 +365,23 @@ class _BaiduMapStaticLayerState extends State<_BaiduMapStaticLayer> {
           );
         }
 
-        return RepaintBoundary(
-          child: InteractiveViewer(
-            minScale: 1,
-            maxScale: 4,
-            panEnabled: true,
-            scaleEnabled: true,
-            clipBehavior: Clip.hardEdge,
-            child: Image.memory(
-              bytes,
-              fit: BoxFit.cover,
-              width: double.infinity,
-              height: double.infinity,
-              gaplessPlayback: true,
-              filterQuality: FilterQuality.high,
+        // 地图截图不是画，长按不问小美。
+        return ImageAskOptOut(
+          child: RepaintBoundary(
+            child: InteractiveViewer(
+              minScale: 1,
+              maxScale: 4,
+              panEnabled: true,
+              scaleEnabled: true,
+              clipBehavior: Clip.hardEdge,
+              child: Image.memory(
+                bytes,
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                gaplessPlayback: true,
+                filterQuality: FilterQuality.high,
+              ),
             ),
           ),
         );

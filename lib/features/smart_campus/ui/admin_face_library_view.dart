@@ -968,7 +968,11 @@ class _AdminFaceLibraryViewState extends ConsumerState<AdminFaceLibraryView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      // 人脸照片不参与长按问图。
+      ImageAskOptOut(child: _buildPage(context));
+
+  Widget _buildPage(BuildContext context) {
     final ui = DashboardScaleScope.of(context).ui;
     return SmartCampusSecondaryPageShell(
       bodyTopClipRadius: 8,
@@ -1991,7 +1995,10 @@ class _PhotoPreview extends StatelessWidget {
   final VoidCallback? onClear;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ImageAskOptOut(child: _buildPreview(context));
+
+  Widget _buildPreview(BuildContext context) {
     final ui = DashboardScaleScope.of(context).ui;
     return SizedBox(
       width: ui(108),

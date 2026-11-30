@@ -13,6 +13,7 @@ import '../core/providers/app_providers.dart' show appStorageProvider, bindApiUn
 import '../core/push/push_notification_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/keyboard_dismisser.dart';
+import '../core/widgets/image_ask_layer.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/art_toolbox/ui/floating_toolbox_host.dart';
 import '../features/art_toolbox/ui/toolbox_route_observer.dart';
@@ -179,9 +180,12 @@ class _MyAppState extends ConsumerState<MyApp> {
               navigatorKey: rootNavigatorKey,
               child: GlobalKeyboardFocusSentinel(
                 child: _TapOutsideToDismissKeyboard(
-                  child: FloatingToolboxHost(
-                    observer: _toolboxRouteObserver,
-                    child: child ?? const SizedBox.shrink(),
+                  // 长按任意一张图问小美：只在手指下有图时才参与手势。
+                  child: ImageAskLayer(
+                    child: FloatingToolboxHost(
+                      observer: _toolboxRouteObserver,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),
