@@ -2,11 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shell/state/request_province.dart';
 import '../data/consultation_repository.dart';
 import 'consultation_state.dart';
-
-/// 资讯接口暂未联动用户省份，先按 1.0 默认值传「甘肃」。
-const String _kDefaultProvince = '甘肃';
 
 final consultationControllerProvider = StateNotifierProvider.autoDispose
     .family<ConsultationController, ConsultationState, ConsultationPageArgs>((
@@ -14,15 +12,21 @@ final consultationControllerProvider = StateNotifierProvider.autoDispose
       args,
     ) {
       final repo = ref.watch(consultationRepositoryProvider);
-      return ConsultationController(repository: repo, args: args);
+      return ConsultationController(
+        repository: repo,
+        args: args,
+        province: ref.read(requestProvinceProvider),
+      );
     });
 
 class ConsultationController extends StateNotifier<ConsultationState> {
   ConsultationController({
     required ConsultationRepository repository,
     required ConsultationPageArgs args,
+    String province = '',
   }) : _repository = repository,
        _args = args,
+       _province = province,
        super(ConsultationState.initial) {
     unawaited(refresh());
   }
@@ -31,6 +35,7 @@ class ConsultationController extends StateNotifier<ConsultationState> {
 
   final ConsultationRepository _repository;
   final ConsultationPageArgs _args;
+  final String _province;
 
   bool _loadInFlight = false;
   bool _useSchoolList = false;
@@ -64,7 +69,7 @@ class ConsultationController extends StateNotifier<ConsultationState> {
     try {
       if (reset && _args.schoolMode) {
         final schoolResponse = await _repository.getSchoolList(
-          province: _kDefaultProvince,
+          province: _province,
           page: page,
           size: _pageSize,
         );
@@ -82,12 +87,12 @@ class ConsultationController extends StateNotifier<ConsultationState> {
 
       final response = _useSchoolList
           ? await _repository.getSchoolList(
-              province: _kDefaultProvince,
+              province: _province,
               page: page,
               size: _pageSize,
             )
           : await _repository.getList(
-              province: _kDefaultProvince,
+              province: _province,
               page: page,
               size: _pageSize,
             );

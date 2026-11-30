@@ -3,16 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../shell/state/request_province.dart';
 
 final homeRepositoryProvider = Provider<HomeRepository>((ref) {
   final client = ref.watch(apiClientProvider);
-  return HomeRepository(client: client);
+  return HomeRepository(
+    client: client,
+    province: () => ref.read(requestProvinceProvider),
+  );
 });
 
 class HomeRepository {
-  HomeRepository({required this.client});
+  HomeRepository({required this.client, String Function()? province})
+    : _province = province ?? (() => '');
 
   final ApiClient client;
+  final String Function() _province;
 
   Future<ApiResponse> getMyInfo() {
     return client.post('/app/user/myInfo');
@@ -71,14 +77,14 @@ class HomeRepository {
   Future<ApiResponse> getLatestInfo() {
     return client.post(
       '/app/user/homeLatestInfo',
-      data: const <String, dynamic>{'province': '甘肃'},
+      data: provinceBody(_province()),
     );
   }
 
   Future<ApiResponse> getLearningProgress() {
     return client.post(
       '/app/user/homeLearningProgress',
-      data: const <String, dynamic>{'province': '甘肃'},
+      data: provinceBody(_province()),
     );
   }
 
