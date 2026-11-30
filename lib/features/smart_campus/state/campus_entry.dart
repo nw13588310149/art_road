@@ -33,7 +33,7 @@ enum CampusEntry {
   dormMakeupAudit,
   dormCheckIn,
 
-  /// 管理员、校长：教务管理与教职工请假审批。
+  /// 管理员、校长：教务管理、教职工请假审批与加入申请审批。
   studentManagement,
   teacherManagement,
   classManagement,
@@ -42,6 +42,7 @@ enum CampusEntry {
   teacherLeaveApproval,
   faceLibrary,
   notificationManagement,
+  joinRequests,
 }
 
 extension CampusEntryNavigation on SmartCampusController {
@@ -101,6 +102,8 @@ extension CampusEntryNavigation on SmartCampusController {
         openFaceLibrary();
       case CampusEntry.notificationManagement:
         openNotificationManagement();
+      case CampusEntry.joinRequests:
+        openJoinRequests();
     }
   }
 }

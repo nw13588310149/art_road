@@ -51,6 +51,7 @@ class AdminHomeActionBadgeCounts {
     this.faceAudit = 0,
     this.postReview = 0,
     this.principalMailboxPending = 0,
+    this.joinRequestPending = 0,
   });
 
   /// 教师请假审批：`indexSum.leaveStatus0Count`（教职工待审批请假）。
@@ -68,10 +69,14 @@ class AdminHomeActionBadgeCounts {
   /// 校长信箱：`headmaster/principalMailboxList` status=0 total（待回复）。
   final int principalMailboxPending;
 
+  /// 加入申请：`manager/joinRequestList` 的 `pendingCount`。
+  final int joinRequestPending;
+
   factory AdminHomeActionBadgeCounts.fromSummary({
     required AdminHomeSummary summary,
     required int faceAudit,
     int principalMailboxPending = 0,
+    int joinRequestPending = 0,
   }) {
     return AdminHomeActionBadgeCounts(
       teacherLeave: summary.leaveStatus0Count,
@@ -79,6 +84,7 @@ class AdminHomeActionBadgeCounts {
       faceAudit: faceAudit,
       postReview: summary.postStatus0Count,
       principalMailboxPending: principalMailboxPending,
+      joinRequestPending: joinRequestPending,
     );
   }
 
@@ -94,6 +100,8 @@ class AdminHomeActionBadgeCounts {
         return smartCampusCountBadgeLabel(postReview);
       case '校长信箱':
         return smartCampusCountBadgeLabel(principalMailboxPending);
+      case '加入申请':
+        return smartCampusCountBadgeLabel(joinRequestPending);
       default:
         return null;
     }

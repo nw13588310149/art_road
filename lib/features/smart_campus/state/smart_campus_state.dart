@@ -44,6 +44,8 @@ enum SmartCampusMainView {
   faceLibrary,
   notificationManagement,
   signManagement,
+  // 管理端「加入申请」：审批申请加入本校的学生。
+  joinRequests,
 }
 
 enum TeacherScheduleMode { view, edit }

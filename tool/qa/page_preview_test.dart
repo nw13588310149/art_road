@@ -979,6 +979,31 @@ final _shots = <_Shot>[
     roles: ['admin'],
     steps: ['=教师管理', '=马红梅', '=任职设置'],
   ),
+  // 管理端「加入申请」：待审批列表、通过（可选分班）、拒绝（必填原因）。
+  const _Shot(
+    'campus-join-requests',
+    '/smart-campus',
+    roles: ['admin', 'principal'],
+    steps: ['=加入申请'],
+  ),
+  const _Shot(
+    'campus-join-approve',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=加入申请', '=通过'],
+  ),
+  const _Shot(
+    'campus-join-reject',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=加入申请', '=拒绝'],
+  ),
+  const _Shot(
+    'campus-join-approved',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=加入申请', 'label:已通过（9）'],
+  ),
   // 个人中心（保留页面）。
   const _Shot(
     'personal-center',

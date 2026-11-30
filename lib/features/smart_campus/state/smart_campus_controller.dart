@@ -751,6 +751,14 @@ class SmartCampusController extends StateNotifier<SmartCampusState> {
     state = state.copyWith(mainView: SmartCampusMainView.signManagement);
   }
 
+  /// 管理员 / 校长端「加入申请」入口：审批申请加入本校的学生。
+  void openJoinRequests() {
+    if (state.mainView == SmartCampusMainView.joinRequests) {
+      return;
+    }
+    state = state.copyWith(mainView: SmartCampusMainView.joinRequests);
+  }
+
   void backToDashboard() {
     final returnTo = state.returnMainView;
     SmartCampusMainView target;

@@ -957,6 +957,11 @@ export const ROLES = [
       campusAction('group-chat', '群聊'),
       campusAction('mailbox', '校长信箱'),
       campusAction('circle-governance', '校圈治理'),
+      // 加入申请：待审批里有手机号打码的申请，卡片上有「通过 / 拒绝」。
+      campusSub('join-requests', '加入申请', [
+        { check: /^待审批（\d+）$/ }, { check: '139****0021' },
+        { check: /^通过$/, role: 'button' }, { check: /^拒绝$/, role: 'button' },
+      ]),
     ],
   },
   {

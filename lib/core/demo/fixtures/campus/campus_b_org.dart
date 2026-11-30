@@ -1,13 +1,17 @@
-/// 智慧校园 · 管理端的组织接口：教职任职（`staffRoleDetail` / `staffRoleSave`）。
+/// 智慧校园 · 管理端的组织接口：教职任职（`staffRoleDetail` / `staffRoleSave`）
+/// 与加入申请审批（`joinRequestList` / `joinRequestAudit`）。
 ///
 /// 规则与新后端 `OrgMemberAdminService` 一致：只有校长能授予、收回管理员和校长；
 /// 不能收回自己的管理权限；机构端带来的角色只读；全校至少保留一位管理者。
 library;
 
+import '../../data/demo_artwork_store.dart';
 import '../../data/demo_campus_data.dart';
+import '../../data/demo_join_requests.dart';
 import '../../data/demo_staff_roles.dart';
 import '../../demo_accounts.dart';
 import '../../demo_backend.dart';
+import '../../demo_clock.dart';
 import 'campus_b_common.dart';
 
 const String _base = '/app/school/v2/manager';
@@ -17,6 +21,94 @@ const _managerRoles = {'admin', 'principal'};
 void registerCampusBOrg(DemoRouter r) {
   r.post('$_base/staffRoleDetail', _staffRoleDetail);
   r.post('$_base/staffRoleSave', _staffRoleSave);
+  r.post('$_base/joinRequestList', _joinRequestList);
+  r.post('$_base/joinRequestAudit', _joinRequestAudit);
+}
+
+// ── 加入申请 ──────────────────────────────────────────────────────────
+
+Object? _joinRequestList(DemoRequest req) {
+  _requireManager(req);
+  final status = req.value('status') == null ? 0 : req.intOf('status', -1);
+  if (status < 0 || status > 2) {
+    throw const DemoApiException('状态不正确', code: 400);
+  }
+  final size = req.size > 200 ? 200 : req.size;
+  final rows = [
+    for (final record in DemoJoinRequests.all().reversed)
+      if (record['status'] == status)
+        <String, dynamic>{
+          'id': record['id'],
+          'name': record['name'],
+          'mobile': DemoJoinRequests.maskMobile('${record['mobile']}'),
+          'createTime': record['createTime'],
+          'status': record['status'],
+          'rejectReason': record['rejectReason'],
+          'reviewTime': record['reviewTime'],
+        },
+  ];
+  return <String, dynamic>{
+    ...demoPage(rows, req, size: size),
+    'pendingCount': DemoJoinRequests.pendingCount,
+  };
+}
+
+bool? _passParam(Object? raw) {
+  if (raw is bool) return raw;
+  return switch ('$raw'.trim().toLowerCase()) {
+    'true' || '1' => true,
+    'false' || '0' => false,
+    _ => null,
+  };
+}
+
+Object? _joinRequestAudit(DemoRequest req) {
+  _requireManager(req);
+  final pass = _passParam(req.value('pass'));
+  if (pass == null) {
+    throw const DemoApiException('请选择通过或拒绝', code: 400);
+  }
+  final reason = req.str('reason');
+  if (!pass && reason.isEmpty) {
+    throw const DemoApiException('请填写拒绝原因', code: 400);
+  }
+  if (!pass && reason.runes.length > 100) {
+    throw const DemoApiException('拒绝原因不能超过 100 个字', code: 400);
+  }
+  final record = DemoJoinRequests.byId(req.str('id'));
+  if (record == null) {
+    throw const DemoApiException('申请不存在', code: 404);
+  }
+  final classId = req.str('classId');
+  final cls = pass && classId.isNotEmpty ? cbClass(classId) : null;
+  if (pass && classId.isNotEmpty && cls == null) {
+    throw const DemoApiException('班级不存在', code: 404);
+  }
+  if (record['status'] != 0) {
+    throw const DemoApiException('这条申请已经处理过了', code: 400);
+  }
+  final className = cls == null ? '' : cbStr(cls['name']);
+  record
+    ..['status'] = pass ? 1 : 2
+    ..['rejectReason'] = pass ? '' : reason
+    ..['reviewTime'] = DemoJoinRequests.stamp(DemoClock.now())
+    ..['className'] = className;
+  DemoJoinRequests.save();
+  final school = DemoCampusData.schoolName;
+  DemoArtworkStore.appendNotice(
+    userId: '${record['userId']}',
+    targetType: 3,
+    content: pass
+        ? '【系统】你加入「$school」的申请已通过'
+              '${className.isEmpty ? '' : '，已分到$className'}'
+        : '【系统】你加入「$school」的申请没有通过：$reason',
+  );
+  return <String, dynamic>{
+    'id': record['id'],
+    'status': record['status'],
+    'className': cls == null ? null : className,
+    'classAssigned': cls == null ? null : true,
+  };
 }
 
 void _requireManager(DemoRequest req) {

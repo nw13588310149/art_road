@@ -64,6 +64,7 @@ class AdminHomeView extends ConsumerStatefulWidget {
     this.onOpenFaceLibrary,
     this.onOpenNotificationManagement,
     this.onOpenSignManagement,
+    this.onOpenJoinRequests,
   });
 
   final String shellDisplayName;
@@ -113,6 +114,9 @@ class AdminHomeView extends ConsumerStatefulWidget {
 
   /// 「签课管理」管理端独立入口：进入 [AdminSignManagementView]。
   final VoidCallback? onOpenSignManagement;
+
+  /// 「加入申请」管理端独立入口：进入 [AdminJoinRequestView]。
+  final VoidCallback? onOpenJoinRequests;
 
   @override
   ConsumerState<AdminHomeView> createState() => _AdminHomeViewState();
@@ -222,6 +226,7 @@ class _AdminHomeViewState extends ConsumerState<AdminHomeView> {
           onOpenFaceLibrary: widget.onOpenFaceLibrary,
           onOpenNotificationManagement: widget.onOpenNotificationManagement,
           onOpenSignManagement: widget.onOpenSignManagement,
+          onOpenJoinRequests: widget.onOpenJoinRequests,
         ),
         SizedBox(height: ui(16)),
         const _SectionTitle(title: '数据看板', trailing: '截至昨天的近 7 日学校使用人数'),
@@ -436,12 +441,18 @@ const _mailboxQuickAction = _QuickAction(
   'assets/images/new/智慧校园/管理员/校长信箱.png',
 );
 
+/// 放在最后，前面各入口的位置不变。
+const _joinRequestsQuickAction = _QuickAction(
+  '加入申请',
+  'assets/images/new/智慧校园/管理员/学生管理.png',
+);
+
 List<_QuickAction> _quickActionsForRole(SmartCampusRole role) {
   if (role == SmartCampusRole.principal) {
     final base = _quickActions.where((action) => action.label != '校长信箱');
-    return [...base, _mailboxQuickAction];
+    return [...base, _mailboxQuickAction, _joinRequestsQuickAction];
   }
-  return _quickActions;
+  return [..._quickActions, _joinRequestsQuickAction];
 }
 
 const _overviewTwinCardHeight = 243.0;
@@ -520,6 +531,7 @@ class _QuickActionsCard extends StatelessWidget {
     this.onOpenFaceLibrary,
     this.onOpenNotificationManagement,
     this.onOpenSignManagement,
+    this.onOpenJoinRequests,
   });
 
   final SmartCampusRole selectedRole;
@@ -535,6 +547,7 @@ class _QuickActionsCard extends StatelessWidget {
   final VoidCallback? onOpenFaceLibrary;
   final VoidCallback? onOpenNotificationManagement;
   final VoidCallback? onOpenSignManagement;
+  final VoidCallback? onOpenJoinRequests;
 
   VoidCallback? _resolveTap(String label) {
     switch (label) {
@@ -560,6 +573,8 @@ class _QuickActionsCard extends StatelessWidget {
         return onOpenFaceLibrary;
       case '通知管理':
         return onOpenNotificationManagement;
+      case '加入申请':
+        return onOpenJoinRequests;
     }
     return null;
   }

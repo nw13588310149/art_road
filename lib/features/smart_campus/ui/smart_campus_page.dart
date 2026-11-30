@@ -13,6 +13,7 @@ import 'admin_class_management_view.dart';
 import 'admin_dorm_leave_approval_view.dart';
 import 'admin_face_library_view.dart';
 import 'admin_home_view.dart';
+import 'admin_join_request_view.dart';
 import 'admin_notification_management_view.dart';
 import 'admin_schedule_management_view.dart';
 import 'admin_sign_management_view.dart';
@@ -321,6 +322,9 @@ class _SmartCampusPageBody extends ConsumerWidget {
       if (state.mainView == SmartCampusMainView.signManagement) {
         return AdminSignManagementView(onBack: controller.backToDashboard);
       }
+      if (state.mainView == SmartCampusMainView.joinRequests) {
+        return AdminJoinRequestView(onBack: controller.backToDashboard);
+      }
       if (state.mainView == SmartCampusMainView.dashboard) {
         return AdminHomeView(
           shellDisplayName: shellUser.displayName,
@@ -342,6 +346,7 @@ class _SmartCampusPageBody extends ConsumerWidget {
           onOpenFaceLibrary: controller.openFaceLibrary,
           onOpenNotificationManagement: controller.openNotificationManagement,
           onOpenSignManagement: controller.openSignManagement,
+          onOpenJoinRequests: controller.openJoinRequests,
         );
       }
     }
@@ -757,6 +762,8 @@ class _SmartCampusPlaceholder extends StatelessWidget {
         return '通知管理';
       case SmartCampusMainView.signManagement:
         return '签课管理';
+      case SmartCampusMainView.joinRequests:
+        return '加入申请';
     }
   }
 }
