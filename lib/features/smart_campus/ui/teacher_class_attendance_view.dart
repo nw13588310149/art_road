@@ -362,7 +362,36 @@ class _TeacherClassAttendanceViewState
   @override
   Widget build(BuildContext context) {
     final ui = DashboardScaleScope.of(context).ui;
-    final attendance = ref.watch(teacherAttendanceControllerProvider);
+    if (_showHistory) {
+      final history = ref.watch(
+        teacherAttendanceControllerProvider.select(
+          (s) => (
+            records: s.historyRecords,
+            loading: s.loadingHistory,
+            error: s.historyError,
+          ),
+        ),
+      );
+      return _HistoryView(
+        onBack: _closeHistory,
+        query: _historyQuery,
+        onQueryChanged: (v) => setState(() => _historyQuery = v),
+        records: history.records,
+        loading: history.loading,
+        error: history.error,
+      );
+    }
+    final attendance = ref.watch(
+      teacherAttendanceControllerProvider.select(
+        (s) => (
+          todayCourses: s.todayCourses,
+          selectedCourseId: s.selectedCourseId,
+          recentRecords: s.recentRecords,
+          summary: s.summary,
+          error: s.error,
+        ),
+      ),
+    );
     final classes = attendance.todayCourses
         .map(_attendClassFromSession)
         .toList();
@@ -386,16 +415,6 @@ class _TeacherClassAttendanceViewState
     final recentRecords = attendance.recentRecords
         .map(_recentRecordFromHistory)
         .toList(growable: false);
-    if (_showHistory) {
-      return _HistoryView(
-        onBack: _closeHistory,
-        query: _historyQuery,
-        onQueryChanged: (v) => setState(() => _historyQuery = v),
-        records: attendance.historyRecords,
-        loading: attendance.loadingHistory,
-        error: attendance.historyError,
-      );
-    }
     final stats = _statsFromSummary(attendance.summary);
     return SmartCampusSecondaryPageShell(
       header: SmartCampusPageBanner(
