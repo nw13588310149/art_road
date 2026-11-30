@@ -10,6 +10,21 @@ import 'package:photo_view/photo_view.dart';
 import '../network/media_url.dart';
 import '../ui/ui.dart';
 
+/// 看原图时解码长边是「屏幕长边 × dpr」的几倍：放大到 1.5 倍以内仍是一比一的像素，
+/// 再大的原图也不会整张解码。
+const double kImageViewerDecodeFactor = 1.5;
+
+/// 看原图的解码长边上限。
+const int kImageViewerMaxDecodeExtent = 4096;
+
+/// 在 [viewport]（逻辑尺寸）、[devicePixelRatio] 的屏幕上看原图时的解码长边。
+int imageViewerDecodeExtent(Size viewport, double devicePixelRatio) =>
+    (math.max(viewport.width, viewport.height) *
+            devicePixelRatio *
+            kImageViewerDecodeFactor)
+        .ceil()
+        .clamp(1, kImageViewerMaxDecodeExtent);
+
 /// 看图页的图片地址规则，和 `AppImage` 一致：打包资源走 `AssetImage`，`blob:` / `data:`
 /// 直接读，其余按网络图加载（带 [headers] 时一起发送）。解码时长边不超过 [maxExtent]。
 ImageProvider imageViewerProvider(
