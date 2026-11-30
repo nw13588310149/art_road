@@ -512,8 +512,8 @@ class ApiClient {
       final parsed = ApiResponse.fromJson(data);
       if (parsed.code == 401) return parsed;
     }
-    if (statusCode == 401) {
-      return ApiResponse.failure(_extractDioMessage(error), code: 401);
+    if (statusCode == 401 || statusCode == 403) {
+      return ApiResponse.failure(_extractDioMessage(error), code: statusCode!);
     }
     return ApiResponse.failure(_extractDioMessage(error));
   }

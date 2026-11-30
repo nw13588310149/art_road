@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_failure.dart';
 import '../../../core/ui/ui.dart';
 import '../../shell/state/shell_controller.dart';
 import '../data/admissions_models.dart';
@@ -157,13 +158,15 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
             async.hasError
                 ? Padding(
                     padding: const EdgeInsets.only(top: 48),
-                    child: AppErrorState(
-                      title: '招生数据加载失败',
-                      description: '${async.error}',
-                      onRetry: ref
-                          .read(admissionsControllerProvider.notifier)
-                          .load,
-                    ),
+                    child: isForbiddenError(async.error)
+                        ? const AppForbiddenState()
+                        : AppErrorState(
+                            title: '招生数据加载失败',
+                            description: '${async.error}',
+                            onRetry: ref
+                                .read(admissionsControllerProvider.notifier)
+                                .load,
+                          ),
                   )
                 : const _Skeleton()
           else ...[

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_failure.dart';
 import '../data/learning_issue_models.dart';
 import '../data/learning_issue_repository.dart';
 
@@ -9,7 +10,7 @@ final learningIssueSummaryProvider =
       final response = await ref
           .watch(learningIssueRepositoryProvider)
           .getSummary();
-      if (response.code != 0) throw Exception(response.displayMsg);
+      if (response.code != 0) throw ApiFailure.from(response);
       return LearningIssueSummary.fromJson(
         Map<String, dynamic>.from(response.data as Map),
       );

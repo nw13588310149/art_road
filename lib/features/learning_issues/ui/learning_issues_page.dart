@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/router/route_paths.dart';
+import '../../../core/network/api_failure.dart';
 import '../../../core/ui/ui.dart';
 import '../../shell/state/shell_controller.dart';
 import '../data/learning_issue_models.dart';
@@ -76,12 +77,14 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
             async.hasError
                 ? Padding(
                     padding: const EdgeInsets.only(top: 48),
-                    child: AppErrorState(
-                      title: '问题列表加载失败',
-                      description: '请检查网络后重试',
-                      onRetry: () =>
-                          ref.invalidate(learningIssueSummaryProvider),
-                    ),
+                    child: isForbiddenError(async.error)
+                        ? const AppForbiddenState()
+                        : AppErrorState(
+                            title: '问题列表加载失败',
+                            description: '请检查网络后重试',
+                            onRetry: () =>
+                                ref.invalidate(learningIssueSummaryProvider),
+                          ),
                   )
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

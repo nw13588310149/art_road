@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/api_failure.dart';
 import '../../../core/network/api_response.dart';
 import '../data/admissions_models.dart';
 import '../data/admissions_repository.dart';
@@ -27,7 +28,7 @@ class AdmissionsController
       final response = await _repository.getOverview();
       if (!mounted) return;
       if (response.code != 0) {
-        state = AsyncError(response.displayMsg, StackTrace.current);
+        state = AsyncError(ApiFailure.from(response), StackTrace.current);
         return;
       }
       state = AsyncData(_parse(response.data));
