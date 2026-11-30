@@ -39,6 +39,8 @@
       width: 100%;
       max-width: 100%;
       overflow-x: hidden;
+      /* 与 AppColors.page / DashboardScaffold 一致；避免 CanvasKit 换页时透出未初始化绿底。 */
+      background-color: #EFF3FC;
     }
     flt-platform-view,
     flt-platform-view-slot,

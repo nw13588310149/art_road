@@ -45,8 +45,10 @@
 // - 随页工具栏和小画不在图里；
 // - 视频、PDF、相机这类依赖原生插件的内容不显示。
 // 需要这些的时候用 tool/qa/web_shot.mjs，见 .cursor/skills/ui-partner/eyes.md。
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
@@ -60,6 +62,7 @@ import 'package:image/image.dart' as img;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:the_road_of_art_flutter/app/router/app_router.dart';
 import 'package:the_road_of_art_flutter/core/art/photo_rectify.dart';
+import 'package:the_road_of_art_flutter/core/audio/recording/recording_capture.dart';
 import 'package:the_road_of_art_flutter/core/demo/data/demo_artwork_store.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_accounts.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_store.dart';
@@ -72,6 +75,7 @@ import 'package:the_road_of_art_flutter/core/theme/app_theme.dart';
 import 'package:the_road_of_art_flutter/core/ui/ui.dart';
 import 'package:the_road_of_art_flutter/core/widgets/image_viewer_tools.dart';
 import 'package:the_road_of_art_flutter/features/art_toolbox/ui/viewer/art_viewer_toolkit.dart';
+import 'package:the_road_of_art_flutter/features/artworks/ui/widgets/voice_record_session.dart';
 import 'package:the_road_of_art_flutter/features/teaching_overview/data/teaching_overview_repository.dart';
 
 // ───────────────────────────── 镜头清单 ─────────────────────────────
@@ -308,6 +312,23 @@ final _shots = <_Shot>[
     'viewer-blur',
     '/gallery',
     steps: [..._viewer, 'label:眯眼模糊', 'wait:800'],
+  ),
+  const _Shot(
+    'viewer-temperature',
+    '/gallery',
+    args: {'subject': '色彩'},
+    steps: [
+      '陶罐水果与蓝白衬布',
+      'label:全屏查看',
+      'wait:400',
+      'label:冷暖分布',
+      'wait:1200',
+    ],
+  ),
+  const _Shot(
+    'viewer-perspective',
+    '/gallery',
+    steps: [..._viewer, 'label:透视辅助', 'label:两点透视', 'scroll:0@640,260'],
   ),
   const _Shot('viewer-mirror', '/gallery', steps: [..._viewer, 'label:镜像']),
   const _Shot(
@@ -646,6 +667,58 @@ final _shots = <_Shot>[
     args: {'artworkId': 'aw-lin-10'},
     steps: ['立方体右侧'],
   ),
+  // 长按画面直接说：整屏的录音画面（按住 3 秒）、上滑到取消键、松手后编号旁边
+  // 的语音标签。坐标落在《几何体明暗关系》画面的空白处。
+  const _Shot(
+    'artwork-voice-guide',
+    '/artworks',
+    args: {'artworkId': 'aw-lin-10'},
+    roles: ['teacher'],
+    steps: ['继续标记'],
+  ),
+  const _Shot(
+    'artwork-voice-recording',
+    '/artworks',
+    args: {'artworkId': 'aw-lin-10'},
+    roles: ['teacher'],
+    steps: ['继续标记', 'hold:470,300', 'wait:2600'],
+  ),
+  const _Shot(
+    'artwork-voice-cancel',
+    '/artworks',
+    args: {'artworkId': 'aw-lin-10'},
+    roles: ['teacher'],
+    steps: ['继续标记', 'hold:470,560', 'wait:1200', 'holdmove:0,-110'],
+  ),
+  const _Shot(
+    'artwork-voice-saved',
+    '/artworks',
+    args: {'artworkId': 'aw-lin-10'},
+    roles: ['teacher'],
+    steps: ['继续标记', 'hold:470,300', 'wait:3600', 'release'],
+  ),
+  const _Shot(
+    'artwork-voice-mic',
+    '/artworks',
+    args: {'artworkId': 'aw-lin-10'},
+    roles: ['teacher'],
+    steps: ['继续标记', '圆柱的明暗', 'label:按住说话，录制语音评语'],
+  ),
+  // 点图上的语音标签直接播放：先长按录一段，松手后点标签（标签变紫、倒计时）。
+  const _Shot(
+    'artwork-voice-play',
+    '/artworks',
+    args: {'artworkId': 'aw-lin-10'},
+    roles: ['teacher'],
+    steps: [
+      '继续标记',
+      'hold:470,300',
+      'wait:3600',
+      'release',
+      '=完成',
+      'label:播放第 3 处的语音，4 秒',
+    ],
+  ),
   // 学生对每一处的回应：《石膏头像结构练习》第 2 处种子里标了「没看懂」。
   const _Shot(
     'artwork-marks-respond',
@@ -824,18 +897,25 @@ final _shots = <_Shot>[
     roles: ['admissionsTeacher', 'principal'],
     steps: ['顾以宁'],
   ),
-  // 三轮都用完、暂缓中的一条：没有表单，底部是登记成交和标记无效。
+  // 三次都用完、进了公共池的一条：没有表单，底部是认领跟进。
   const _Shot(
     'admissions-lead-full',
     '/admissions',
     roles: ['admissionsTeacher'],
-    steps: ['=暂缓 1', '季清欢'],
+    steps: ['全部线索', '季清欢'],
   ),
   const _Shot(
     'admissions-lead-won',
     '/admissions',
     roles: ['admissionsTeacher'],
-    steps: ['=已成交 2', '方亦舟'],
+    steps: ['全部线索', '方亦舟'],
+  ),
+  // 全部线索：按该什么时候联系分组。
+  const _Shot(
+    'admissions-all',
+    '/admissions',
+    roles: ['admissionsTeacher'],
+    steps: ['全部线索'],
   ),
   // 从今日的「待跟进」带着阶段进来。
   const _Shot(
@@ -848,7 +928,7 @@ final _shots = <_Shot>[
     'admissions-new',
     '/admissions',
     roles: ['admissionsTeacher'],
-    steps: ['新增线索'],
+    steps: ['label:新增线索'],
   ),
   const _Shot('today-admissions', '/today', roles: ['admissionsTeacher']),
 
@@ -1169,6 +1249,53 @@ Future<void> _loadImages(WidgetTester tester) async {
   }
 }
 
+/// `hold:` 步骤按住的那根手指。
+TestGesture? _held;
+
+/// 不碰麦克风的录音替身：音量像说话一样起伏，停下时给一个假的文件路径。
+class _PreviewCapture implements RecordingCapture {
+  final _levels = StreamController<double>.broadcast();
+  Timer? _timer;
+  var _tick = 0;
+
+  @override
+  Stream<double> get amplitudes => _levels.stream;
+  @override
+  Future<bool> hasPermission() async => true;
+  @override
+  Future<void> start({required String path}) async {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(milliseconds: 80), (_) {
+      _tick++;
+      final wave = math.sin(_tick * 0.9) * 0.5 + 0.5;
+      final slow = math.sin(_tick * 0.17) * 0.5 + 0.5;
+      if (!_levels.isClosed) _levels.add(0.25 + 0.7 * wave * slow);
+    });
+  }
+
+  @override
+  Future<void> pause() async {}
+  @override
+  Future<void> resume() async {}
+  @override
+  Future<String?> stop() async {
+    _timer?.cancel();
+    return 'preview_voice.m4a';
+  }
+
+  @override
+  Future<void> cancel() async => _timer?.cancel();
+  @override
+  Future<bool> isRecording() async => _timer?.isActive ?? false;
+  @override
+  Future<bool> isPaused() async => false;
+  @override
+  Future<void> dispose() async {
+    _timer?.cancel();
+    await _levels.close();
+  }
+}
+
 Future<void> _runStep(
   WidgetTester tester,
   String step,
@@ -1176,6 +1303,28 @@ Future<void> _runStep(
 ) async {
   if (step.startsWith('wait:')) {
     await _settle(tester, minMs: int.parse(step.substring(5)));
+    return;
+  }
+  if (step.startsWith('hold:')) {
+    // 按住不放（长按说话）：手指留在屏幕上，后面的步骤和截图都在按住的状态下。
+    final xy = step.substring(5).split(',').map(double.parse).toList();
+    _held = await tester.startGesture(Offset(xy[0], xy[1]), pointer: 904);
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 700));
+    await _settle(tester, minMs: 300);
+    return;
+  }
+  if (step.startsWith('holdmove:')) {
+    // 按住的手指移动 (dx, dy)。
+    final xy = step.substring(9).split(',').map(double.parse).toList();
+    await _held?.moveBy(Offset(xy[0], xy[1]));
+    await _settle(tester, minMs: 300);
+    return;
+  }
+  if (step == 'release') {
+    await _held?.up();
+    _held = null;
+    await _settle(tester, minMs: 600);
     return;
   }
   if (step.startsWith('dbl:')) {
@@ -1490,6 +1639,8 @@ void main() {
   setUpAll(() async {
     _mockPlugins();
     FilePicker.platform = _PreviewFilePicker();
+    VoiceRecordSession.debugCreateCapture = _PreviewCapture.new;
+    VoiceRecordSession.debugLoadBytes = (_) async => Uint8List(256);
     await _loadFonts();
     // 和应用启动时一样：起本地媒体服务，演示图片按网络地址加载。
     // 测试环境默认把所有 HTTP 请求挡回 400，这里放开，只会访问本机的媒体服务。

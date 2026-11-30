@@ -39,6 +39,7 @@ const roleGuideRoles = <String>[
   'teacher',
   'headTeacher',
   'dormManager',
+  'admissionsTeacher',
   'admin',
   'principal',
 ];
@@ -48,6 +49,7 @@ RoleGuide roleGuideFor(String role) => switch (role.trim()) {
   'teacher' => _teacher,
   'headTeacher' => _headTeacher,
   'dormManager' => _dormManager,
+  'admissionsTeacher' => _admissionsTeacher,
   'admin' => _admin,
   'principal' => _principal,
   _ => _student,
@@ -175,6 +177,31 @@ const _dormManager = RoleGuide(
       title: '宿管请假',
       body: '需要请假时在这里提交申请，由管理员审批。',
       where: '今日工作底部「宿管请假」',
+    ),
+  ],
+);
+
+const _admissionsTeacher = RoleGuide(
+  role: 'admissionsTeacher',
+  roleLabel: '招生老师',
+  steps: [
+    RoleGuideStep(
+      iconAsset: AppAssets.leftNavJinri,
+      title: '今日工作',
+      body: '今天要回访的线索、超时没跟进的线索和当天要录入的名单都在这里，记过一次沟通就算完成。',
+      where: '左侧导航「今日工作」',
+    ),
+    RoleGuideStep(
+      iconAsset: AppAssets.leftNavXiaoyuan,
+      title: '招生工作台',
+      body: '录入新线索、记录每次沟通、登记成交。同一负责人最多沟通三次，三次后仍未成交的线索进入公共池，其他招生老师可以认领。',
+      where: '左侧导航「招生工作台」',
+    ),
+    RoleGuideStep(
+      iconAsset: AppAssets.leftNavJinri,
+      title: '公共池',
+      body: '公共池里的线索认领后重新算三次沟通，认领前的沟通记录都会保留。',
+      where: '招生工作台「公共池」筛选',
     ),
   ],
 );

@@ -2,7 +2,7 @@
 /// 加上转化漏斗、近 7 天新增线索和来源渠道。
 ///
 /// 数字都取自招生工作台的接口（`/app/admissions/overview`），和工作台上一致。
-/// 每条要跟进的线索是一件自动完成的事：今天记过一轮沟通（或已登记成交、无效）就算完成。
+/// 每条要跟进的线索是一件自动完成的事：今天记过一次沟通就算完成。
 library;
 
 import 'today_support.dart';
@@ -194,7 +194,8 @@ Future<Json> buildAdmissionsToday(TodayContext ctx) async {
 
 /// 一条要跟进的线索：超时的放到优先处理，今天的按约定时间排。
 Json _leadStep(Json lead, String today, {required bool done}) {
-  final rounds = todayRows(lead['communications']).length;
+  final used = todayRows(lead['communications']).length - todayInt(lead['roundBase']);
+  final rounds = used < 0 ? 0 : (used > 3 ? 3 : used);
   final stage = todayText(lead['stage']);
   final next = todayText(lead['nextFollowUp']);
   final overdue = lead['followUpState'] == 'overdue';
@@ -202,7 +203,7 @@ Json _leadStep(Json lead, String today, {required bool done}) {
   final title = switch (stage) {
     'new' => '首次联系：$name',
     'visit' => '到访接待：$name',
-    _ => '第 ${rounds + 1} 轮沟通：$name',
+    _ => '第 ${rounds + 1} 次沟通：$name',
   };
   return todayStep(
     id: 'lead:${lead['id']}',
@@ -218,24 +219,24 @@ Json _leadStep(Json lead, String today, {required bool done}) {
     time: !overdue && next.startsWith(today) ? todayClock(next) : '',
     slot: overdue ? 'anytime' : '',
     status: done ? 'done' : (overdue ? 'overdue' : 'todo'),
-    tag: overdue && !done ? '已超时' : '沟通 $rounds/3 轮',
+    tag: overdue && !done ? '已超时' : '已沟通 $rounds/3 次',
     tagTone: overdue && !done ? 'danger' : 'neutral',
     source: '招生工作台',
     guide: switch (stage) {
       'new' => const [
         '点「去跟进」打开这条线索，先看来源和备注。',
         '电话联系家长，了解孩子的绘画基础、目标院校和顾虑。',
-        '在线索里记下第 1 轮沟通，约好下次跟进的时间。',
+        '在线索里记下第 1 次沟通，约好下次跟进的时间。',
       ],
       'visit' => const [
         '提前确认到访时间，准备好校区和教室的介绍。',
         '到访时带家长看教室、看学生作品，可以安排一节试听。',
-        '到访后在线索里记下这一轮沟通，结果选「已报名」或约下一次。',
+        '到访后记下这次沟通，结果选「已报名」或约下一次。',
       ],
       _ => const [
-        '点「去跟进」看上一轮的沟通记录和约定的下一步。',
+        '点「去跟进」看上一次的沟通记录和约定的下一步。',
         '按约定联系家长，回应上次的疑问。',
-        '记下这一轮沟通。每条线索最多三轮，三轮后登记成交、暂缓或无效。',
+        '记下这次沟通。同一负责人最多沟通三次，三次后仍未成交的线索会进入公共池。',
       ],
     },
     action: actionRoute(done ? '看记录' : '去跟进', '/admissions', {

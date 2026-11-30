@@ -47,7 +47,47 @@ String admissionsWhenText(String time, String today) {
 String admissionsLeadBrief(AdmissionsLead lead) =>
     [lead.grade, lead.subject].where((t) => t.isNotEmpty).join(' · ');
 
-/// 跟进状态的圆点颜色：超时琥珀、已成交绿，其余灰。状态的文字写在旁边。
+/// 家长和怎么联系上：「叶先生 · 13909310025 · 老生转介绍」。
+String admissionsContactLine(AdmissionsLead lead) => [
+  lead.guardian,
+  lead.mobile,
+  lead.source,
+].where((t) => t.isNotEmpty).join(' · ');
+
+/// 「已沟通 1 次，还能沟通 2 次」：当前负责人这一轮的次数。
+String admissionsRoundsText(AdmissionsLead lead) {
+  final used = lead.usedRounds.clamp(0, admissionsMaxRounds);
+  final left = admissionsMaxRounds - used;
+  if (used == 0) return '还没沟通，可以沟通 $admissionsMaxRounds 次';
+  if (left == 0) return '已沟通 $admissionsMaxRounds 次，次数用完了';
+  return '已沟通 $used 次，还能沟通 $left 次';
+}
+
+/// 线索按「该什么时候联系」分成的组，清单里按这个顺序排。
+enum AdmissionsGroup {
+  overdue('已超时', '原定的联系时间已经过了'),
+  today('今天', '约好今天联系'),
+  later('之后', '还没到约定的时间'),
+  pool('公共池', '沟通 3 次仍未报名，等待认领'),
+  paused('暂缓', '家长暂时不考虑，到时间会提醒回访'),
+  closed('已结束', '已报名或已标记无效');
+
+  const AdmissionsGroup(this.title, this.note);
+
+  final String title;
+  final String note;
+}
+
+AdmissionsGroup admissionsGroupOf(AdmissionsLead lead) {
+  if (lead.closed) return AdmissionsGroup.closed;
+  if (lead.inPool) return AdmissionsGroup.pool;
+  if (lead.stage == 'paused') return AdmissionsGroup.paused;
+  if (lead.overdue) return AdmissionsGroup.overdue;
+  if (lead.dueToday) return AdmissionsGroup.today;
+  return AdmissionsGroup.later;
+}
+
+/// 跟进状态的圆点颜色：超时琥珀、已成交绿、今天要联系墨色，其余灰。状态的文字写在组名里。
 Color admissionsStateColor(AdmissionsLead lead) {
   if (lead.stage == 'won') return AppColors.success;
   if (lead.overdue) return AppColors.warning;
@@ -55,40 +95,39 @@ Color admissionsStateColor(AdmissionsLead lead) {
   return AppColors.textPlaceholder;
 }
 
-/// 三轮沟通用了几轮：三个小圆点加「2/3 轮」。
-class AdmissionsRounds extends StatelessWidget {
-  const AdmissionsRounds({required this.used, super.key});
+/// 清单里的一组：组名、一句说明，下面是这一组的线索。
+class AdmissionsGroupTitle extends StatelessWidget {
+  const AdmissionsGroupTitle({
+    required this.group,
+    required this.count,
+    super.key,
+  });
 
-  final int used;
+  final AdmissionsGroup group;
+  final int count;
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      label: '沟通 $used / $admissionsMaxRounds 轮',
-      excludeSemantics: true,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < admissionsMaxRounds; i++) ...[
-            if (i > 0) const SizedBox(width: 3),
-            Container(
-              width: 6,
-              height: 6,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: i < used ? AppColors.ink : AppColors.line,
-              ),
-            ),
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.s20, bottom: AppSpace.s8),
+      child: Text.rich(
+        TextSpan(
+          text: '${group.title} $count',
+          style: AppText.body14Strong.copyWith(
+            color: group == AdmissionsGroup.overdue
+                ? AppColors.warning
+                : AppColors.ink,
+          ),
+          children: [
+            TextSpan(text: '   ${group.note}', style: AppText.caption12),
           ],
-          const SizedBox(width: AppSpace.s4),
-          Text('$used/$admissionsMaxRounds 轮', style: AppText.caption12),
-        ],
+        ),
       ),
     );
   }
 }
 
-/// 线索列表里的一行：跟进时间、状态点、学生和家长、下一步，右边是阶段和沟通轮数。
+/// 线索清单里的一行：学生、家长电话、下一步；右边是什么时候联系和已沟通几次。整行打开详情。
 class AdmissionsLeadRow extends StatelessWidget {
   const AdmissionsLeadRow({
     required this.lead,
@@ -103,41 +142,33 @@ class AdmissionsLeadRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final when = admissionsWhen(
-      lead.closed ? lead.closedAt : lead.nextFollowUp,
-      today,
-    );
-    final detail = [
-      lead.guardian,
-      lead.source,
-      lead.campus,
-    ].where((t) => t.isNotEmpty).join(' · ');
-    final next = lead.closed
-        ? lead.note
-        : (lead.nextAction.isEmpty ? '' : '下一步：${lead.nextAction}');
+    final contact = admissionsContactLine(lead);
+    final next = switch (lead) {
+      _ when lead.closed => lead.note,
+      _ when lead.inPool => '认领后由你继续跟进，可以再沟通 $admissionsMaxRounds 次',
+      _ => lead.nextAction.isEmpty ? '' : '下一步：${lead.nextAction}',
+    };
+    final when = lead.closed
+        ? admissionsWhenText(lead.closedAt, today)
+        : admissionsWhenText(lead.nextFollowUp, today);
+    final stage = admissionsStageLabel(lead.stage);
+    final rounds = lead.closed || lead.inPool
+        ? stage
+        : '$stage · 沟通 ${lead.usedRounds}/$admissionsMaxRounds 次';
     return AppPressable(
       onTap: onTap,
-      semanticLabel: '${lead.name}，${admissionsStageLabel(lead.stage)}',
+      semanticLabel:
+          '${lead.name}，$stage'
+          '${when.isEmpty ? '' : '，${lead.closed ? '' : '联系时间'}$when'}',
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
+        constraints: const BoxConstraints(minHeight: 64),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpace.s16),
+          padding: const EdgeInsets.symmetric(vertical: AppSpace.s12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 44,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(when.day, maxLines: 1, style: AppText.caption12),
-                    if (!lead.closed && when.clock.isNotEmpty)
-                      Text(when.clock, style: AppText.number(size: 13)),
-                  ],
-                ),
-              ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 6, AppSpace.s12, 0),
+                padding: const EdgeInsets.fromLTRB(0, 6, AppSpace.s12, 0),
                 child: Container(
                   width: 8,
                   height: 8,
@@ -165,52 +196,39 @@ class AdmissionsLeadRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    if (detail.isNotEmpty)
+                    if (contact.isNotEmpty)
                       Text(
-                        detail,
+                        contact,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppText.body13,
                       ),
-                    if (next.isNotEmpty || lead.overdue) ...[
+                    if (next.isNotEmpty) ...[
                       const SizedBox(height: 2),
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            if (lead.overdue)
-                              TextSpan(
-                                text: next.isEmpty ? '已超时' : '已超时 · ',
-                                style: AppText.caption12.copyWith(
-                                  color: AppColors.warning,
-                                ),
-                              ),
-                            TextSpan(text: next),
-                          ],
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.caption12,
-                      ),
+                      Text(next, maxLines: 2, style: AppText.caption12),
                     ],
                   ],
                 ),
               ),
               const SizedBox(width: AppSpace.s16),
               ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 72),
+                constraints: const BoxConstraints(minWidth: 96),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Text(
-                      admissionsStageLabel(lead.stage),
-                      style: AppText.body13.copyWith(
-                        color: lead.closed
-                            ? AppColors.textTertiary
-                            : AppColors.ink,
+                    if (when.isNotEmpty)
+                      Text(
+                        when,
+                        style: AppText.number(size: 13).copyWith(
+                          color: lead.overdue
+                              ? AppColors.warning
+                              : (lead.closed
+                                    ? AppColors.textTertiary
+                                    : AppColors.ink),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppSpace.s4),
-                    AdmissionsRounds(used: lead.communicationCount),
+                    const SizedBox(height: 2),
+                    Text(rounds, style: AppText.caption12),
                   ],
                 ),
               ),
@@ -236,12 +254,10 @@ class AdmissionsLeadRowSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.symmetric(vertical: AppSpace.s16),
+    padding: EdgeInsets.symmetric(vertical: AppSpace.s12),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        AppSkeleton(width: 36, height: 28),
-        SizedBox(width: AppSpace.s24),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -254,289 +270,9 @@ class AdmissionsLeadRowSkeleton extends StatelessWidget {
             ],
           ),
         ),
+        SizedBox(width: AppSpace.s24),
+        AppSkeleton(width: 72, height: 28),
       ],
     ),
   );
-}
-
-/// 首屏的「下一位」：今天最该先跟进的那条线索，带这一屏唯一的主按钮；右边是今天
-/// 还要跟进的另外两条。
-class AdmissionsNextUp extends StatelessWidget {
-  const AdmissionsNextUp({
-    required this.lead,
-    required this.others,
-    required this.today,
-    required this.wide,
-    required this.onOpen,
-    super.key,
-  });
-
-  final AdmissionsLead lead;
-  final List<AdmissionsLead> others;
-  final String today;
-  final bool wide;
-  final ValueChanged<AdmissionsLead> onOpen;
-
-  @override
-  Widget build(BuildContext context) {
-    final when = admissionsWhenText(lead.nextFollowUp, today);
-    final label = lead.overdue ? '下一位 · 已超时，原定 $when' : '下一位 · $when';
-    final main = Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: AppText.caption12.copyWith(
-                  color: lead.overdue ? AppColors.danger : AppColors.textTertiary,
-                ),
-              ),
-              const SizedBox(height: AppSpace.s4),
-              Text.rich(
-                TextSpan(
-                  text: lead.name,
-                  style: AppText.title16,
-                  children: [
-                    TextSpan(
-                      text: '  ${admissionsLeadBrief(lead)}',
-                      style: AppText.body13,
-                    ),
-                  ],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                lead.nextAction.isEmpty
-                    ? '第 ${lead.communicationCount + 1} 轮沟通'
-                    : lead.nextAction,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.body13,
-              ),
-              const SizedBox(height: AppSpace.s8),
-              AdmissionsRounds(used: lead.communicationCount),
-            ],
-          ),
-        ),
-        const SizedBox(width: AppSpace.s16),
-        AppButton(label: '去跟进', onTap: () => onOpen(lead)),
-      ],
-    );
-    if (!wide || others.isEmpty) return main;
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: main),
-          const AppRule.vertical(gap: 49),
-          SizedBox(
-            width: AppPageBody.sideWidth(wide),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('今天还要跟进', style: AppText.caption12),
-                for (final other in others.take(2))
-                  AppPressable(
-                    onTap: () => onOpen(other),
-                    semanticLabel: '跟进${other.name}',
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 44),
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  other.name,
-                                  maxLines: 1,
-                                  style: AppText.body14Strong,
-                                ),
-                                Text(
-                                  other.nextAction,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.caption12,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: AppSpace.s8),
-                          Text(
-                            other.overdue
-                                ? '超时'
-                                : admissionsWhen(other.nextFollowUp, today).clock,
-                            style: other.overdue
-                                ? AppText.caption12.copyWith(
-                                    color: AppColors.warning,
-                                  )
-                                : AppText.number(size: 13),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 侧栏：转化漏斗、来源渠道、近 7 天的三个数。
-class AdmissionsSidePanel extends StatelessWidget {
-  const AdmissionsSidePanel({required this.overview, super.key});
-
-  final AdmissionsOverview overview;
-
-  @override
-  Widget build(BuildContext context) {
-    final top = overview.funnel.isEmpty ? 0 : overview.funnel.first.count;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppSectionTitle(
-          title: '转化漏斗',
-          note: '线索到成交 ${overview.conversionRate}%',
-        ),
-        const SizedBox(height: AppSpace.s8),
-        for (final (index, step) in overview.funnel.indexed)
-          _FunnelRow(
-            step: step,
-            ratio: top == 0 ? 0 : step.count / top,
-            emphasis: index == overview.funnel.length - 1,
-          ),
-        const _Gap(),
-        const AppSectionTitle(title: '来源渠道', note: '成交 / 线索'),
-        const SizedBox(height: AppSpace.s4),
-        for (final source in overview.sources)
-          SizedBox(
-            height: 36,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    source.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.body14,
-                  ),
-                ),
-                Text(
-                  '${source.won} / ${source.total}',
-                  style: AppText.number(size: 14),
-                ),
-              ],
-            ),
-          ),
-        const _Gap(),
-        const AppSectionTitle(title: '近 7 天'),
-        AppStatRow(
-          label: '新增线索',
-          value: '${overview.weekNewLeads}',
-          unit: '条',
-        ),
-        const AppRule(),
-        AppStatRow(
-          label: '记录沟通',
-          value: '${overview.weekCommunications}',
-          unit: '次',
-        ),
-        const AppRule(),
-        AppStatRow(label: '成交', value: '${overview.weekWon}', unit: '人'),
-      ],
-    );
-  }
-}
-
-class _FunnelRow extends StatelessWidget {
-  const _FunnelRow({
-    required this.step,
-    required this.ratio,
-    required this.emphasis,
-  });
-
-  final AdmissionsFunnelStep step;
-  final double ratio;
-
-  /// 最后一级（成交）是这张图的重点，用品牌紫；其余用中性灰。
-  final bool emphasis;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(child: Text(step.label, style: AppText.body14)),
-              Text('${step.count}', style: AppText.number(size: 14)),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s4),
-          AppProgressBar(
-            value: ratio,
-            height: 4,
-            color: emphasis ? AppColors.brand : AppColors.textPlaceholder,
-            trackColor: AppColors.lineSoft,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Gap extends StatelessWidget {
-  const _Gap();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
-    child: AppRule(),
-  );
-}
-
-/// 校长看的招生老师工作情况。
-class AdmissionsOwnerTable extends StatelessWidget {
-  const AdmissionsOwnerTable({required this.owners, super.key});
-
-  final List<AdmissionsOwnerStat> owners;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppDataTable(
-      semanticLabel: '招生老师工作情况',
-      columns: const [
-        AppTableColumn('招生老师', flex: 2),
-        AppTableColumn('负责', numeric: true),
-        AppTableColumn('跟进中', numeric: true),
-        AppTableColumn('近 7 天沟通', flex: 2, numeric: true),
-        AppTableColumn('约到访', numeric: true),
-        AppTableColumn('成交', numeric: true),
-        AppTableColumn('超时', numeric: true),
-      ],
-      rows: [
-        for (final owner in owners)
-          AppTableRow([
-            owner.name,
-            '${owner.leads}',
-            '${owner.open}',
-            '${owner.communications}',
-            '${owner.visits}',
-            '${owner.won}',
-            '${owner.overdue}',
-          ]),
-      ],
-    );
-  }
 }

@@ -1,13 +1,14 @@
-/// 招生线索的演示接口：从采单到成交，每条线索最多三轮沟通。
+/// 招生线索的演示接口：采单后最多沟通三次；三次仍未成交进入公共池，供其他
+/// 招生老师认领继续跟进。沟通不绑定「了解 / 试课 / 成交」固定剧本。
 ///
-/// - `GET /app/admissions/overview`：全部线索、阶段数量、转化漏斗、来源渠道、
-///   招生老师的工作情况和近 7 天数字；招生老师、管理员和校长能看；
-/// - `POST /app/admissions/leads`：采单（只有招生老师）；
-/// - `POST /app/admissions/leads/{id}/communications`：记一轮沟通（第 4 轮报错）；
+/// - `GET /app/admissions/overview`：全部线索、阶段数量、转化漏斗、公共池数量、
+///   来源渠道、招生老师工作情况和近 7 天数字；
+/// - `POST /app/admissions/leads`：采单；
+/// - `POST /app/admissions/leads/{id}/communications`：记一次沟通；
+/// - `POST /app/admissions/leads/{id}/claim`：从公共池认领；
 /// - `POST /app/admissions/leads/{id}/update`：改阶段（登记成交、暂缓、无效、约到访）。
 ///
-/// 写操作都返回更新后的概览。线索的时间以 [DemoClock] 为基准往前、往后推，
-/// 任何时候打开都有今天要跟进和已经超时的线索。
+/// 写操作都返回更新后的概览。时间以 [DemoClock] 为基准。
 library;
 
 import '../demo_accounts.dart';
@@ -16,7 +17,7 @@ import '../demo_clock.dart';
 import '../demo_store.dart';
 
 const _base = '/app/admissions';
-const _key = 'admissions:leads:v2';
+const _key = 'admissions:leads:v3';
 const _maxRounds = 3;
 
 void registerAdmissionsFixtures(DemoRouter router) {
@@ -26,6 +27,7 @@ void registerAdmissionsFixtures(DemoRouter router) {
   });
   router.post('$_base/leads', _createLead);
   router.post('$_base/leads/{id}/communications', _saveCommunication);
+  router.post('$_base/leads/{id}/claim', _claimLead);
   router.post('$_base/leads/{id}/update', _updateLead);
 }
 
@@ -41,17 +43,14 @@ DateTime? _parse(Object? raw) {
   return DateTime.tryParse(text.replaceFirst(' ', 'T'));
 }
 
-/// 今天之后第 [days] 天的 [hour]:[minute]。
 String _day(int days, int hour, [int minute = 0]) {
   final now = DemoClock.now();
   return _time(DateTime(now.year, now.month, now.day + days, hour, minute));
 }
 
-/// 往前推 [hours] 小时（落在白天）。
 String _ago(double hours) =>
     _time(DemoClock.ago(Duration(minutes: (hours * 60).round())));
 
-/// 今天稍后：现在往后推 [minutes] 分钟，最晚到 21:30。
 String _later(int minutes) {
   final now = DemoClock.now();
   final end = DateTime(now.year, now.month, now.day, 21, 30);
@@ -69,11 +68,7 @@ Map<String, dynamic> _round(
   String createdAt,
 ) => {
   'round': round,
-  'purpose': switch (round) {
-    1 => '需求了解',
-    2 => '方案匹配',
-    _ => '确认意向',
-  },
+  'purpose': '第 $round 次沟通',
   'summary': summary,
   'outcome': outcome,
   'createdAt': createdAt,
@@ -92,33 +87,41 @@ Map<String, dynamic> _lead({
   required String subject,
   required String stage,
   required String createdAt,
+  String owner = '',
   String nextFollowUp = '',
   String nextAction = '',
   String closedAt = '',
   String note = '',
+  int roundBase = 0,
   List<Map<String, dynamic>> communications = const [],
-}) => {
-  'id': id,
-  'name': name,
-  'guardian': guardian,
-  'mobile': mobile,
-  'grade': grade,
-  'school': school,
-  'source': source,
-  'campus': campus,
-  'subject': subject,
-  'stage': stage,
-  'intent': communications.isEmpty
-      ? '待了解'
-      : '${communications.last['outcome']}',
-  'owner': DemoAccounts.admissionsTeacher.name,
-  'nextFollowUp': nextFollowUp,
-  'nextAction': nextAction,
-  'createdAt': createdAt,
-  'closedAt': closedAt,
-  'note': note,
-  'communications': [...communications],
-};
+}) {
+  final resolvedOwner = stage == 'pool'
+      ? ''
+      : (owner.isEmpty ? DemoAccounts.admissionsTeacher.name : owner);
+  return {
+    'id': id,
+    'name': name,
+    'guardian': guardian,
+    'mobile': mobile,
+    'grade': grade,
+    'school': school,
+    'source': source,
+    'campus': campus,
+    'subject': subject,
+    'stage': stage,
+    'intent': communications.isEmpty
+        ? '待了解'
+        : '${communications.last['outcome']}',
+    'owner': resolvedOwner,
+    'nextFollowUp': nextFollowUp,
+    'nextAction': nextAction,
+    'createdAt': createdAt,
+    'closedAt': closedAt,
+    'note': note,
+    'roundBase': roundBase,
+    'communications': [...communications],
+  };
+}
 
 List<Map<String, dynamic>> _seed() => [
   _lead(
@@ -182,14 +185,14 @@ List<Map<String, dynamic>> _seed() => [
     stage: 'following',
     createdAt: _ago(54),
     nextFollowUp: _later(150),
-    nextAction: '发送基础测评说明和试听时间',
+    nextAction: '回访确认周末是否方便试听',
     note: '家长关心周末课程安排和文化课时间冲突。',
     communications: [
       _round(
         1,
         '了解到孩子初中学过两年素描，想走联考。家长担心周末和文化课冲突。',
-        '继续了解',
-        '发送基础测评说明和试听时间',
+        '继续跟进',
+        '回访确认周末是否方便试听',
         _ago(50),
       ),
     ],
@@ -213,7 +216,7 @@ List<Map<String, dynamic>> _seed() => [
       _round(
         1,
         '孩子速写基础较弱，想先上一个月速写专项。已介绍速写课的练习安排。',
-        '继续了解',
+        '继续跟进',
         '回访确认是否参加周六试听',
         _ago(76),
       ),
@@ -229,24 +232,24 @@ List<Map<String, dynamic>> _seed() => [
     source: '线上咨询',
     campus: '安宁校区',
     subject: '素描、色彩、速写',
-    stage: 'following',
+    stage: 'paused',
     createdAt: _ago(120),
-    nextFollowUp: _day(2, 15),
-    nextAction: '确认插班时间和住宿需求',
-    note: '高三插班，三科都要补。',
+    nextFollowUp: _day(14, 10),
+    nextAction: '期末考试后回访',
+    note: '高三插班，家长希望期末后再定。',
     communications: [
       _round(
         1,
         '高三插班，三科都要系统补。家长关心距离联考的时间是否够用。',
-        '继续了解',
+        '继续跟进',
         '整理三科的阶段安排',
         _ago(110),
       ),
       _round(
         2,
-        '介绍了三科阶段安排和月考讲评方式，家长希望看一下安宁校区的住宿条件。',
-        '继续了解',
-        '确认插班时间和住宿需求',
+        '介绍了三科阶段安排，家长表示期末考试后再决定。',
+        '暂缓',
+        '期末考试后回访',
         _ago(30),
       ),
     ],
@@ -270,7 +273,7 @@ List<Map<String, dynamic>> _seed() => [
       _round(
         1,
         '色彩基础一般，想提升色调把握。介绍了色彩专项的训练内容。',
-        '继续了解',
+        '继续跟进',
         '发送校区地址和课程安排',
         _ago(130),
       ),
@@ -301,7 +304,7 @@ List<Map<String, dynamic>> _seed() => [
       _round(
         1,
         '学过一年素描，想系统准备联考。家长关注师资和班级人数。',
-        '继续了解',
+        '继续跟进',
         '介绍任课老师和班级安排',
         _ago(96),
       ),
@@ -329,7 +332,7 @@ List<Map<String, dynamic>> _seed() => [
     closedAt: _ago(110),
     note: '已完成报名，等待编入联考冲刺2班。',
     communications: [
-      _round(1, '确认备考阶段和速写薄弱环节。', '继续了解', '准备入学测评', _ago(210)),
+      _round(1, '确认备考阶段和速写薄弱环节。', '继续跟进', '准备入学测评', _ago(210)),
       _round(2, '匹配速写专项和晚间练习安排，约好到访。', '已约到访', '到访接待', _ago(180)),
       _round(3, '到访后回应了入班和课程衔接的问题，家长确认报名。', '已报名', '完成入班交接', _ago(110)),
     ],
@@ -349,10 +352,11 @@ List<Map<String, dynamic>> _seed() => [
     closedAt: _ago(30),
     note: '开放日后到访试听，当天确认报名。',
     communications: [
-      _round(1, '了解到孩子想从素描入门，家长重视基础训练。', '继续了解', '邀约到访试听', _ago(160)),
+      _round(1, '了解到孩子想从素描入门，家长重视基础训练。', '继续跟进', '邀约到访试听', _ago(160)),
       _round(2, '试听后家长认可教学方式，确认报名周末素描课。', '已报名', '完成入班交接', _ago(30)),
     ],
   ),
+  // 三次沟通未成交 → 公共池，待认领。
   _lead(
     id: 'lead-1011',
     name: '季清欢',
@@ -363,15 +367,16 @@ List<Map<String, dynamic>> _seed() => [
     source: '短视频平台',
     campus: '安宁校区',
     subject: '色彩',
-    stage: 'paused',
+    stage: 'pool',
+    owner: '',
     createdAt: _ago(260),
-    nextFollowUp: _day(14, 10),
-    nextAction: '期末考试后回访',
-    note: '家长希望期末考试后再决定。',
+    nextAction: '待认领后继续跟进',
+    note: '三次沟通后家长仍未决定，已放入公共池。',
+    roundBase: 0,
     communications: [
-      _round(1, '色彩零基础，家长想先了解学习周期。', '继续了解', '发送课程周期说明', _ago(250)),
-      _round(2, '介绍了从基础到联考的阶段安排，家长需要和孩子商量。', '继续了解', '三天后回访', _ago(200)),
-      _round(3, '家长表示期末考试后再决定是否报名。', '暂缓', '期末考试后回访', _ago(150)),
+      _round(1, '色彩零基础，家长想先了解学习周期。', '继续跟进', '发送课程周期说明', _ago(250)),
+      _round(2, '介绍了从基础到联考的阶段安排，家长需要和孩子商量。', '继续跟进', '三天后回访', _ago(200)),
+      _round(3, '再次沟通后家长仍在犹豫，暂不报名。', '继续跟进', '放入公共池', _ago(150)),
     ],
   ),
   _lead(
@@ -402,10 +407,21 @@ List<Map<String, dynamic>> _rounds(Map<String, dynamic> lead) =>
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
 
-/// 按当前时间算出跟进状态。
+int _roundBase(Map<String, dynamic> lead) {
+  final raw = lead['roundBase'];
+  if (raw is num) return raw.toInt();
+  return int.tryParse('$raw') ?? 0;
+}
+
+int _usedRounds(Map<String, dynamic> lead) {
+  final used = _rounds(lead).length - _roundBase(lead);
+  return used < 0 ? 0 : used;
+}
+
 String _followUpState(Map<String, dynamic> lead, DateTime now) {
   final stage = '${lead['stage']}';
   if (stage == 'won' || stage == 'invalid') return 'closed';
+  if (stage == 'pool') return 'pool';
   if (stage == 'paused') return 'paused';
   final next = _parse(lead['nextFollowUp']);
   if (next == null) return 'none';
@@ -446,13 +462,14 @@ Map<String, dynamic> _overview(DemoAccount account) {
   }
   int count(bool Function(Map<String, dynamic>) test) =>
       leads.where(test).length;
-  final visited = count((l) => l['stage'] == 'visit' || l['stage'] == 'won');
   final owners = <String, Map<String, dynamic>>{};
   for (final lead in leads) {
+    final ownerName = '${lead['owner']}'.trim();
+    if (ownerName.isEmpty) continue;
     final owner = owners.putIfAbsent(
-      '${lead['owner']}',
+      ownerName,
       () => {
-        'name': '${lead['owner']}',
+        'name': ownerName,
         'leads': 0,
         'open': 0,
         'communications': 0,
@@ -464,7 +481,7 @@ Map<String, dynamic> _overview(DemoAccount account) {
     void add(String key) => owner[key] = (owner[key] as int) + 1;
     add('leads');
     final stage = '${lead['stage']}';
-    if (stage != 'won' && stage != 'invalid') add('open');
+    if (stage != 'won' && stage != 'invalid' && stage != 'pool') add('open');
     if (stage == 'visit' || stage == 'won') add('visits');
     if (stage == 'won') add('won');
     if (lead['followUpState'] == 'overdue') add('overdue');
@@ -478,10 +495,11 @@ Map<String, dynamic> _overview(DemoAccount account) {
     'byStage': byStage,
     'overdueCount': count((l) => l['followUpState'] == 'overdue'),
     'dueTodayCount': count((l) => l['followUpState'] == 'today'),
+    'poolCount': byStage['pool'] ?? 0,
+    // 正规招生漏斗：采单 → 已沟通 → 成交；公共池单独计数，不做成固定三轮剧本。
     'funnel': [
       {'label': '采单', 'count': leads.length},
-      {'label': '首次沟通', 'count': count((l) => _rounds(l).isNotEmpty)},
-      {'label': '约到访', 'count': visited},
+      {'label': '已沟通', 'count': count((l) => _rounds(l).isNotEmpty)},
       {'label': '成交', 'count': byStage['won'] ?? 0},
     ],
     'sources': sources.values.toList()
@@ -543,43 +561,81 @@ Object? _createLead(DemoRequest req) {
 Object? _saveCommunication(DemoRequest req) {
   _checkOwner(req);
   final lead = _findLead(req.param('id'));
-  final rounds = _rounds(lead);
   final stage = '${lead['stage']}';
   if (stage == 'won' || stage == 'invalid') {
     throw const DemoApiException('这条线索已经结束，不能再记录沟通', code: 409);
   }
-  if (rounds.length >= _maxRounds) {
-    throw const DemoApiException('每条线索最多记录三轮沟通', code: 409);
+  if (stage == 'pool' || '${lead['owner']}'.trim().isEmpty) {
+    throw const DemoApiException('公共池线索请先认领再记录沟通', code: 409);
+  }
+  if (_usedRounds(lead) >= _maxRounds) {
+    throw const DemoApiException('同一负责人最多沟通三次，请放入公共池或登记结果', code: 409);
   }
   final summary = req.str('summary');
   if (summary.isEmpty) {
-    throw const DemoApiException('请填写本轮沟通摘要', code: 400);
+    throw const DemoApiException('请填写本次沟通摘要', code: 400);
   }
   if (summary.length > 300) {
     throw const DemoApiException('沟通摘要不超过 300 字', code: 400);
   }
-  final next = req.str('stage', 'following');
+  final outcome = req.str('outcome', '继续跟进');
+  final requested = req.str('stage');
+  final next = requested.isEmpty
+      ? switch (outcome) {
+          '已约到访' => 'visit',
+          '已报名' => 'won',
+          '暂缓' => 'paused',
+          '无效' => 'invalid',
+          _ => 'following',
+        }
+      : requested;
+  final rounds = _rounds(lead);
   final now = _time(DemoClock.now());
   rounds.add(
     _round(
       rounds.length + 1,
       summary,
-      req.str('outcome', '继续了解'),
+      outcome,
       req.str('nextAction'),
       now,
     ),
   );
   lead['communications'] = rounds;
-  lead['stage'] = next;
-  lead['intent'] = req.str('intent', req.str('outcome', '继续了解'));
+  lead['intent'] = req.str('intent', outcome);
   lead['nextAction'] = req.str('nextAction');
-  if (next == 'won' || next == 'invalid') {
+
+  final used = rounds.length - _roundBase(lead);
+  final closing = next == 'won' || next == 'invalid';
+  if (closing) {
+    lead['stage'] = next;
     lead['nextFollowUp'] = '';
     lead['closedAt'] = now;
+  } else if (used >= _maxRounds && (next == 'following' || next == 'visit')) {
+    // 三次沟通仍未成交 → 公共池。
+    lead['stage'] = 'pool';
+    lead['owner'] = '';
+    lead['nextFollowUp'] = '';
+    lead['nextAction'] = '待认领后继续跟进';
   } else {
+    lead['stage'] = next;
     final follow = req.str('nextFollowUp');
     lead['nextFollowUp'] = follow.isEmpty ? _day(1, 10) : follow;
   }
+  DemoStore.save(_key);
+  return _overview(req.account);
+}
+
+Object? _claimLead(DemoRequest req) {
+  _checkOwner(req);
+  final lead = _findLead(req.param('id'));
+  if ('${lead['stage']}' != 'pool') {
+    throw const DemoApiException('只有公共池里的线索可以认领', code: 409);
+  }
+  lead['owner'] = req.account.name;
+  lead['stage'] = 'following';
+  lead['roundBase'] = _rounds(lead).length;
+  lead['nextFollowUp'] = _later(120);
+  lead['nextAction'] = '认领后首次回访，确认当前意向';
   DemoStore.save(_key);
   return _overview(req.account);
 }
@@ -589,12 +645,24 @@ Object? _updateLead(DemoRequest req) {
   final lead = _findLead(req.param('id'));
   final stage = req.str('stage');
   if (stage.isNotEmpty) {
-    const allowed = ['new', 'following', 'visit', 'won', 'paused', 'invalid'];
+    const allowed = [
+      'new',
+      'following',
+      'visit',
+      'pool',
+      'won',
+      'paused',
+      'invalid',
+    ];
     if (!allowed.contains(stage)) {
       throw const DemoApiException('阶段不正确', code: 400);
     }
     lead['stage'] = stage;
-    if (stage == 'won' || stage == 'invalid') {
+    if (stage == 'pool') {
+      lead['owner'] = '';
+      lead['nextFollowUp'] = '';
+      lead['nextAction'] = '待认领后继续跟进';
+    } else if (stage == 'won' || stage == 'invalid') {
       lead['closedAt'] = _time(DemoClock.now());
       lead['nextFollowUp'] = '';
       lead['nextAction'] = '';

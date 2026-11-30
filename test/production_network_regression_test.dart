@@ -257,6 +257,70 @@ void main() {
     );
   });
 
+  test('新后端未开兜底转发时，白名单接口用同一令牌改问老阅卷系统', () async {
+    SharedPreferences.setMockInitialValues({});
+    final storage = AppStorage(await SharedPreferences.getInstance());
+    await storage.saveToken(_token);
+    await storage.saveSchoolId('501');
+    const missing = '{"code":404,"msg":"接口不存在","data":null}';
+    final wire = _OfflineHttpClient((request) async {
+      final legacy = request.uri.host == 'legacy.example.test';
+      return switch (request.uri.path) {
+        '/school/score-query/page' when legacy => _OfflineResponse(
+          body: '{"code":0,"msg":"ok","data":{"records":[{"total":241}]}}',
+        ),
+        '/app/study/growth' when legacy => _OfflineResponse(
+          body: '{"code":401,"msg":"未登录"}',
+        ),
+        '/school/score-query/page' ||
+        '/app/study/growth' ||
+        '/school/teacher/students' ||
+        '/app/user/unknown' => _OfflineResponse(body: missing),
+        _ => _OfflineResponse(),
+      };
+    });
+
+    await HttpOverrides.runZoned(() async {
+      final marking = ApiClient(
+        storage: storage,
+        baseUrl: 'https://art-road.example.test/',
+        legacyBaseUrl: 'https://legacy.example.test/',
+        authHeaders: (s) => {'app-token': s.token, 'school-token': s.token},
+      );
+      final scores = await marking.post(
+        '/school/score-query/page',
+        data: {'examId': 27},
+      );
+      expect(scores.data, {
+        'records': [
+          {'total': 241},
+        ],
+      });
+      expect(wire.requests.map((r) => '${r.uri.host}${r.uri.path}'), [
+        'art-road.example.test/school/score-query/page',
+        'legacy.example.test/school/score-query/page',
+      ]);
+      final sent = wire.requests.last.headers.values;
+      expect(sent['school-token'], [_token]);
+      expect(sent.keys, isNot(contains(anyOf('app-token', 'schoolid'))));
+
+      final denied = await marking.get(
+        '/app/study/growth',
+        queryParameters: {'limit': 6},
+      );
+      expect(denied.code, 403);
+      expect(wire.requests.last.uri.query, 'limit=6');
+      expect(wire.requests.last.headers.values['app-token'], [_token]);
+      expect(storage.token, _token);
+
+      final count = wire.requests.length;
+      expect((await marking.get('/school/teacher/students')).code, 404);
+      expect((await marking.post('/app/user/unknown')).code, 404);
+      expect(wire.requests.length, count + 2);
+      marking.dispose();
+    }, createHttpClient: (_) => wire);
+  });
+
   test('只有接口不存在才回退，备用端点使用新的上传表单', () async {
     final client = _UploadClient([
       const ApiResponse(code: 404, msg: '接口不存在'),

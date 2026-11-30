@@ -228,7 +228,12 @@ class AppRouter {
       settings: settings,
       transitionDuration: Duration.zero,
       reverseTransitionDuration: Duration.zero,
-      pageBuilder: (context, animation, secondaryAnimation) => page,
+      opaque: true,
+      pageBuilder: (context, animation, secondaryAnimation) => ColoredBox(
+        // 与外壳底色一致，换页瞬间也不要露出 Web 画布的未初始化色。
+        color: const Color(0xFFEFF3FC),
+        child: page,
+      ),
     );
   }
 

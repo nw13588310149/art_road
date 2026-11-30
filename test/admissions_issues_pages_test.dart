@@ -49,32 +49,89 @@ Future<void> _mount(
 Finder _primary(String label) =>
     find.ancestor(of: find.text(label), matching: find.byType(AppButton));
 
+/// 页签的名称和数量画在同一段文字里。
+Finder _tab(String label) => find
+    .descendant(
+      of: find.byWidgetPredicate((widget) => widget is AppViewTabs),
+      matching: find.textContaining(label, findRichText: true),
+    )
+    .first;
+
+Future<void> _openTab(WidgetTester tester, String label) async {
+  await tester.ensureVisible(_tab(label));
+  await tester.pump();
+  await tester.tap(_tab(label));
+  await _settle(tester);
+}
+
 void main() {
   setUpAll(registerDemoFixtures);
 
   group('招生工作台', () {
-    testWidgets('首屏是下一位要跟进的线索，「去跟进」是唯一的主按钮', (tester) async {
+    testWidgets('默认打开「今天要联系」：下一位要联系的人、唯一的主按钮和跟进规则', (tester) async {
       await _mount(tester, DemoAccounts.admissionsTeacher, const AdmissionsPage());
       expect(find.text('招生工作台'), findsOneWidget);
-      expect(find.textContaining('下一位'), findsOneWidget);
+      expect(find.textContaining('下一位要联系'), findsOneWidget);
+      expect(find.text('今天还要联系 4 位'), findsOneWidget);
       expect(_primary('去跟进'), findsOneWidget);
       expect(_primary('新增线索'), findsNothing);
-      expect(find.text('转化漏斗'), findsOneWidget);
       expect(find.byType(AppButton), findsOneWidget);
+      expect(find.text('跟进规则'), findsOneWidget);
+      expect(find.text('转化漏斗'), findsOneWidget);
+      // 下一位不在下面的清单里再出现一次。
+      expect(find.byType(AdmissionsLeadRow), findsNWidgets(4));
     });
 
-    testWidgets('在抽屉里记下第 2 轮沟通，线索的轮数随之更新', (tester) async {
+    testWidgets('「全部线索」按该什么时候联系分组，可以按阶段细分', (tester) async {
       await _mount(tester, DemoAccounts.admissionsTeacher, const AdmissionsPage());
-      expect(find.text('1/3 轮'), findsWidgets);
+      await _openTab(tester, '全部线索');
+      expect(find.byType(AdmissionsGroupTitle), findsNWidgets(6));
+      for (final group in ['已超时 2', '今天 3', '之后 2', '暂缓 1', '已结束 3']) {
+        expect(
+          find.textContaining(group, findRichText: true),
+          findsOneWidget,
+          reason: group,
+        );
+      }
+      expect(find.byType(AdmissionsLeadRow), findsNWidgets(12));
+      expect(_primary('新增线索'), findsOneWidget);
+
+      await tester.tap(find.text('全部阶段'));
+      await _settle(tester);
+      await tester.tap(find.text('已成交 2'));
+      await _settle(tester);
+      expect(find.byType(AdmissionsLeadRow), findsNWidgets(2));
+    });
+
+    testWidgets('第 3 次沟通选「继续跟进」时提示保存后进入公共池', (tester) async {
+      await _mount(tester, DemoAccounts.admissionsTeacher, const AdmissionsPage());
+      await tester.ensureVisible(find.textContaining('秦朗月').first);
+      await tester.tap(find.textContaining('秦朗月').first);
+      await _settle(tester);
+      expect(find.text('第 3 次沟通'), findsOneWidget);
+      expect(find.textContaining('保存后线索会进入公共池'), findsOneWidget);
+      expect(find.text('下次什么时候联系'), findsNothing);
+
+      Finder inDrawer(Finder finder) =>
+          find.descendant(of: find.byType(AppDrawer), matching: finder);
+      await tester.tap(inDrawer(find.text('已报名')));
+      await tester.pump();
+      expect(find.textContaining('保存后线索会进入公共池'), findsNothing);
+      expect(find.textContaining('保存后登记为成交'), findsOneWidget);
+    });
+
+    testWidgets('在抽屉里记下第 2 次沟通，次数随之更新', (tester) async {
+      await _mount(tester, DemoAccounts.admissionsTeacher, const AdmissionsPage());
+      expect(find.textContaining('1/3 次'), findsWidgets);
       await tester.ensureVisible(find.textContaining('顾以宁').first);
       await tester.tap(find.textContaining('顾以宁').first);
       await _settle(tester);
-      expect(find.text('第 2 轮 · 方案匹配'), findsOneWidget);
-      expect(_primary('保存第 2 轮沟通'), findsOneWidget);
+      expect(find.text('第 2 次沟通'), findsOneWidget);
+      expect(_primary('保存第 2 次沟通'), findsOneWidget);
 
-      await tester.tap(find.text('保存第 2 轮沟通'));
+      await tester.tap(find.text('保存第 2 次沟通'));
       await _settle(tester);
-      expect(find.text('请写下这一轮沟通的摘要'), findsOneWidget);
+      expect(find.text('请写下这次沟通的摘要'), findsOneWidget);
 
       Finder inDrawer(Finder finder) =>
           find.descendant(of: find.byType(AppDrawer), matching: finder);
@@ -82,24 +139,24 @@ void main() {
         inDrawer(find.byType(EditableText)).first,
         '介绍了周末素描课安排，家长约周六来试听。',
       );
-      await tester.ensureVisible(inDrawer(find.text('已约到访')));
-      await tester.pump();
+      // 结果选项就在表单里，不用滚动。
       await tester.tap(inDrawer(find.text('已约到访')));
       await tester.pump();
-      await tester.tap(find.text('保存第 2 轮沟通'));
+      await tester.tap(find.text('保存第 2 次沟通'));
       await _settle(tester);
-      expect(find.text('第 2 轮 · 方案匹配'), findsNothing);
-      // 顾以宁这一行变成「已约到访」、2/3 轮。
+      expect(find.text('保存第 2 次沟通'), findsNothing);
+      // 约到明天，顾以宁离开「今天要联系」；在全部线索里是「已约到访」、2/3 次。
+      expect(find.textContaining('顾以宁'), findsNothing);
+      // 等「已记录」的提示消失，它盖在页签上面。
+      await tester.pump(const Duration(seconds: 5));
+      await _settle(tester);
+      await _openTab(tester, '全部线索');
       final row = find.ancestor(
         of: find.textContaining('顾以宁'),
         matching: find.byType(AdmissionsLeadRow),
       );
       expect(
-        find.descendant(of: row, matching: find.text('2/3 轮')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: row, matching: find.text('已约到访')),
+        find.descendant(of: row, matching: find.text('已约到访 · 沟通 2/3 次')),
         findsOneWidget,
       );
     });
@@ -126,8 +183,8 @@ void main() {
         size: const Size(814, 680),
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('线索'), findsOneWidget);
-      expect(find.text('转化漏斗'), findsOneWidget);
+      expect(find.text('今天还要联系 4 位'), findsOneWidget);
+      expect(find.text('跟进规则'), findsOneWidget);
     });
   });
 

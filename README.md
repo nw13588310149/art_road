@@ -74,14 +74,14 @@ Debug 包需从 Xcode 或 `flutter run` 启动。装包验证时断开调试器�
 
 ### 接入真实接口
 
-正式账号在登录页输入原有账号和密码。Web 同源部署时自动使用网页来源；原生设备需在构建时指定后端 HTTPS 根地址：
+正式账号在登录页输入原有账号和密码。网页请求当前站点：正式站点由反向代理转到后端；本机预览用 `python tool/serve_web.py`，它把 `/app`、`/school`、`/websocket` 转到线上 `https://art-api.yyzl0931.com/`。线上未开放跨域，浏览器不能直接请求该地址。线上新后端的兜底转发（`LEGACY_PROXY_ENABLED`）未打开，所以对转发白名单里的路径（与后端 `PROXY_BASE_PATHS` 一致，如班级学情用的 `/school/score-query/page`、`/school/marking/gradeRule`），新后端回「接口不存在」时，`ApiClient` 用同一个令牌改问老阅卷系统 `https://exam-api.yyzl0931.com/`（可用 `ART_ROAD_LEGACY_API_BASE_URL` 覆盖）。iPad 和网页都走这条路；后端打开转发后不再触发。原生设备默认连接这个地址，测试环境可在构建时覆盖：
 
 ```powershell
 flutter run -d chrome --dart-define=ART_ROAD_API_BASE_URL=https://ipad-test.example.com/
 flutter build ipa --release --dart-define=ART_ROAD_API_BASE_URL=https://ipad-test.example.com/
 ```
 
-把示例地址换成实际 HTTPS 服务。平台、阅卷、云盘与群聊 WebSocket 共享同一后端。Windows 本机联调通过 `127.0.0.1:8787` 的网页预览与 SSH 隧道访问已部署服务；启动和媒体地址参数见同级后端仓库 `docs/integration/ipad-web-preview.md`。当前 14 个老系统转发接口在线上关闭，待单独发版。连接失败或当前学校没有数据时，正式账号展示相应的错误或空状态。
+把示例地址换成实际 HTTPS 服务。平台、阅卷、云盘与群聊 WebSocket 共享同一后端。本机预览页是 `http://127.0.0.1:8787`，正式账号的请求发到线上服务。演示身份仍由本机演示数据应答。当前 14 个老系统转发接口在线上关闭，待单独发版。连接失败或当前学校没有数据时，正式账号展示相应的错误或空状态。
 
 正式包中，学生可从「我的作品」提交带作业 ID 的图片，随后在教师待批列表、点评结果和重交状态中核对同一份作品。班主任家校沟通保留入口和历史，暂不开放发送。学年从 8 月起算，教师和校长页面标明哪些数字仅统计已同步作品。作品集市暂缓，老系统作品读全与增量读取待确认。完整的真机场景与证据记录方式见同级后端仓库 `art_road_api/docs/integration/`。
 

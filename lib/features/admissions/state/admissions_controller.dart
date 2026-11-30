@@ -65,7 +65,8 @@ class AdmissionsController
     return (id: data is Map ? '${data['createdId'] ?? ''}' : null, error: null);
   }
 
-  /// 记一轮沟通：[outcome] 是 [admissionsOutcomes] 里的一项，决定线索进入的阶段。
+  /// 记一次沟通：[outcome] 是 [admissionsOutcomes] 里的一项。
+  /// 同一负责人满三次仍未成交时，接口会把线索放入公共池。
   Future<String?> saveCommunication({
     required AdmissionsLead lead,
     required String summary,
@@ -91,7 +92,13 @@ class AdmissionsController
     return _apply(response);
   }
 
-  /// 三轮沟通之后改阶段：登记成交、暂缓、标记无效、约到访。
+  /// 从公共池认领线索，开始新的三次沟通。
+  Future<String?> claimLead(String leadId) async {
+    final response = await _repository.claimLead(leadId);
+    return _apply(response);
+  }
+
+  /// 改阶段：登记成交、暂缓、标记无效、放回公共池、约到访。
   Future<String?> updateStage({
     required String leadId,
     required String stage,
@@ -151,14 +158,15 @@ class AdmissionsFilterController extends StateNotifier<AdmissionsFilter> {
   void clear() => state = const AdmissionsFilter();
 }
 
-/// 跟进的先后：超时的、今天要跟进的、之后的、暂缓的，最后是已成交和无效。
+/// 跟进的先后：超时的、今天要跟进的、之后的、公共池、暂缓的，最后是已成交和无效。
 int _followRank(AdmissionsLead lead) => switch (lead.followUpState) {
   'overdue' => 0,
   'today' => 1,
   'upcoming' => 2,
   'none' => 3,
-  'paused' => 4,
-  _ => lead.stage == 'won' ? 5 : 6,
+  'pool' => 4,
+  'paused' => 5,
+  _ => lead.stage == 'won' ? 6 : 7,
 };
 
 /// 按筛选和跟进先后排好的线索。

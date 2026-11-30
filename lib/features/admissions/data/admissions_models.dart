@@ -1,11 +1,15 @@
-/// 每条线索最多记录的沟通轮数。
+/// 每条线索在同一负责人名下最多记录的沟通次数。
 const admissionsMaxRounds = 3;
 
-/// 线索阶段：接口里的写法和页面上的叫法，按推进的先后排列。
+/// 线索阶段：接口里的写法和页面上的叫法。
+///
+/// 正规招生跟进：采单后反复沟通（最多三次）；三次仍未成交进入「公共池」
+/// 供其他招生老师认领，而不是把三轮写成「了解 / 试课 / 成交」的固定剧本。
 const admissionsStages = <(String, String)>[
   ('new', '待联系'),
   ('following', '沟通中'),
   ('visit', '已约到访'),
+  ('pool', '公共池'),
   ('won', '已成交'),
   ('paused', '暂缓'),
   ('invalid', '无效'),
@@ -18,16 +22,13 @@ String admissionsStageLabel(String stage) {
   return stage;
 }
 
-/// 第几轮沟通要做什么：第 1 轮了解需求，第 2 轮匹配方案并邀约到访，第 3 轮确认意向。
-String admissionsRoundPurpose(int round) => switch (round) {
-  1 => '需求了解',
-  2 => '方案匹配',
-  _ => '确认意向',
-};
+/// 第几次沟通的展示名（不绑定固定剧本）。
+String admissionsRoundLabel(int round) => '第 $round 次沟通';
 
-/// 一轮沟通可以选的结果，以及选了之后线索进入的阶段。
+/// 一次沟通可以选的结果，以及选了之后线索进入的阶段。
+/// 选「继续跟进 / 已约到访」且已用满三次时，接口会把线索放入公共池。
 const admissionsOutcomes = <(String, String)>[
-  ('继续了解', 'following'),
+  ('继续跟进', 'following'),
   ('已约到访', 'visit'),
   ('已报名', 'won'),
   ('暂缓', 'paused'),
@@ -56,6 +57,7 @@ class AdmissionsLead {
     required this.lastContactAt,
     required this.note,
     required this.communications,
+    required this.roundBase,
   });
 
   factory AdmissionsLead.fromJson(Map<String, dynamic> json) {
@@ -90,6 +92,7 @@ class AdmissionsLead {
                 )
                 .toList()
           : const <AdmissionsCommunication>[],
+      roundBase: _number(json['roundBase']),
     );
   }
 
@@ -106,14 +109,14 @@ class AdmissionsLead {
   final String intent;
   final String owner;
 
-  /// 下次跟进时间 `yyyy-MM-dd HH:mm`，已成交和无效的线索为空。
+  /// 下次跟进时间 `yyyy-MM-dd HH:mm`，已成交、无效和公共池线索为空。
   final String nextFollowUp;
 
   /// 下次跟进要做的事。
   final String nextAction;
 
   /// 接口按当前时间算好的跟进状态：overdue 已超时、today 今天要跟进、upcoming 之后、
-  /// paused 暂缓、closed 已成交或无效、none 没有安排。
+  /// paused 暂缓、pool 公共池、closed 已成交或无效、none 没有安排。
   final String followUpState;
   final String createdAt;
   final String closedAt;
@@ -121,17 +124,28 @@ class AdmissionsLead {
   final String note;
   final List<AdmissionsCommunication> communications;
 
+  /// 当前负责人名下沟通次数的起点（认领时设为已有沟通条数，历史仍保留）。
+  final int roundBase;
+
   int get communicationCount => communications.length;
+
+  /// 当前负责人已经用过的沟通次数。
+  int get usedRounds {
+    final used = communicationCount - roundBase;
+    return used < 0 ? 0 : used;
+  }
+
   bool get closed => stage == 'won' || stage == 'invalid';
+  bool get inPool => stage == 'pool';
   bool get overdue => followUpState == 'overdue';
   bool get dueToday => followUpState == 'today';
   bool get canCommunicate =>
-      communicationCount < admissionsMaxRounds && !closed;
+      !closed && !inPool && owner.isNotEmpty && usedRounds < admissionsMaxRounds;
+  bool get canClaim => inPool;
 
-  /// 下一轮沟通的用途；三轮都用完时为空。
-  String get nextPurpose => canCommunicate
-      ? admissionsRoundPurpose(communicationCount + 1)
-      : '';
+  /// 下一轮沟通的展示名；用满或已在公共池时为空。
+  String get nextPurpose =>
+      canCommunicate ? admissionsRoundLabel(usedRounds + 1) : '';
 }
 
 class AdmissionsCommunication {
@@ -242,6 +256,7 @@ class AdmissionsOverview {
     required this.byStage,
     required this.overdueCount,
     required this.dueTodayCount,
+    required this.poolCount,
     required this.funnel,
     required this.sources,
     required this.owners,
@@ -259,6 +274,7 @@ class AdmissionsOverview {
       byStage: _numberMap(json['byStage']),
       overdueCount: _number(json['overdueCount']),
       dueTodayCount: _number(json['dueTodayCount']),
+      poolCount: _number(json['poolCount']),
       funnel: _maps(json['funnel']).map(AdmissionsFunnelStep.fromJson).toList(),
       sources: _maps(
         json['sources'],
@@ -277,6 +293,7 @@ class AdmissionsOverview {
   final Map<String, int> byStage;
   final int overdueCount;
   final int dueTodayCount;
+  final int poolCount;
   final List<AdmissionsFunnelStep> funnel;
   final List<AdmissionsSourceStat> sources;
   final List<AdmissionsOwnerStat> owners;

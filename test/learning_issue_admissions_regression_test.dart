@@ -97,44 +97,80 @@ void main() {
         expect(overview.byStage[stage], greaterThan(0), reason: stage);
       }
       expect(overview.overdueCount, greaterThan(0));
-      expect(overview.funnel.map((s) => s.label), ['采单', '首次沟通', '约到访', '成交']);
+      expect(overview.poolCount, greaterThan(0));
+      expect(overview.funnel.map((s) => s.label), ['采单', '已沟通', '成交']);
       expect(overview.funnel.first.count, overview.total);
       expect(overview.funnel.last.count, overview.wonCount);
       expect(overview.owners.single.name, DemoAccounts.admissionsTeacher.name);
       for (final lead in overview.leads) {
-        expect(
-          lead.communicationCount,
-          lessThanOrEqualTo(admissionsMaxRounds),
-        );
+        expect(lead.usedRounds, lessThanOrEqualTo(admissionsMaxRounds));
         if (lead.closed) expect(lead.followUpState, 'closed');
+        if (lead.inPool) {
+          expect(lead.owner, isEmpty);
+          expect(lead.followUpState, 'pool');
+        }
       }
     });
 
-    test('每条线索最多三轮沟通，结束后不能再记录', () async {
+    test('同一负责人最多三次沟通，未成交进入公共池，认领后可再沟通', () async {
       final teacher = DemoAccounts.admissionsTeacher;
       const path = '/app/admissions/leads/lead-1001/communications';
-      await _call('POST', path, teacher, body: _round('了解基础', '继续了解', 'following'));
-      await _call('POST', path, teacher, body: _round('匹配方案', '已约到访', 'visit'));
+      await _call(
+        'POST',
+        path,
+        teacher,
+        body: _round('了解基础', '继续跟进', 'following'),
+      );
+      await _call(
+        'POST',
+        path,
+        teacher,
+        body: _round('介绍课程安排', '继续跟进', 'following'),
+      );
       final third = AdmissionsOverview.fromJson(
         Map<String, dynamic>.from(
           await _call(
                 'POST',
                 path,
                 teacher,
-                body: _round('到访后确认报名', '已报名', 'won'),
+                body: _round('第三次仍未决定', '继续跟进', 'following'),
               )
               as Map,
         ),
       );
-      final lead = third.lead('lead-1001')!;
-      expect(lead.communicationCount, 3);
-      expect(lead.stage, 'won');
-      expect(lead.nextFollowUp, isEmpty);
-      expect(lead.canCommunicate, isFalse);
+      final pooled = third.lead('lead-1001')!;
+      expect(pooled.communicationCount, 3);
+      expect(pooled.stage, 'pool');
+      expect(pooled.owner, isEmpty);
+      expect(pooled.canCommunicate, isFalse);
+      expect(pooled.canClaim, isTrue);
       await expectLater(
-        _call('POST', path, teacher, body: _round('第四轮', '继续了解', 'following')),
+        _call(
+          'POST',
+          path,
+          teacher,
+          body: _round('第四次', '继续跟进', 'following'),
+        ),
         _demoError(409),
       );
+
+      final claimed = AdmissionsOverview.fromJson(
+        Map<String, dynamic>.from(
+          await _call(
+                'POST',
+                '/app/admissions/leads/lead-1001/claim',
+                teacher,
+              )
+              as Map,
+        ),
+      );
+      final mine = claimed.lead('lead-1001')!;
+      expect(mine.stage, 'following');
+      expect(mine.owner, teacher.name);
+      expect(mine.roundBase, 3);
+      expect(mine.usedRounds, 0);
+      expect(mine.canCommunicate, isTrue);
+
       await expectLater(
         _call(
           'POST',
@@ -224,7 +260,7 @@ void main() {
         'POST',
         '/app/admissions/leads/lead-1002/communications',
         DemoAccounts.admissionsTeacher,
-        body: _round('首次联系，家长寒假有时间', '继续了解', 'following'),
+        body: _round('首次联系，家长寒假有时间', '继续跟进', 'following'),
       );
       final after = await _board(DemoAccounts.admissionsTeacher);
       expect(

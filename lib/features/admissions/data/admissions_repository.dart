@@ -63,6 +63,10 @@ class AdmissionsRepository {
     },
   );
 
+  /// 从公共池认领一条线索，开始新的三次沟通。
+  Future<ApiResponse> claimLead(String leadId) =>
+      _client.post('/app/admissions/leads/$leadId/claim');
+
   Future<ApiResponse> updateLead({
     required String leadId,
     String? stage,

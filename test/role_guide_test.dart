@@ -103,6 +103,12 @@ void main() {
       }
       final dorm = roleGuideFor('dormManager').steps.map((s) => '${s.title}${s.body}');
       expect(dorm.join(), isNot(contains('学情')));
+      final admissions = roleGuideFor('admissionsTeacher').steps;
+      expect(admissions.map((s) => s.title), contains('招生工作台'));
+      expect(
+        admissions.map((s) => '${s.title}${s.body}').join(),
+        isNot(contains('学情')),
+      );
       expect(roleGuideFor('').role, 'student');
     });
 

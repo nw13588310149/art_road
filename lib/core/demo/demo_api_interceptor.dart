@@ -41,11 +41,17 @@ class DemoApiInterceptor extends Interceptor {
     if (match == null) {
       DemoBackend.reportMissing(router.name, method, path);
       if (options.responseType == ResponseType.bytes) {
-        handler.reject(_byteError(options, 404, '接口不存在'));
+        handler.reject(_byteError(options, 404, '接口未接入'));
         return;
       }
+      // 未登记的演示接口不再静默返回空 data：页面会提示「接口未接入」，
+      // 方便把缺口补进 fixtures，而不是看起来像「没数据」。
       handler.resolve(
-        _json(options, <String, dynamic>{'code': 0, 'msg': 'ok', 'data': null}),
+        _json(options, <String, dynamic>{
+          'code': 404,
+          'msg': '接口未接入',
+          'data': null,
+        }),
       );
       return;
     }

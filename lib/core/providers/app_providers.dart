@@ -25,7 +25,11 @@ final demoSessionProvider = Provider<bool>((ref) {
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final storage = ref.watch(appStorageProvider);
-  final client = ApiClient(storage: storage, demoRouter: DemoBackend.platform);
+  final client = ApiClient(
+    storage: storage,
+    legacyBaseUrl: AppConstants.legacyApiBaseUrl,
+    demoRouter: DemoBackend.platform,
+  );
   ref.onDispose(client.dispose);
   return client;
 });
@@ -37,6 +41,7 @@ final markingApiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(
     storage: storage,
     baseUrl: AppConstants.markingApiBaseUrl,
+    legacyBaseUrl: AppConstants.legacyApiBaseUrl,
     demoRouter: DemoBackend.marking,
     authHeaders: (s) => <String, dynamic>{
       'app-token': s.token,

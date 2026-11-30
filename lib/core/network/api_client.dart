@@ -37,9 +37,32 @@ class ApiClient {
     'authorization',
   };
 
+  /// 与新后端 `PROXY_BASE_PATHS` / `PROXY_DENY` 一致：只有这些路径由老阅卷系统回答。
+  static const legacyBasePaths = <String>[
+    '/app/artworks',
+    '/app/study',
+    '/app/tasks',
+    '/school/teacher',
+    '/school/leader',
+    '/school/principal',
+    '/school/teaching',
+    '/school/review-settings',
+    '/school/score-query/page',
+    '/school/marking/gradeRule',
+  ];
+  static const _legacyDeny = {'GET /school/teacher/students'};
+  static const _legacyForbidden = '当前账号无权使用该功能';
+
+  static bool isLegacyPath(String method, String path) {
+    if (_legacyDeny.contains('$method $path')) return false;
+    if (path.split('/').any((s) => s == '.' || s == '..')) return false;
+    return legacyBasePaths.any((b) => path == b || path.startsWith('$b/'));
+  }
+
   ApiClient({
     required AppStorage storage,
     String? baseUrl,
+    String? legacyBaseUrl,
     DemoRouter? demoRouter,
     bool dispatchDemoBySession = true,
     Map<String, dynamic> Function(AppStorage storage)? authHeaders,
@@ -54,6 +77,8 @@ class ApiClient {
     _baseUri = Uri.parse(
       _hasRealBase ? configured : 'https://local-demo.invalid/',
     );
+    final legacy = AppConstants.secureApiBase(legacyBaseUrl ?? '');
+    _legacyUri = legacy.isEmpty ? null : Uri.parse(legacy);
     _dio = Dio(
       BaseOptions(
         baseUrl: _baseUri.toString(),
@@ -71,6 +96,7 @@ class ApiClient {
   final AppStorage _storage;
   late final Dio _dio;
   late final Uri _baseUri;
+  late final Uri? _legacyUri;
   late final bool _hasRealBase;
   bool _disposed = false;
   final bool _hasDemoRouter;
@@ -154,13 +180,27 @@ class ApiClient {
         onSendProgress: onSendProgress,
         options: options,
       );
+      final parsed = _toApiResponse(response.data);
+      final legacyUri = _legacyUri;
+      if (legacyUri != null &&
+          data is! FormData &&
+          parsed.code == 404 &&
+          parsed.msg == '接口不存在' &&
+          !options.extra!.containsKey(DemoApiInterceptor.canDispatch) &&
+          response.requestOptions.uri.host == _baseUri.host &&
+          isLegacyPath(method, response.requestOptions.uri.path)) {
+        return _requestLegacy(
+          legacyUri,
+          method,
+          response.requestOptions,
+          options,
+          data: data,
+        );
+      }
       return _finalizeResponse(
         response.requestOptions,
         session,
-        _normalizeForPath(
-          response.requestOptions.uri.path,
-          _toApiResponse(response.data),
-        ),
+        _normalizeForPath(response.requestOptions.uri.path, parsed),
       );
     } on DioException catch (error) {
       return _finalizeResponse(
@@ -172,6 +212,54 @@ class ApiClient {
       return ApiResponse.failure(error.message);
     } catch (_) {
       return ApiResponse.failure('网络异常，请稍后重试');
+    }
+  }
+
+  Future<ApiResponse> _requestLegacy(
+    Uri legacyUri,
+    String method,
+    RequestOptions first,
+    Options options, {
+    Object? data,
+  }) async {
+    final sent = options.headers ?? const <String, dynamic>{};
+    String header(String name) => sent.entries
+        .where((e) => e.key.toLowerCase() == name)
+        .map((e) => '${e.value ?? ''}'.trim())
+        .firstWhere((v) => v.isNotEmpty, orElse: () => '');
+    final token = header('app-token').isNotEmpty
+        ? header('app-token')
+        : header('school-token');
+    if (token.isEmpty) return ApiResponse.failure('账号未登录', code: 401);
+    final path = first.uri.path;
+    final target = legacyUri.replace(
+      path: path,
+      query: first.uri.hasQuery ? first.uri.query : null,
+    );
+    try {
+      final response = await _dio.requestUri<dynamic>(
+        target,
+        data: data,
+        options: Options(
+          method: method,
+          followRedirects: false,
+          sendTimeout: options.sendTimeout,
+          receiveTimeout: options.receiveTimeout,
+          headers: {
+            Headers.contentTypeHeader: Headers.jsonContentType,
+            path.startsWith('/school/') ? 'school-token' : 'app-token': token,
+          },
+        ),
+      );
+      final parsed = _toApiResponse(response.data);
+      return parsed.code == 401
+          ? ApiResponse.failure(_legacyForbidden, code: 403)
+          : parsed;
+    } on DioException catch (error) {
+      final parsed = _fromDioException(error);
+      return parsed.code == 401
+          ? ApiResponse.failure(_legacyForbidden, code: 403)
+          : parsed;
     }
   }
 
@@ -438,10 +526,16 @@ class ApiClient {
     if (data is Map && data['msg'] != null) {
       return data['msg'].toString();
     }
-    if (error.message != null && error.message!.isNotEmpty) {
-      return error.message!;
-    }
-    return '';
+    final status = error.response?.statusCode;
+    if (status == 501 || status == 404) return '服务暂未开放这个功能';
+    if (status != null) return '服务暂不可用（$status），请稍后再试';
+    return switch (error.type) {
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout => '网络超时，请稍后重试',
+      DioExceptionType.cancel => '请求已取消，请重试',
+      _ => '网络异常，请稍后重试',
+    };
   }
 }
 

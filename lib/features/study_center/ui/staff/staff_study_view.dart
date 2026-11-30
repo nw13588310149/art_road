@@ -170,6 +170,9 @@ class _StaffBody extends StatelessWidget {
 
   static const _chartHeight = 236.0;
 
+  /// 三所校区大约 239。略高于分数段图，短名单完整可见；更长时露出下一行。
+  static const _campusListHeight = 280.0;
+
   @override
   Widget build(BuildContext context) {
     final subjectName = state.subjectName;
@@ -213,6 +216,7 @@ class _StaffBody extends StatelessWidget {
       fullScore: fullScore,
       subjectLabel: subjectLabel,
       color: accent,
+      maxBodyHeight: _campusListHeight,
     );
 
     return AppRefreshIndicator(
@@ -314,15 +318,13 @@ class _StaffBody extends StatelessWidget {
                             ],
                           );
                         }
-                        return IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(flex: 3, child: distribution),
-                              const SizedBox(width: AppSpace.s16),
-                              Expanded(flex: 2, child: campus),
-                            ],
-                          ),
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 3, child: distribution),
+                            const SizedBox(width: AppSpace.s16),
+                            Expanded(flex: 2, child: campus),
+                          ],
                         );
                       },
                     ),

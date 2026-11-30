@@ -6,19 +6,25 @@ import '../../shell/state/shell_controller.dart';
 import '../data/admissions_models.dart';
 import '../state/admissions_controller.dart';
 import 'admissions_lead_drawer.dart';
+import 'admissions_lead_list.dart';
 import 'admissions_new_lead_drawer.dart';
 import 'admissions_parts.dart';
+import 'admissions_side_panel.dart';
 
 /// 招生（`/admissions`）：招生老师的「招生工作台」，校长和管理员看到只读的「招生数据」。
 ///
-/// 路由参数（都可省略）：`leadId` 打开这条线索，`stage` 先按阶段筛选（`due` 是今天
-/// 要跟进和已超时的），`create: true` 直接打开新增线索。
+/// 三个页签：今天要联系（招生老师有待联系的人时默认打开）、全部线索（按该什么时候联系分组，
+/// 可按阶段细分）、公共池。路由参数（都可省略）：`leadId` 打开这条线索，`stage` 先按阶段
+/// 筛选（`due` 是今天要联系和已超时的），`create: true` 直接打开新增线索。
 class AdmissionsPage extends ConsumerStatefulWidget {
   const AdmissionsPage({super.key});
 
   @override
   ConsumerState<AdmissionsPage> createState() => _AdmissionsPageState();
 }
+
+/// 页签：今天要联系、全部线索、公共池。
+enum _Tab { due, all, pool }
 
 class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
   final _search = TextEditingController();
@@ -41,7 +47,8 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
   AdmissionsFilterController get _filter =>
       ref.read(admissionsFilterProvider.notifier);
 
-  /// 第一次拿到数据后按路由参数筛选、打开线索或新增表单。
+  /// 第一次拿到数据后按路由参数筛选、打开线索或新增表单；没有指定阶段时，
+  /// 招生老师今天有要联系的人就先打开「今天要联系」。
   void _handleArgs(AdmissionsOverview overview) {
     if (_argsHandled) return;
     _argsHandled = true;
@@ -50,7 +57,12 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
     final leadId = '${args['leadId'] ?? ''}';
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (stage.isNotEmpty) _filter.setStage(stage);
+      if (stage.isNotEmpty) {
+        _filter.setStage(stage);
+      } else if (overview.canEdit &&
+          overview.overdueCount + overview.dueTodayCount > 0) {
+        _filter.setStage('due');
+      }
       if (leadId.isNotEmpty && overview.lead(leadId) != null) {
         _open(leadId);
       } else if (args['create'] == true && overview.canEdit) {
@@ -74,6 +86,18 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
     _filter.setKeyword('');
   }
 
+  _Tab _tabOf(AdmissionsFilter filter) => switch (filter.stage) {
+    'due' => _Tab.due,
+    'pool' => _Tab.pool,
+    _ => _Tab.all,
+  };
+
+  void _setTab(_Tab tab) => _filter.setStage(switch (tab) {
+    _Tab.due => 'due',
+    _Tab.pool => 'pool',
+    _Tab.all => '',
+  });
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(admissionsControllerProvider);
@@ -82,8 +106,12 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
     final filter = ref.watch(admissionsFilterProvider);
     final role = ref.watch(shellControllerProvider.select((s) => s.user.role));
     final teacher = overview?.canEdit ?? role == 'admissionsTeacher';
+    final tab = _tabOf(filter);
     final next = ref.watch(nextAdmissionsLeadProvider);
-    final showNext = teacher && next != null && !filter.active;
+    final hero = teacher && tab == _Tab.due && next != null &&
+        filter.keyword.trim().isEmpty
+        ? next
+        : null;
     return AppPageBody(
       builder: (context, wide) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -109,7 +137,7 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
                 ),
               if (teacher && overview != null) ...[
                 const SizedBox(width: AppSpace.s8),
-                if (showNext)
+                if (hero != null)
                   AppPlainButton(
                     label: '新增线索',
                     icon: Icons.add_rounded,
@@ -139,146 +167,46 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
                   )
                 : const _Skeleton()
           else ...[
-            _StageFilter(overview: overview, filter: filter),
-            if (showNext) ...[
-              const SizedBox(height: AppSpace.s16),
-              AdmissionsNextUp(
-                lead: next,
-                others: [
-                  for (final lead in ref.watch(visibleAdmissionsLeadsProvider))
-                    if ((lead.overdue || lead.dueToday) && lead.id != next.id)
-                      lead,
-                ],
-                today: overview.date,
-                wide: wide,
-                onOpen: (lead) => _open(lead.id),
-              ),
-            ],
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
-              child: AppRule(),
+            AppViewTabs<_Tab>(
+              items: [
+                if (teacher)
+                  AppViewTab(
+                    value: _Tab.due,
+                    label: '今天要联系',
+                    count: overview.overdueCount + overview.dueTodayCount,
+                  ),
+                AppViewTab(
+                  value: _Tab.all,
+                  label: '全部线索',
+                  count: overview.total,
+                ),
+                AppViewTab(
+                  value: _Tab.pool,
+                  label: '公共池',
+                  count: overview.poolCount,
+                ),
+              ],
+              value: teacher || tab != _Tab.due ? tab : _Tab.all,
+              onChanged: _setTab,
             ),
+            const SizedBox(height: AppSpace.s24),
             _Columns(
               wide: wide,
-              main: _main(overview, filter, teacher),
+              main: AdmissionsLeadList(
+                overview: overview,
+                filter: filter,
+                teacher: teacher,
+                hero: hero,
+                onOpen: _open,
+                onCreate: _create,
+                onClearSearch: _clearSearch,
+                onShowAll: () => _setTab(_Tab.all),
+              ),
               side: AdmissionsSidePanel(overview: overview),
             ),
           ],
         ],
       ),
-    );
-  }
-
-  Widget _main(
-    AdmissionsOverview overview,
-    AdmissionsFilter filter,
-    bool teacher,
-  ) {
-    final rows = ref.watch(visibleAdmissionsLeadsProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!teacher && overview.owners.isNotEmpty) ...[
-          const AppSectionTitle(title: '招生老师', note: '沟通次数按近 7 天统计'),
-          const SizedBox(height: AppSpace.s4),
-          AdmissionsOwnerTable(owners: overview.owners),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
-            child: AppRule(),
-          ),
-        ],
-        AppSectionTitle(
-          title: '线索',
-          note: rows.isEmpty
-              ? ''
-              : '${rows.length} 条 · 按跟进时间排列，点一条查看沟通记录',
-        ),
-        const SizedBox(height: AppSpace.s4),
-        if (rows.isEmpty)
-          _empty(overview, filter, teacher)
-        else ...[
-          for (final lead in rows) ...[
-            const AppRule(),
-            AdmissionsLeadRow(
-              lead: lead,
-              today: overview.date,
-              onTap: () => _open(lead.id),
-            ),
-          ],
-          const AppRule(),
-          const SizedBox(height: AppSpace.s16),
-          Text('已显示全部 ${rows.length} 条线索', style: AppText.caption12),
-        ],
-      ],
-    );
-  }
-
-  Widget _empty(
-    AdmissionsOverview overview,
-    AdmissionsFilter filter,
-    bool teacher,
-  ) {
-    final keyword = filter.keyword.trim();
-    final stageLabel = filter.stage == 'due'
-        ? '待跟进'
-        : admissionsStageLabel(filter.stage);
-    final (title, description, action, onAction) = keyword.isNotEmpty
-        ? (
-            '没有找到与「$keyword」相关的线索',
-            '换个学生姓名、家长称呼或手机号再搜。',
-            '清除搜索',
-            _clearSearch,
-          )
-        : filter.stage.isNotEmpty && overview.total > 0
-        ? (
-            filter.stage == 'due' ? '今天要跟进的都跟进完了' : '没有「$stageLabel」的线索',
-            filter.stage == 'due' ? '新的线索和到期的回访会出现在这里。' : '换个阶段看看。',
-            '查看全部线索',
-            () => _filter.setStage(''),
-          )
-        : (
-            '还没有线索',
-            teacher ? '开放日、线上咨询收到的名单，录入后会出现在这里。' : '招生老师录入的线索会出现在这里。',
-            teacher ? '新增线索' : null,
-            teacher ? _create : null,
-          );
-    return Padding(
-      padding: const EdgeInsets.only(top: 40, bottom: 24),
-      child: AppEmptyState(
-        icon: Icons.person_search_outlined,
-        title: title,
-        description: description,
-        actionLabel: action,
-        onAction: onAction,
-      ),
-    );
-  }
-}
-
-/// 阶段筛选：全部、待跟进（只有招生老师）和每个阶段，后面跟数量。
-class _StageFilter extends ConsumerWidget {
-  const _StageFilter({required this.overview, required this.filter});
-
-  final AdmissionsOverview overview;
-  final AdmissionsFilter filter;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final due = overview.overdueCount + overview.dueTodayCount;
-    const always = {'new', 'following', 'visit', 'won'};
-    return AppFilterBar<String>(
-      items: [
-        AppFilterItem(value: '', label: '全部 ${overview.total}'),
-        if (overview.canEdit) AppFilterItem(value: 'due', label: '待跟进 $due'),
-        for (final (stage, label) in admissionsStages)
-          if (always.contains(stage) || (overview.byStage[stage] ?? 0) > 0)
-            AppFilterItem(
-              value: stage,
-              label: '$label ${overview.byStage[stage] ?? 0}',
-            ),
-      ],
-      value: filter.stage,
-      onChanged: ref.read(admissionsFilterProvider.notifier).setStage,
     );
   }
 }
@@ -330,7 +258,7 @@ class _Skeleton extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const AppSkeleton(width: 420, height: 36, radius: 18),
+      const AppSkeleton(width: 320, height: 36, radius: 18),
       const SizedBox(height: AppSpace.s24),
       for (var i = 0; i < 5; i++) ...[
         const AppRule(),

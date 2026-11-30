@@ -633,7 +633,7 @@ Future<Json> buildPrincipalToday(TodayContext ctx) async {
             ? ''
             : '/ ${todayInt(attendance['studentExpected'])} 人',
         caption: todayInt(attendance['studentExpected']) == 0
-            ? '第一节课签课后更新'
+            ? '早上签课后更新'
             : '老师在岗 ${todayInt(attendance['teacherPresent'])} / '
                   '${todayInt(attendance['teacherExpected'])} 人',
         icon: 'students',

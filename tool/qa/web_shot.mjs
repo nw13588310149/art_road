@@ -57,6 +57,7 @@ const chips = {
   dormManager: '宿管',
   admin: '管理员',
   principal: '校长',
+  admissionsTeacher: '招生老师',
 };
 if (role !== 'guest' && !chips[role]) {
   throw new Error(`没有这个身份：${role}。可用的有：${Object.keys(chips).join(' ')} guest`);

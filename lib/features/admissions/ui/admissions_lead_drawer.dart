@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/ui.dart';
 import '../data/admissions_models.dart';
 import '../state/admissions_controller.dart';
+import 'admissions_lead_sections.dart';
 import 'admissions_parts.dart';
 
-/// 打开一条线索：流程、基本信息、三轮沟通记录。招生老师在这里记下一轮沟通、
-/// 登记成交、暂缓或标记无效；校长和管理员只读。
+/// 打开一条线索。招生老师在这里先记这次沟通（表单在最上面，选什么结果、保存后会怎样都写明），
+/// 下面是学生和家长的资料、之前的沟通；认领公共池线索、登记成交、暂缓、标记无效也在这里。
+/// 校长和管理员只读。
 Future<void> showAdmissionsLeadDrawer(
   BuildContext context, {
   required String leadId,
@@ -16,20 +18,24 @@ Future<void> showAdmissionsLeadDrawer(
   builder: (_) => AdmissionsLeadDrawer(leadId: leadId),
 );
 
-/// 每一轮的重点，写在这一轮的表单上面。
-String _roundGuide(int round) => switch (round) {
-  1 => '了解孩子的绘画基础、目标院校和家长的顾虑。',
-  2 => '介绍对应的训练安排，邀约到访或试听。',
-  _ => '回应到访后的疑问，确认是否报名。',
-};
-
-/// 下次跟进的几种常用时间，相对接口给的当天日期算。
+/// 下次联系的几种常用时间，相对接口给的当天日期算。
 const _followChoices = <(String, int)>[
   ('明天', 1),
   ('后天', 2),
   ('三天后', 3),
   ('一周后', 7),
 ];
+
+/// 底部「更多」菜单里的操作。
+enum _More { pool, invalid }
+
+/// 接口给的当天（`yyyy-MM-dd`）往后 [days] 天的 10:00。
+DateTime _dayAfter(String today, int days) {
+  final base = DateTime.tryParse(today) ?? DateTime.now();
+  return DateTime(base.year, base.month, base.day + days, 10);
+}
+
+String _monthDay(DateTime day) => '${day.month}月${day.day}日';
 
 class AdmissionsLeadDrawer extends ConsumerStatefulWidget {
   const AdmissionsLeadDrawer({required this.leadId, super.key});
@@ -74,7 +80,7 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
   Future<void> _leave() async {
     final leave = await showAppConfirm(
       context: context,
-      title: '放弃这一轮的记录？',
+      title: '放弃这次的记录？',
       message: '写好的沟通摘要和下一步安排不会保存。',
       confirmLabel: '放弃',
       cancelLabel: '继续填写',
@@ -88,8 +94,7 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
   }
 
   String _followUpAt(String today) {
-    final base = DateTime.tryParse(today) ?? DateTime.now();
-    final day = DateTime(base.year, base.month, base.day + _followDays, 10);
+    final day = _dayAfter(today, _followDays);
     String two(int v) => v.toString().padLeft(2, '0');
     return '${day.year}-${two(day.month)}-${two(day.day)} 10:00';
   }
@@ -97,7 +102,7 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
   Future<void> _save(AdmissionsLead lead, String today) async {
     final summary = _summary.text.trim();
     if (summary.isEmpty) {
-      setState(() => _error = '请写下这一轮沟通的摘要');
+      setState(() => _error = '请写下这次沟通的摘要');
       return;
     }
     setState(() {
@@ -105,7 +110,7 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
       _error = '';
     });
     final closing = _outcome == '已报名' || _outcome == '无效';
-    final round = lead.communicationCount + 1;
+    final round = lead.usedRounds + 1;
     final error = await _controller.saveCommunication(
       lead: lead,
       summary: summary,
@@ -124,10 +129,38 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
     _summary.clear();
     _next.clear();
     Navigator.of(context).pop();
+    final pooled = !closing &&
+        round >= admissionsMaxRounds &&
+        (_outcome == '继续跟进' || _outcome == '已约到访');
     AppToast.showSuccess(
       context,
-      _outcome == '已报名' ? '已登记成交' : '已记录第 $round 轮沟通',
+      _outcome == '已报名'
+          ? '已登记成交'
+          : pooled
+          ? '已记录第 $round 次沟通，线索进入公共池'
+          : '已记录第 $round 次沟通',
     );
+  }
+
+  Future<void> _claim(AdmissionsLead lead) async {
+    final confirmed = await showAppConfirm(
+      context: context,
+      title: '认领「${lead.name}」？',
+      message:
+          '认领后由你继续跟进，可以再沟通 $admissionsMaxRounds 次。'
+          '$admissionsMaxRounds 次仍未报名会再次进入公共池。',
+      confirmLabel: '认领',
+    );
+    if (!confirmed || !mounted) return;
+    setState(() => _saving = true);
+    final error = await _controller.claimLead(lead.id);
+    if (!mounted) return;
+    setState(() => _saving = false);
+    if (error != null) {
+      AppToast.showError(context, error);
+      return;
+    }
+    AppToast.showSuccess(context, '已认领，可以开始跟进');
   }
 
   Future<void> _changeStage(
@@ -138,9 +171,15 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
     final (title, message, label, danger) = switch (stage) {
       'won' => ('登记「${lead.name}」已成交？', '登记后线索结束，转入入班交接。', '登记成交', false),
       'paused' => ('暂缓跟进「${lead.name}」？', '两周后提醒你回访。', '暂缓', false),
+      'pool' => (
+        '把「${lead.name}」放入公共池？',
+        '你不再负责这条线索，其他招生老师可以认领继续跟进。',
+        '放入公共池',
+        false,
+      ),
       _ => (
         '把「${lead.name}」标记为无效？',
-        '无效的线索不再出现在待跟进里，也不能再记录沟通。',
+        '号码打不通、已在别处报名这类情况才标记无效。之后不再提醒，也不能再记录沟通。',
         '标记无效',
         true,
       ),
@@ -177,6 +216,28 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
     AppToast.showSuccess(context, '已$label');
   }
 
+  Future<void> _more(
+    BuildContext anchor,
+    AdmissionsLead lead,
+    String today,
+  ) async {
+    final picked = await showAppMenu<_More>(
+      context: anchor,
+      width: 140,
+      items: [
+        if (lead.usedRounds > 0)
+          const AppMenuItem(value: _More.pool, label: '放入公共池'),
+        const AppMenuItem(value: _More.invalid, label: '标记无效', danger: true),
+      ],
+    );
+    if (picked == null || !mounted) return;
+    await _changeStage(
+      lead,
+      picked == _More.pool ? 'pool' : 'invalid',
+      today,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final overview = ref.watch(admissionsControllerProvider).valueOrNull;
@@ -196,30 +257,57 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
     final today = overview.date;
     final canEdit = overview.canEdit && !lead.closed;
     final writing = canEdit && lead.canCommunicate;
+    final claiming = overview.canEdit && lead.canClaim;
+    final history = lead.communications;
     final actions = <Widget>[
-      if (canEdit)
+      if (writing)
+        Builder(
+          builder: (anchor) => AppPlainButton(
+            label: '更多',
+            icon: Icons.more_horiz_rounded,
+            semanticLabel: '更多操作：放入公共池、标记无效',
+            onTap: _saving ? null : () => _more(anchor, lead, today),
+          ),
+        )
+      else if (canEdit && !lead.inPool) ...[
         AppPlainButton(
           label: '标记无效',
           onTap: _saving ? null : () => _changeStage(lead, 'invalid', today),
         ),
-      if (canEdit && !writing && lead.stage != 'paused')
-        AppPlainButton(
-          label: '暂缓',
-          onTap: _saving ? null : () => _changeStage(lead, 'paused', today),
-        ),
-      if (writing)
+        if (lead.stage != 'paused')
+          AppPlainButton(
+            label: '暂缓',
+            onTap: _saving ? null : () => _changeStage(lead, 'paused', today),
+          ),
+      ],
+      if (claiming)
         AppButton(
-          label: '保存第 ${lead.communicationCount + 1} 轮沟通',
+          label: '认领跟进',
+          loading: _saving,
+          onTap: () => _claim(lead),
+        )
+      else if (writing)
+        AppButton(
+          label: '保存第 ${lead.usedRounds + 1} 次沟通',
           loading: _saving,
           onTap: () => _save(lead, today),
         )
-      else if (canEdit)
+      else if (canEdit && !lead.inPool)
         AppButton(
           label: '登记成交',
           loading: _saving,
           onTap: () => _changeStage(lead, 'won', today),
         ),
     ];
+    final guidance = switch (lead) {
+      _ when writing => '',
+      _ when lead.inPool => overview.canEdit
+          ? '沟通 $admissionsMaxRounds 次仍未报名，已进入公共池。认领后由你继续跟进，可以再沟通 $admissionsMaxRounds 次。'
+          : '沟通 $admissionsMaxRounds 次仍未报名，已进入公共池，等待招生老师认领。',
+      _ when lead.closed => '',
+      _ when !overview.canEdit => '',
+      _ => '这一轮 $admissionsMaxRounds 次沟通已经用完：家长报名就登记成交，暂时不考虑就暂缓，联系不上就标记无效。',
+    };
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) {
@@ -229,47 +317,44 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
         width: AppSize.drawerWide,
         title: lead.name,
         subtitle: [
-          lead.grade,
-          lead.school,
-          lead.subject,
-          lead.campus,
+          if (lead.guardian.isNotEmpty) '家长 ${lead.guardian}',
+          lead.mobile,
         ].where((t) => t.isNotEmpty).join(' · '),
         actions: actions,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _StatusLine(lead: lead, today: today),
+            AdmissionsStatusLine(lead: lead, today: today),
             const SizedBox(height: AppSpace.s16),
-            _Flow(lead: lead),
+            AdmissionsFlow(lead: lead),
             const _Gap(),
-            _Info(lead: lead, today: today),
-            const _Gap(),
-            AppSectionTitle(
-              title: '沟通记录',
-              note:
-                  '${lead.communicationCount} / $admissionsMaxRounds 轮 · 每条线索最多三轮',
-            ),
-            const SizedBox(height: AppSpace.s8),
-            for (var round = 1; round <= admissionsMaxRounds; round++)
-              _Round(
-                round: round,
-                record: round <= lead.communicationCount
-                    ? lead.communications[round - 1]
-                    : null,
-                today: today,
-                form: writing && round == lead.communicationCount + 1
-                    ? _form()
-                    : null,
+            if (writing) ...[
+              _formTitle(lead),
+              _form(lead, today),
+              const _Gap(),
+            ] else if (guidance.isNotEmpty) ...[
+              Text(guidance, style: AppText.body14),
+              const _Gap(),
+            ],
+            const AppSectionTitle(title: '学生情况'),
+            const SizedBox(height: AppSpace.s4),
+            AdmissionsLeadInfo(lead: lead, today: today),
+            if (history.isNotEmpty) ...[
+              const _Gap(),
+              AppSectionTitle(
+                title: writing ? '之前的沟通' : '沟通记录',
+                note: '共 ${history.length} 次',
               ),
-            if (canEdit && !writing) ...[
-              const SizedBox(height: AppSpace.s8),
-              Text(
-                '三轮沟通已用完，按最后一轮的结果登记成交、暂缓或标记无效。',
-                style: AppText.body13,
-              ),
+              const SizedBox(height: AppSpace.s4),
+              for (var i = history.length - 1; i >= 0; i--)
+                AdmissionsRoundRecord(
+                  round: i + 1,
+                  record: history[i],
+                  today: today,
+                ),
             ],
             if (!overview.canEdit) ...[
-              const SizedBox(height: AppSpace.s8),
+              const SizedBox(height: AppSpace.s16),
               Text('只读查看，线索由招生老师跟进。', style: AppText.caption12),
             ],
           ],
@@ -278,17 +363,52 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
     );
   }
 
-  Widget _form() {
+  Widget _formTitle(AdmissionsLead lead) {
+    final round = lead.usedRounds + 1;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(admissionsRoundLabel(round), style: AppText.title16),
+              const SizedBox(height: 2),
+              Text(
+                '打完电话或见过家长后记下来。${admissionsRoundsText(lead)}。',
+                style: AppText.caption12,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpace.s12),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Semantics(
+            label: '本轮第 $round 次，共 $admissionsMaxRounds 次',
+            excludeSemantics: true,
+            child: AdmissionsRoundDots(used: lead.usedRounds),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _form(AdmissionsLead lead, String today) {
     final closing = _outcome == '已报名' || _outcome == '无效';
+    final lastRound = lead.usedRounds + 1 >= admissionsMaxRounds;
+    final hint = admissionsOutcomeHint(_outcome, lastRound: lastRound);
+    final pooling =
+        lastRound && (_outcome == '继续跟进' || _outcome == '已约到访');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: AppSpace.s12),
+        const SizedBox(height: AppSpace.s16),
         AppInputField(
           controller: _summary,
-          label: '沟通摘要',
+          label: '聊了什么',
           required: true,
-          hint: '记录家长的需求、疑问和已经确认的内容',
+          hint: '例如：孩子学过两年素描，想走联考；家长担心周末和文化课冲突',
           multiline: true,
           minLines: 3,
           maxLines: 5,
@@ -296,7 +416,7 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
           errorText: _error.isEmpty ? null : _error,
         ),
         const SizedBox(height: AppSpace.s12),
-        const AppFieldLabel('本轮结果', required: true),
+        const AppFieldLabel('这次的结果', required: true),
         AppFilterBar<String>(
           items: [
             for (final (outcome, _) in admissionsOutcomes)
@@ -305,299 +425,37 @@ class _AdmissionsLeadDrawerState extends ConsumerState<AdmissionsLeadDrawer> {
           value: _outcome,
           onChanged: (value) => setState(() => _outcome = value),
         ),
-        const SizedBox(height: AppSpace.s12),
-        AppInputField(
-          controller: _next,
-          label: '下一步安排',
-          hint: closing ? '例如：完成入班交接' : '例如：发送试听时间和校区地址',
+        const SizedBox(height: AppSpace.s4),
+        Text(
+          hint,
+          style: AppText.body13.copyWith(
+            color: pooling ? AppColors.warning : AppColors.textSecondary,
+          ),
         ),
-        if (!closing) ...[
+        if (!closing && !pooling) ...[
           const SizedBox(height: AppSpace.s12),
-          const AppFieldLabel('下次跟进'),
+          const AppFieldLabel('下次什么时候联系'),
           AppFilterBar<int>(
             items: [
               for (final (label, days) in _followChoices)
-                AppFilterItem(value: days, label: label),
+                AppFilterItem(
+                  value: days,
+                  label: '$label ${_monthDay(_dayAfter(today, days))}',
+                ),
             ],
             value: _followDays,
             onChanged: (value) => setState(() => _followDays = value),
           ),
         ],
-      ],
-    );
-  }
-}
-
-class _StatusLine extends StatelessWidget {
-  const _StatusLine({required this.lead, required this.today});
-
-  final AdmissionsLead lead;
-  final String today;
-
-  @override
-  Widget build(BuildContext context) {
-    final when = admissionsWhenText(lead.nextFollowUp, today);
-    final note = switch (lead.stage) {
-      'won' => '${admissionsWhenText(lead.closedAt, today)} 成交',
-      'invalid' => lead.note.isEmpty ? '已标记无效' : lead.note,
-      'paused' => when.isEmpty ? '暂缓跟进' : '$when 回访',
-      _ when lead.overdue => '下次跟进已超时，原定 $when',
-      _ => when.isEmpty ? '还没有安排下次跟进' : '下次跟进 $when',
-    };
-    return Row(
-      children: [
-        AppStatusTag(
-          label: admissionsStageLabel(lead.stage),
-          tone: switch (lead.stage) {
-            'won' => AppTone.success,
-            _ when lead.overdue => AppTone.warning,
-            _ => AppTone.neutral,
-          },
-        ),
-        const SizedBox(width: AppSpace.s12),
-        Expanded(
-          child: Text(
-            note,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.body13,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// 成单流程：采单、三轮沟通、成交。走过的打勾，正在进行的加粗。
-class _Flow extends StatelessWidget {
-  const _Flow({required this.lead});
-
-  final AdmissionsLead lead;
-
-  @override
-  Widget build(BuildContext context) {
-    final labels = [
-      '采单',
-      for (var round = 1; round <= admissionsMaxRounds; round++)
-        admissionsRoundPurpose(round),
-      '成交',
-    ];
-    final done = lead.stage == 'won'
-        ? labels.length
-        : 1 + lead.communicationCount;
-    final current = lead.closed || lead.stage == 'paused' ? -1 : done;
-    return Semantics(
-      label: '成单流程：${labels.take(done).join('、')}已完成',
-      excludeSemantics: true,
-      child: Row(
-        children: [
-          for (final (index, label) in labels.indexed) ...[
-            if (index > 0)
-              Expanded(
-                child: Container(
-                  height: 1,
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  color: index < done ? AppColors.ink : AppColors.line,
-                ),
-              ),
-            _FlowStep(
-              label: label,
-              done: index < done,
-              current: index == current,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _FlowStep extends StatelessWidget {
-  const _FlowStep({
-    required this.label,
-    required this.done,
-    required this.current,
-  });
-
-  final String label;
-  final bool done;
-  final bool current;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 18,
-          height: 18,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: done ? AppColors.ink : AppColors.surface,
-            border: done
-                ? null
-                : Border.all(
-                    color: current ? AppColors.ink : AppColors.line,
-                    width: current ? 1.5 : 1,
-                  ),
-          ),
-          child: done
-              ? const Icon(Icons.check_rounded, size: 12, color: Colors.white)
-              : null,
-        ),
-        const SizedBox(height: AppSpace.s4),
-        Text(
-          label,
-          style: current
-              ? AppText.caption12Strong.copyWith(color: AppColors.ink)
-              : AppText.caption12.copyWith(
-                  color: done ? AppColors.textSecondary : AppColors.textTertiary,
-                ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Info extends StatelessWidget {
-  const _Info({required this.lead, required this.today});
-
-  final AdmissionsLead lead;
-  final String today;
-
-  @override
-  Widget build(BuildContext context) {
-    final rows = <(String, String)>[
-      (
-        '家长',
-        [lead.guardian, lead.mobile].where((t) => t.isNotEmpty).join(' · '),
-      ),
-      ('来源', lead.source),
-      ('采单时间', admissionsWhenText(lead.createdAt, today)),
-      ('负责老师', lead.owner),
-      if (lead.note.isNotEmpty && lead.stage != 'invalid') ('备注', lead.note),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (label, value) in rows)
-          if (value.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 72,
-                    child: Text(label, style: AppText.body13),
-                  ),
-                  Expanded(child: Text(value, style: AppText.body14)),
-                ],
-              ),
-            ),
-      ],
-    );
-  }
-}
-
-/// 一轮沟通：记过的写出摘要和结果；要记的这一轮下面是表单；还没到的只写名称。
-class _Round extends StatelessWidget {
-  const _Round({
-    required this.round,
-    required this.record,
-    required this.today,
-    this.form,
-  });
-
-  final int round;
-  final AdmissionsCommunication? record;
-  final String today;
-  final Widget? form;
-
-  @override
-  Widget build(BuildContext context) {
-    final item = record;
-    final writing = form != null;
-    final purpose = item?.purpose.isNotEmpty == true
-        ? item!.purpose
-        : admissionsRoundPurpose(round);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpace.s12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 24,
-            height: 24,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: item != null ? AppColors.ink : AppColors.surface,
-              border: item != null
-                  ? null
-                  : Border.all(
-                      color: writing ? AppColors.ink : AppColors.line,
-                      width: writing ? 1.5 : 1,
-                    ),
-            ),
-            child: Text(
-              '$round',
-              style: AppText.caption12Strong.copyWith(
-                color: item != null
-                    ? Colors.white
-                    : (writing ? AppColors.ink : AppColors.textTertiary),
-                height: 1,
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpace.s12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '第 $round 轮 · $purpose',
-                        style: item != null || writing
-                            ? AppText.body14Strong
-                            : AppText.body14.copyWith(
-                                color: AppColors.textTertiary,
-                              ),
-                      ),
-                    ),
-                    if (item != null)
-                      Text(
-                        admissionsWhenText(item.createdAt, today),
-                        style: AppText.caption12,
-                      )
-                    else if (!writing)
-                      Text('还没进行', style: AppText.caption12),
-                  ],
-                ),
-                if (item != null) ...[
-                  const SizedBox(height: AppSpace.s4),
-                  Text(item.summary, style: AppText.body14),
-                  const SizedBox(height: AppSpace.s4),
-                  Text(
-                    [
-                      '结果：${item.outcome}',
-                      if (item.nextAction.isNotEmpty) '下一步：${item.nextAction}',
-                    ].join(' · '),
-                    style: AppText.caption12,
-                  ),
-                ] else if (writing) ...[
-                  const SizedBox(height: 2),
-                  Text(_roundGuide(round), style: AppText.caption12),
-                  form!,
-                ],
-              ],
-            ),
+        if (!pooling) ...[
+          const SizedBox(height: AppSpace.s12),
+          AppInputField(
+            controller: _next,
+            label: closing ? '接下来要做的' : '下次联系要做的',
+            hint: closing ? '例如：完成入班交接' : '例如：确认周六能不能来试听',
           ),
         ],
-      ),
+      ],
     );
   }
 }

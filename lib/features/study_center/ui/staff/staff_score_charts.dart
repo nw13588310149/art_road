@@ -251,6 +251,8 @@ class _DistributionPainter extends CustomPainter {
 }
 
 /// 校区对比：各校区平均分与全体均分的差值。校区按平均分排序，颜色不随名次变化。
+///
+/// 列表最高 [maxBodyHeight]。短名单按内容收高，超出后在卡片内滚动，不显示滚动条。
 class StaffCampusCard extends StatelessWidget {
   const StaffCampusCard({
     required this.groups,
@@ -258,6 +260,7 @@ class StaffCampusCard extends StatelessWidget {
     required this.fullScore,
     required this.subjectLabel,
     this.color = AppColors.brand,
+    this.maxBodyHeight = 280,
     super.key,
   });
 
@@ -266,6 +269,7 @@ class StaffCampusCard extends StatelessWidget {
   final double? fullScore;
   final String subjectLabel;
   final Color color;
+  final double maxBodyHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -281,20 +285,29 @@ class StaffCampusCard extends StatelessWidget {
                 description: '学生档案填写所属校区后会按校区统计',
               ),
             )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < groups.length; i++) ...[
-                  if (i > 0) const SizedBox(height: AppSpace.s16),
-                  _CampusRow(
-                    rank: i + 1,
-                    group: groups[i],
+          : ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxBodyHeight),
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(
+                  context,
+                ).copyWith(scrollbars: false),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  primary: false,
+                  padding: EdgeInsets.zero,
+                  physics: const ClampingScrollPhysics(),
+                  itemCount: groups.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(height: AppSpace.s16),
+                  itemBuilder: (context, index) => _CampusRow(
+                    rank: index + 1,
+                    group: groups[index],
                     color: color,
                     fullScore: fullScore,
                     overallAverage: overallAverage,
                   ),
-                ],
-              ],
+                ),
+              ),
             ),
     );
   }
