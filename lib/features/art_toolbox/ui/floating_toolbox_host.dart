@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/ui.dart';
+import '../../../core/widgets/conditional_color_filter.dart';
 import '../../../core/widgets/image_gallery_viewer.dart'
     show imageViewerRouteName;
 import '../../../app/router/route_paths.dart';
@@ -507,12 +508,10 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
                       excluding: _workspaceOpen,
                       child: RepaintBoundary(
                         key: _pageCapture,
-                        child: ColorFiltered(
-                          colorFilter: ColorFilter.matrix(
-                            effect && pageTools.tool == ArtTool.value
-                                ? pageGrayscaleMatrix
-                                : pageIdentityMatrix,
-                          ),
+                        child: ConditionalColorFilter(
+                          colorFilter: effect && pageTools.tool == ArtTool.value
+                              ? const ColorFilter.matrix(pageGrayscaleMatrix)
+                              : null,
                           child: Transform(
                             alignment: Alignment.center,
                             transform: Matrix4.diagonal3Values(
