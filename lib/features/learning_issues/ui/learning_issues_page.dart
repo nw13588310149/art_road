@@ -15,7 +15,8 @@ import 'learning_issue_parts.dart';
 /// 学生问题（`/learning-issues`）：老师看自己提出的、校长看全校的，学生看「老师提出的问题」。
 ///
 /// 版式与校长端「今日工作 / 全校学情」同一套数据页：渐变头图（解决率环 + 焦点卡）、
-/// 四张数字卡，左栏问题列表，右栏说明 / 搜索。问题在作品点评和月考讲评里提出。
+/// 四张数字卡，左栏「问题清单」（页签 + 搜索），右栏说明与入口。解决率只在头图出现。
+/// 问题在作品点评和月考讲评里提出。
 class LearningIssuesPage extends ConsumerStatefulWidget {
   const LearningIssuesPage({super.key});
 
@@ -83,12 +84,68 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
     return '待解决 ${summary.openCount} 个，都还没到复查时间。';
   }
 
-  List<AppDataTile> _tiles(
+  /// 第四张卡：校长看提出老师；老师看涉及几位学生；学生看全部问题来自几位老师。
+  AppDataTile _fourthTile(
     LearningIssueSummary summary, {
+    required bool student,
     required bool school,
   }) {
-    final rate = summary.resolutionRate;
-    final ratio = summary.total == 0 ? 0.0 : summary.resolvedCount / summary.total;
+    void openAll() => _filter.setView('all');
+    if (school) {
+      LearningIssueTeacherStat? top;
+      for (final teacher in summary.teachers) {
+        if (top == null || teacher.total > top.total) top = teacher;
+      }
+      return AppDataTile(
+        label: '提出老师',
+        value: '${summary.teachers.length}',
+        unit: '位',
+        caption: top == null ? '暂无老师提出' : '最多：${top.name} ${top.total} 个',
+        icon: Icons.groups_outlined,
+        tint: AppDataTint.purple,
+        onTap: openAll,
+      );
+    }
+    if (student) {
+      final teachers = {
+        for (final issue in summary.issues)
+          if (issue.teacherName.isNotEmpty) issue.teacherName,
+      };
+      return AppDataTile(
+        label: '全部问题',
+        value: '${summary.total}',
+        unit: '个',
+        caption: teachers.isEmpty ? '暂无老师提出' : '来自 ${teachers.length} 位老师',
+        icon: Icons.format_list_bulleted_rounded,
+        tint: AppDataTint.purple,
+        onTap: openAll,
+      );
+    }
+    String key(LearningIssue issue) =>
+        issue.studentId.isNotEmpty ? issue.studentId : issue.studentName;
+    final students = {for (final issue in summary.issues) key(issue)};
+    final waiting = {
+      for (final issue in summary.issues)
+        if (!issue.resolved) key(issue),
+    };
+    return AppDataTile(
+      label: '涉及学生',
+      value: '${students.length}',
+      unit: '位',
+      caption: students.isEmpty
+          ? '还没有提出过问题'
+          : (waiting.isEmpty ? '问题都已解决' : '${waiting.length} 位还有待解决'),
+      icon: Icons.people_outline_rounded,
+      tint: AppDataTint.purple,
+      onTap: openAll,
+    );
+  }
+
+  List<AppDataTile> _tiles(
+    LearningIssueSummary summary, {
+    required bool student,
+    required bool school,
+  }) {
     return [
       AppDataTile(
         label: '待解决',
@@ -119,29 +176,7 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
         tint: AppDataTint.teal,
         onTap: () => _filter.setView('resolved'),
       ),
-      if (school)
-        AppDataTile(
-          label: '提出老师',
-          value: '${summary.teachers.length}',
-          unit: '位',
-          caption: summary.teachers.isEmpty
-              ? '暂无老师提出'
-              : '已解决合计 ${summary.teachers.fold<int>(0, (n, t) => n + t.resolved)}',
-          icon: Icons.groups_outlined,
-          tint: AppDataTint.purple,
-          onTap: () => _filter.setView('all'),
-        )
-      else
-        AppDataTile(
-          label: '解决率',
-          value: '$rate',
-          unit: '%',
-          caption: '共提出 ${summary.total} 个',
-          icon: Icons.pie_chart_outline_rounded,
-          tint: AppDataTint.purple,
-          ratio: ratio,
-          onTap: () => _filter.setView('all'),
-        ),
+      _fourthTile(summary, student: student, school: school),
     ];
   }
 
@@ -193,7 +228,9 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
                 : () => _open(focus, student: student),
           ),
           const SizedBox(height: _gap),
-          AppDataTiles(items: _tiles(summary, school: school)),
+          AppDataTiles(
+            items: _tiles(summary, student: student, school: school),
+          ),
           const SizedBox(height: _gap),
           LayoutBuilder(
             builder: (context, box) {
@@ -202,29 +239,21 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    AppViewTabs<String>(
-                      dense: true,
-                      items: [
-                        AppViewTab(
-                          value: 'open',
-                          label: '待解决',
-                          count: summary.openCount,
-                        ),
-                        AppViewTab(
-                          value: 'resolved',
-                          label: '已解决',
-                          count: summary.resolvedCount,
-                        ),
-                        AppViewTab(
-                          value: 'all',
-                          label: '全部',
-                          count: summary.total,
-                        ),
-                      ],
-                      value: filter.view,
-                      onChanged: _filter.setView,
+                    _ListHeader(
+                      summary: summary,
+                      view: filter.view,
+                      onView: _filter.setView,
+                      search: student || summary.total == 0
+                          ? null
+                          : AppSearchField(
+                              controller: _search,
+                              hint: school ? '搜索学生、问题、老师' : '搜索学生、问题',
+                              size: AppControlSize.sm,
+                              onChanged: _filter.setKeyword,
+                              onCleared: _clearSearch,
+                            ),
                     ),
-                    const SizedBox(height: AppSpace.s12),
+                    const SizedBox(height: AppSpace.s8),
                     _list(
                       summary,
                       filter,
@@ -239,14 +268,6 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
                   summary: summary,
                   student: student,
                   school: school,
-                  search: student || summary.total == 0
-                      ? null
-                      : AppSearchField(
-                          controller: _search,
-                          hint: school ? '搜索学生、问题、老师' : '搜索学生、问题',
-                          onChanged: _filter.setKeyword,
-                          onCleared: _clearSearch,
-                        ),
                 ),
               );
               if (box.maxWidth - _gap - sideWidth < 480) {
@@ -489,81 +510,107 @@ class _IssuesHero extends StatelessWidget {
   }
 }
 
-/// 侧栏：搜索、解决率说明；校长看各位老师；老师看在哪里提出；学生看怎么解决。
+/// 左卡标题行：「问题清单」、待解决 / 已解决 / 全部，右侧搜索。窄时搜索换到下一行。
+class _ListHeader extends StatelessWidget {
+  const _ListHeader({
+    required this.summary,
+    required this.view,
+    required this.onView,
+    this.search,
+  });
+
+  final LearningIssueSummary summary;
+  final String view;
+  final ValueChanged<String> onView;
+  final Widget? search;
+
+  static const double _searchMaxWidth = 240;
+
+  /// 标题 + 三个页签约 240，加上搜索框最窄 180。
+  static const double _oneRowWidth = 460;
+
+  @override
+  Widget build(BuildContext context) {
+    final tabs = AppViewTabs<String>(
+      dense: true,
+      items: [
+        AppViewTab(value: 'open', label: '待解决', count: summary.openCount),
+        AppViewTab(
+          value: 'resolved',
+          label: '已解决',
+          count: summary.resolvedCount,
+        ),
+        AppViewTab(value: 'all', label: '全部', count: summary.total),
+      ],
+      value: view,
+      onChanged: onView,
+    );
+    final heading = Semantics(
+      header: true,
+      child: Text('问题清单', style: AppText.title16),
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final field = search;
+        if (field == null || box.maxWidth >= _oneRowWidth) {
+          return Row(
+            children: [
+              heading,
+              const SizedBox(width: AppSpace.s24),
+              tabs,
+              if (field != null) ...[
+                const SizedBox(width: AppSpace.s16),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: _searchMaxWidth,
+                      ),
+                      child: field,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                heading,
+                const SizedBox(width: AppSpace.s24),
+                tabs,
+              ],
+            ),
+            const SizedBox(height: AppSpace.s8),
+            field,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// 侧栏只放说明与入口：校长看各位老师；老师看在哪里提出；学生看怎么解决。
 class _IssueSide extends StatelessWidget {
   const _IssueSide({
     required this.summary,
     required this.student,
     required this.school,
-    this.search,
   });
 
   final LearningIssueSummary summary;
   final bool student;
   final bool school;
-  final Widget? search;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (search != null) ...[
-          search!,
-          const SizedBox(height: AppSpace.s16),
-        ],
-        Row(
-          children: [
-            AppProgressRing(
-              value: summary.total == 0
-                  ? 0
-                  : summary.resolvedCount / summary.total,
-              size: 64,
-              semanticLabel: '解决率',
-              child: Text(
-                '${summary.resolutionRate}%',
-                style: AppText.number(size: 14),
-              ),
-            ),
-            const SizedBox(width: AppSpace.s16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('解决率', style: AppText.body14),
-                  Text(
-                    student
-                        ? '老师一共提出 ${summary.total} 个'
-                        : (school
-                              ? '全校老师一共提出 ${summary.total} 个'
-                              : '你一共提出 ${summary.total} 个'),
-                    style: AppText.caption12,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s12),
-        const AppRule(),
-        AppStatRow(
-          label: '待解决',
-          value: '${summary.openCount}',
-          unit: '个',
-          caption: summary.dueCount > 0
-              ? '其中 ${summary.dueCount} 个到了复查时间'
-              : '都还没到复查时间',
-        ),
-        const AppRule(),
-        AppStatRow(
-          label: '已解决',
-          value: '${summary.resolvedCount}',
-          unit: '个',
-        ),
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
-          child: AppRule(),
-        ),
         if (school) ...[
           const AppSectionTitle(title: '各位老师', note: '已解决 / 提出'),
           const SizedBox(height: AppSpace.s4),
