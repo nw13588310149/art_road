@@ -38,7 +38,7 @@
     - four highlight tiles;
     - a morning-to-night timeline checklist (优先处理 / 上午 / 下午 / 晚上 / 今天内完成) with a 「现在」 marker, tick, snooze, skip and personal steps, and a how-to drawer per step;
     - chart cards on the right, people to follow up and shortcut tiles.
-  - Analytics and reports stay in 学情. The principal's 全校学情 opens `PrincipalOverview` (three key metrics, the seven-day trend, recent works, the 教学报表 list and today's attendance).
+  - Analytics and reports stay in 学情. The principal's 全校学情 opens `PrincipalOverview`, laid out like 今日 by Gary's choice (2026-12-02): a gradient hero with the campus picker, the attendance ring and one 「先处理」 card, four tiles (今日新交作品、点评及时率、模考均分、点评超时), then the seven-day trend and recent works on the left and the 教学报表 list with today's attendance and 常用管理 on the right. It paints `AppColors.page` itself so it sits on the shell background like 今日.
 - Shared shell areas such as the left navigation and top bar stay reusable and stable.
 - Left nav keeps 首页、今日、小美同学、学情（教职）、电子书刊、校园资料（学校开启时）、优秀课件、素材中心、我的云盘、视频中心、智慧校园、个人中心, plus a fixed footer 「意见反馈」.
   - 今日 sits right below 首页: students see 「今日学习」, staff see 「今日工作」 (`todayNavLabel`). Its badge is the number of pending items (`todayPendingCountProvider`, applied in `ShellScaffold`).
