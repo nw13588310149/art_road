@@ -188,23 +188,33 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
   Widget _tabs() {
     final role = ref.watch(shellControllerProvider.select((s) => s.user.role));
     final manager = role == 'principal' || role == 'admin';
-    final view = !manager && _view == 'moderation' ? 'discover' : _view;
+    // iOS 上架版没有应用内交易：只留发现作品（管理员、校长另有集市审核），不能发布。
+    final commerce = ref.watch(inAppCommerceEnabledProvider);
+    final view = switch (_view) {
+      'moderation' when !manager => 'discover',
+      'orders' || 'seller' when !commerce => 'discover',
+      _ => _view,
+    };
+    final tabs = [
+      const AppViewTab(value: 'discover', label: '发现作品'),
+      if (commerce) ...const [
+        AppViewTab(value: 'orders', label: '我的订单'),
+        AppViewTab(value: 'seller', label: '创作者工作台'),
+      ],
+      if (manager) const AppViewTab(value: 'moderation', label: '集市审核'),
+    ];
     return AppPageBody.slivers(
       slivers: (context, wide) => [
         SliverToBoxAdapter(
           child: AppTitleBar(
             title: '集市',
-            tabs: AppViewTabs<String>(
-              items: [
-                const AppViewTab(value: 'discover', label: '发现作品'),
-                const AppViewTab(value: 'orders', label: '我的订单'),
-                const AppViewTab(value: 'seller', label: '创作者工作台'),
-                if (manager)
-                  const AppViewTab(value: 'moderation', label: '集市审核'),
-              ],
-              value: view,
-              onChanged: (v) => setState(() => _view = v),
-            ),
+            tabs: tabs.length < 2
+                ? null
+                : AppViewTabs<String>(
+                    items: tabs,
+                    value: view,
+                    onChanged: (v) => setState(() => _view = v),
+                  ),
             actions: [
               if (view == 'orders')
                 AppPlainButton(
@@ -223,7 +233,7 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
                       ? () => ref.invalidate(marketModerationProvider)
                       : ref.read(commerceProvider.notifier).load,
                 ),
-              if (view != 'moderation') ...[
+              if (commerce && view != 'moderation') ...[
                 const SizedBox(width: AppSpace.s8),
                 AppButton(
                   label: '发布作品',

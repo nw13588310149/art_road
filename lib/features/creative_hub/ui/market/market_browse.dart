@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/providers/app_providers.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/creative_models.dart';
 import '../../state/market_controller.dart';
@@ -33,6 +34,7 @@ class _BrowseControls extends ConsumerWidget {
     final state = ref.watch(commerceProvider);
     final controller = ref.read(commerceProvider.notifier);
     final count = ref.watch(marketVisibleProvider).length;
+    final commerce = ref.watch(inAppCommerceEnabledProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -69,22 +71,24 @@ class _BrowseControls extends ConsumerWidget {
           title: state.subject.isEmpty
               ? '全部作品'
               : '${marketSubjectLabel(state.subject)}作品',
-          note: '$count 件 · $marketDemoNote',
+          note: commerce ? '$count 件 · $marketDemoNote' : '$count 件',
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppViewTabs<String>(
-                dense: true,
-                items: const [
-                  AppViewTab(value: '', label: '所有方式'),
-                  AppViewTab(value: 'digital', label: '数字授权'),
-                  AppViewTab(value: 'physical', label: '实物作品'),
-                  AppViewTab(value: 'showcase', label: '仅展示'),
-                ],
-                value: state.kind,
-                onChanged: (v) => controller.filter(kind: v),
-              ),
-              const SizedBox(height: 20, child: AppRule.vertical(gap: 25)),
+              if (commerce) ...[
+                AppViewTabs<String>(
+                  dense: true,
+                  items: const [
+                    AppViewTab(value: '', label: '所有方式'),
+                    AppViewTab(value: 'digital', label: '数字授权'),
+                    AppViewTab(value: 'physical', label: '实物作品'),
+                    AppViewTab(value: 'showcase', label: '仅展示'),
+                  ],
+                  value: state.kind,
+                  onChanged: (v) => controller.filter(kind: v),
+                ),
+                const SizedBox(height: 20, child: AppRule.vertical(gap: 25)),
+              ],
               AppPlainButton(
                 label: '收藏',
                 semanticLabel: state.savedOnly ? '只看收藏，已打开' : '只看收藏',
@@ -96,27 +100,28 @@ class _BrowseControls extends ConsumerWidget {
                     : AppColors.textSecondary,
                 onTap: () => controller.filter(savedOnly: !state.savedOnly),
               ),
-              Transform.translate(
-                offset: const Offset(AppSpace.s12, 0),
-                child: Builder(
-                  builder: (anchor) => AppPlainButton(
-                    label: _sorts[state.sort] ?? '最近发布',
-                    icon: Icons.swap_vert_rounded,
-                    semanticLabel: '排序：${_sorts[state.sort] ?? '最近发布'}',
-                    onTap: () async {
-                      final picked = await showAppMenu<String>(
-                        context: anchor,
-                        selected: state.sort,
-                        items: [
-                          for (final e in _sorts.entries)
-                            AppMenuItem(value: e.key, label: e.value),
-                        ],
-                      );
-                      if (picked != null) controller.filter(sort: picked);
-                    },
+              if (commerce)
+                Transform.translate(
+                  offset: const Offset(AppSpace.s12, 0),
+                  child: Builder(
+                    builder: (anchor) => AppPlainButton(
+                      label: _sorts[state.sort] ?? '最近发布',
+                      icon: Icons.swap_vert_rounded,
+                      semanticLabel: '排序：${_sorts[state.sort] ?? '最近发布'}',
+                      onTap: () async {
+                        final picked = await showAppMenu<String>(
+                          context: anchor,
+                          selected: state.sort,
+                          items: [
+                            for (final e in _sorts.entries)
+                              AppMenuItem(value: e.key, label: e.value),
+                          ],
+                        );
+                        if (picked != null) controller.filter(sort: picked);
+                      },
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -156,6 +161,7 @@ class _BrowseGrid extends ConsumerWidget {
     final state = ref.watch(commerceProvider);
     final controller = ref.read(commerceProvider.notifier);
     final rows = ref.watch(marketVisibleProvider);
+    final commerce = ref.watch(inAppCommerceEnabledProvider);
     final columns = wide ? 4 : 3;
     final gap = AppPageBody.tileGap(wide);
     if (state.loading && !state.loaded) {
@@ -233,7 +239,7 @@ class _BrowseGrid extends ConsumerWidget {
             return AppImageTile(
               image: MarketThumb(src: w.cover),
               title: w.title,
-              meta: marketTileMeta(w),
+              meta: marketTileMeta(w, commerce: commerce),
               onTap: () => onOpen(w),
               // 一屏里可能有好几件已收藏，状态靠实心图标表示，不用品牌紫。
               action: AppIconAction(

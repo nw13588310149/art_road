@@ -18,8 +18,10 @@ String marketPriceText(MarketListing w) =>
     : w.priceLabel;
 
 /// 网格格子的说明行：价格、交易方式、作者。仅展示的作品不再重复「仅展示」。
-String marketTileMeta(MarketListing w) =>
-    [marketPriceText(w), if (w.forSale) w.kind.label, w.author].join(' · ');
+/// 没有应用内交易（iOS 上架版）时只写科目和作者。
+String marketTileMeta(MarketListing w, {bool commerce = true}) => commerce
+    ? [marketPriceText(w), if (w.forSale) w.kind.label, w.author].join(' · ')
+    : [marketSubjectLabel(w.subject), w.author].join(' · ');
 
 /// 作品缩略图：中性灰底上完整显示整幅画，不裁，外面一圈细描边。
 /// [size] 为空时按父级宽度取正方形（网格），否则是定宽定高的方块（列表行）。

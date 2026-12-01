@@ -30,6 +30,10 @@ require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelpe
 
 flutter_ios_podfile_setup
 
+# iOS 上音频走 UIDocumentPicker（FileType.custom），不编译 MPMediaPicker，
+# 否则二进制引用媒体库 API 却没有 NSAppleMusicUsageDescription，上传会被拒。
+Pod::PICKER_AUDIO = false
+
 def patch_file_picker_ios_phpicker_group
   plugin_path = File.join(
     __dir__,

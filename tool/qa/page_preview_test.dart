@@ -31,6 +31,8 @@
 //           例如 `"--dart-define=CROP=180,430,560,300" "--dart-define=SCALE=4"`。
 //           用来放大看细节：对齐、截断、小字。读图工具会把宽于一千像素左右的图缩小，
 //           区域宽度 × SCALE 不超过 1000 最清楚。
+//   COMMERCE 设成 off 时按 iOS 上架版渲染：不显示顶栏算力和集市的价格、购买、订单
+//           与发布（inAppCommerceEnabledProvider）。App Store 截图用它。
 //
 // 产物：build/qa/preview/<LABEL>/<宽>x<高>/<身份>-<镜头>.png；带 CROP 时文件名后面
 // 多一段区域。渲染时出现的版式异常（溢出等）和步骤上的疑点（一段文字匹配到好几个
@@ -1171,6 +1173,7 @@ const _label = String.fromEnvironment('LABEL', defaultValue: 'current');
 const _scaleArg = String.fromEnvironment('SCALE', defaultValue: '2');
 const _cropArg = String.fromEnvironment('CROP');
 const _belowArg = String.fromEnvironment('BELOW');
+const _commerceArg = String.fromEnvironment('COMMERCE');
 
 const _accounts = <String, DemoAccount>{
   'student': DemoAccounts.student,
@@ -1693,6 +1696,8 @@ Future<void> _render(
   final container = ProviderContainer(
     overrides: [
       appStorageProvider.overrideWithValue(AppStorage(prefs)),
+      if (_commerceArg == 'off')
+        inAppCommerceEnabledProvider.overrideWithValue(false),
       // 与 lib/main.dart 相同：看图页带看画工具。
       imageViewerToolkitProvider.overrideWithValue(
         const ArtImageViewerToolkit(),

@@ -20,6 +20,51 @@ Future<void> settle(WidgetTester tester) async {
 
 void main() {
   setUpAll(registerDemoFixtures);
+  testWidgets('without in-app commerce the market is browse only', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'token': DemoAccounts.student.token,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await DemoStore.init();
+    await DemoStore.reset();
+    tester.view.physicalSize = const Size(950, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStorageProvider.overrideWithValue(AppStorage(prefs)),
+          inAppCommerceEnabledProvider.overrideWithValue(false),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: MarketplacePage()),
+        ),
+      ),
+    );
+    await settle(tester);
+    for (final hidden in ['我的订单', '创作者工作台', '发布作品', '数字授权', '价格从低到高']) {
+      expect(find.text(hidden), findsNothing, reason: hidden);
+    }
+    expect(find.text('发现作品'), findsNothing, reason: '只剩一个视图时不显示页签');
+    expect(find.textContaining('演示交易'), findsNothing);
+    expect(find.textContaining('¥'), findsNothing);
+    await tester.tap(find.text('午后的静物').first);
+    await settle(tester);
+    expect(find.text('收藏'), findsOneWidget);
+    expect(find.text('创作说明'), findsOneWidget);
+    expect(find.text('购买使用许可'), findsNothing);
+    expect(find.text('购买者评价'), findsNothing);
+    expect(find.textContaining('数字授权'), findsNothing);
+    expect(find.textContaining('¥'), findsNothing);
+    expect(find.textContaining('付款'), findsNothing);
+    expect(find.textContaining('演示交易'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
   for (final width in [950.0, 814.0]) {
     testWidgets(
       'checkout requires agreement and delivers only after payment at $width',

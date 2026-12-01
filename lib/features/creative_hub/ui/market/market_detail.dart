@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/providers/app_providers.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/image_gallery_viewer.dart';
 import '../../../gallery/ui/widgets/gallery_images.dart';
@@ -47,10 +48,13 @@ class MarketListingDetail extends ConsumerWidget {
     final pending = mineOrder(MarketOrderStatus.pendingPayment);
     final purchased = mineOrder(MarketOrderStatus.completed);
     final published = w.status == MarketPublication.published;
-    final manage = w.mine ? MarketListingAction.of(w) : const [];
+    final commerce = ref.watch(inAppCommerceEnabledProvider);
+    final manage = w.mine && commerce ? MarketListingAction.of(w) : const [];
 
     Widget? primary;
-    if (w.mine) {
+    if (!commerce) {
+      primary = null;
+    } else if (w.mine) {
       if (manage.contains(MarketListingAction.submit)) {
         primary = AppButton(
           label: '提交审核',
@@ -170,9 +174,10 @@ class _MarketDetailPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final w = listing;
     final published = w.status == MarketPublication.published;
+    final commerce = ref.watch(inAppCommerceEnabledProvider);
     final source = [
       marketSubjectLabel(w.subject),
-      w.kind.label,
+      if (commerce) w.kind.label,
       w.author,
       if (!published) w.status.label,
     ].join(' · ');
@@ -190,66 +195,74 @@ class _MarketDetailPanel extends ConsumerWidget {
       children: [
         Text(source, style: AppText.body13),
         const SizedBox(height: AppSpace.s12),
-        if (w.forSale) ...[
-          Text(
-            marketPriceText(w),
-            style: w.kind == MarketKind.physical && w.stock <= 0
-                ? AppText.title24
-                : AppText.displayNumber(size: 24),
-          ),
-          const SizedBox(height: AppSpace.s4),
-          if (w.kind == MarketKind.physical)
+        if (!commerce) ...[
+          MarketTextBlock(title: '创作说明', body: w.description),
+          if (w.rightsNote.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s8),
+            Text('作者权属说明：${w.rightsNote}', style: AppText.body13),
+          ],
+        ] else ...[
+          if (w.forSale) ...[
             Text(
-              '库存 ${w.stock} 件 · 运费 ${marketMoney(w.shippingCents)}\n'
-              '付款后 ${w.dispatchDays} 天内发货',
-              style: AppText.body13,
+              marketPriceText(w),
+              style: w.kind == MarketKind.physical && w.stock <= 0
+                  ? AppText.title24
+                  : AppText.displayNumber(size: 24),
             ),
-          Text(marketDemoNote, style: AppText.body13),
-        ] else
-          Text('不出售，只用于创作交流', style: AppText.body14),
-        const MarketGap(),
-        MarketTextBlock(title: terms.$1, body: terms.$2, caption: terms.$3),
-        const MarketGap(),
-        MarketTextBlock(title: '创作说明', body: w.description),
-        if (w.rightsNote.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s8),
-          Text('作者权属说明：${w.rightsNote}', style: AppText.body13),
-        ],
-        if (w.mine && w.reviewNote.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s8),
-          Text(
-            '审核反馈：${w.reviewNote}',
-            style: AppText.body13.copyWith(color: AppColors.warning),
-          ),
-        ],
-        const MarketGap(),
-        AppSectionTitle(
-          title: '购买者评价',
-          note: w.reviews.isEmpty ? '' : '${w.reviews.length} 条',
-        ),
-        const SizedBox(height: AppSpace.s8),
-        if (w.reviews.isEmpty)
-          Text('还没有购买者评价', style: AppText.body13)
-        else
-          for (final (i, r) in w.reviews.indexed) ...[
-            if (i > 0) const AppRule(),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.s12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${r['name']} · ${r['rating']} / 5',
-                    style: AppText.body14Strong,
-                  ),
-                  const SizedBox(height: AppSpace.s4),
-                  Text('${r['content']}', style: AppText.body14),
-                  const SizedBox(height: AppSpace.s4),
-                  Text('${r['time']}', style: AppText.caption12),
-                ],
+            const SizedBox(height: AppSpace.s4),
+            if (w.kind == MarketKind.physical)
+              Text(
+                '库存 ${w.stock} 件 · 运费 ${marketMoney(w.shippingCents)}\n'
+                '付款后 ${w.dispatchDays} 天内发货',
+                style: AppText.body13,
               ),
+            Text(marketDemoNote, style: AppText.body13),
+          ] else
+            Text('不出售，只用于创作交流', style: AppText.body14),
+          const MarketGap(),
+          MarketTextBlock(title: terms.$1, body: terms.$2, caption: terms.$3),
+          const MarketGap(),
+          MarketTextBlock(title: '创作说明', body: w.description),
+          if (w.rightsNote.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s8),
+            Text('作者权属说明：${w.rightsNote}', style: AppText.body13),
+          ],
+          if (w.mine && w.reviewNote.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s8),
+            Text(
+              '审核反馈：${w.reviewNote}',
+              style: AppText.body13.copyWith(color: AppColors.warning),
             ),
           ],
+          const MarketGap(),
+          AppSectionTitle(
+            title: '购买者评价',
+            note: w.reviews.isEmpty ? '' : '${w.reviews.length} 条',
+          ),
+          const SizedBox(height: AppSpace.s8),
+          if (w.reviews.isEmpty)
+            Text('还没有购买者评价', style: AppText.body13)
+          else
+            for (final (i, r) in w.reviews.indexed) ...[
+              if (i > 0) const AppRule(),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpace.s12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${r['name']} · ${r['rating']} / 5',
+                      style: AppText.body14Strong,
+                    ),
+                    const SizedBox(height: AppSpace.s4),
+                    Text('${r['content']}', style: AppText.body14),
+                    const SizedBox(height: AppSpace.s4),
+                    Text('${r['time']}', style: AppText.caption12),
+                  ],
+                ),
+              ),
+            ],
+        ],
         if (!w.mine && published) ...[
           const SizedBox(height: AppSpace.s16),
           Align(
