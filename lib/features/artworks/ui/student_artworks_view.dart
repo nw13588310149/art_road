@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,10 +11,9 @@ import '../data/artwork_rules.dart';
 import '../state/student_artworks_controller.dart';
 import 'artwork_upload_dialog.dart';
 import 'student_artwork_detail_view.dart';
-import 'widgets/artwork_widgets.dart';
-import 'widgets/artwork_marks.dart';
+import 'widgets/artwork_page_parts.dart';
 
-/// 学生「作品档案」：统计、点评小结、按月分组的作品墙，点开进入作品详情。
+/// 学生「作品档案」：页签按点评状态分，主栏是按月分组的作品，侧栏是点评小结。
 class StudentArtworksView extends ConsumerStatefulWidget {
   const StudentArtworksView({this.initialArtworkId, super.key});
 
@@ -120,297 +118,188 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
     StudentArtworksState state,
     StudentArtworksController controller,
   ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-          title: '作品档案',
-          subtitle: '记录每一张画，收好老师的每一次点评',
-          actions: [
-            AppButton(
-              label: '优秀作品墙',
-              icon: Icons.star_outline_rounded,
-              variant: AppButtonVariant.secondary,
-              size: AppButtonSize.sm,
-              onTap: () =>
-                  Navigator.of(context).pushNamed(RoutePaths.excellentArtworks),
+    final stats = state.stats;
+    return AppRefreshIndicator(
+      onRefresh: controller.refresh,
+      child: AppPageBody(
+        controller: _scrollController,
+        builder: (context, wide) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppTitleBar(
+              title: '作品档案',
+              actions: [
+                AppPlainButton(
+                  label: '优秀作品墙',
+                  onTap: () => Navigator.of(
+                    context,
+                  ).pushNamed(RoutePaths.excellentArtworks),
+                ),
+                const SizedBox(width: AppSpace.s8),
+                AppButton(
+                  label: '上传作品',
+                  icon: Icons.add_photo_alternate_outlined,
+                  onTap: _upload,
+                ),
+              ],
             ),
-            AppButton(
-              label: '上传作品',
-              icon: Icons.add_photo_alternate_outlined,
-              size: AppButtonSize.sm,
-              onTap: _upload,
+            const SizedBox(height: AppSpace.s12),
+            AppViewTabs<ArtworkStatusFilter>(
+              items: [
+                for (final filter in ArtworkStatusFilter.values)
+                  AppViewTab(
+                    value: filter,
+                    label: filter.label,
+                    count: !state.loaded
+                        ? null
+                        : switch (filter) {
+                            ArtworkStatusFilter.all => stats.total,
+                            ArtworkStatusFilter.pending => stats.pending,
+                            ArtworkStatusFilter.reviewed => stats.reviewed,
+                          },
+                  ),
+              ],
+              value: state.filter,
+              onChanged: (f) => unawaited(
+                controller.setFilter(f, revisedOnly: state.revisedOnly),
+              ),
+            ),
+            const SizedBox(height: AppSpace.s24),
+            ArtworkColumns(
+              wide: wide,
+              main: _buildWorks(state, controller, wide),
+              side: state.loaded
+                  ? _InsightsSide(
+                      insights: state.insights,
+                      showSuggestions: _showSuggestions,
+                      onToggleSuggestions: () =>
+                          setState(() => _showSuggestions = !_showSuggestions),
+                    )
+                  : const AppSkeletonText(lines: 4, lineHeight: 20),
             ),
           ],
         ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return AppRefreshIndicator(
-                onRefresh: controller.refresh,
-                child: CustomScrollView(
-                  controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpace.page,
-                        AppSpace.s4,
-                        AppSpace.page,
-                        0,
-                      ),
-                      sliver: SliverToBoxAdapter(
-                        child: state.loaded
-                            ? _StatsCard(stats: state.stats)
-                            : const AppSkeleton(
-                                height: 96,
-                                radius: AppRadius.card,
-                              ),
-                      ),
-                    ),
-                    if (state.loaded)
-                      SliverPadding(
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpace.page,
-                          AppSpace.s16,
-                          AppSpace.page,
-                          0,
-                        ),
-                        sliver: SliverToBoxAdapter(
-                          child: _InsightsCard(
-                            insights: state.insights,
-                            showSuggestions: _showSuggestions,
-                            onToggleSuggestions: () => setState(
-                              () => _showSuggestions = !_showSuggestions,
-                            ),
-                          ),
-                        ),
-                      ),
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpace.page,
-                        AppSpace.s24,
-                        AppSpace.page,
-                        0,
-                      ),
-                      sliver: SliverToBoxAdapter(
-                        child: Row(
-                          children: [
-                            AppSegmented<ArtworkStatusFilter>(
-                              segments: [
-                                for (final filter in ArtworkStatusFilter.values)
-                                  AppSegment(
-                                    value: filter,
-                                    label: filter.label,
-                                  ),
-                              ],
-                              value: state.filter,
-                              onChanged: (f) => unawaited(
-                                controller.setFilter(
-                                  f,
-                                  revisedOnly: state.revisedOnly,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpace.s8),
-                            AppChip(
-                              label: '有改画',
-                              selected: state.revisedOnly,
-                              onTap: () => unawaited(
-                                controller.setFilter(
-                                  state.filter,
-                                  revisedOnly: !state.revisedOnly,
-                                ),
-                              ),
-                            ),
-                            const Spacer(),
-                            if (state.loaded &&
-                                !state.loadingList &&
-                                !state.listFailed)
-                              Text(
-                                '共 ${state.total} 件',
-                                style: AppText.caption12,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    ..._gridSlivers(
-                      state,
-                      controller,
-                      constraints.maxWidth - AppSpace.page * 2,
-                    ),
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: AppSpace.s32),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+      ),
     );
   }
 
-  List<Widget> _gridSlivers(
+  Widget _buildWorks(
     StudentArtworksState state,
     StudentArtworksController controller,
-    double width,
+    bool wide,
   ) {
-    const spacing = AppSpace.s16;
-    final columns = math.max(2, ((width + spacing) / (200 + spacing)).floor());
-    final cardWidth = (width - spacing * (columns - 1)) / columns;
-    final extent = cardWidth * 3 / 4 + _ArtworkCard.infoHeight;
-    SliverGridDelegate grid() => SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: columns,
-      mainAxisSpacing: spacing,
-      crossAxisSpacing: spacing,
-      mainAxisExtent: extent,
+    final gap = AppPageBody.tileGap(wide);
+    const columns = 3;
+    final revisedTabs = AppViewTabs<bool>(
+      dense: true,
+      items: const [
+        AppViewTab(value: false, label: '所有作品'),
+        AppViewTab(value: true, label: '有改画'),
+      ],
+      value: state.revisedOnly,
+      onChanged: (revised) =>
+          unawaited(controller.setFilter(state.filter, revisedOnly: revised)),
     );
 
     if (state.items.isEmpty) {
       if (!state.loaded || state.loadingList) {
-        return [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.page,
-              AppSpace.s16,
-              AppSpace.page,
-              0,
-            ),
-            sliver: SliverGrid(
-              gridDelegate: grid(),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) => const AppSkeleton(
-                  height: double.infinity,
-                  radius: AppRadius.card,
-                ),
-                childCount: columns,
+        return AppTileGrid(
+          columns: columns,
+          gap: gap,
+          children: [
+            for (var i = 0; i < columns; i++)
+              const AspectRatio(
+                aspectRatio: 1,
+                child: AppSkeleton(height: double.infinity, radius: 6),
               ),
-            ),
-          ),
-        ];
+          ],
+        );
       }
       if (state.listFailed) {
-        return [
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 240,
-              child: AppErrorState(
-                title: '作品加载失败',
-                description: '请检查网络后重试',
-                onRetry: controller.refresh,
-              ),
-            ),
+        return Padding(
+          padding: const EdgeInsets.only(top: 40),
+          child: AppErrorState(
+            title: '作品加载失败',
+            description: '请检查网络后重试',
+            onRetry: controller.refresh,
           ),
-        ];
+        );
       }
-      final canUpload = state.filter != ArtworkStatusFilter.reviewed;
-      return [
-        SliverToBoxAdapter(
-          child: SizedBox(
-            height: 240,
+      final canUpload =
+          state.filter != ArtworkStatusFilter.reviewed && !state.revisedOnly;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (state.revisedOnly)
+            Align(alignment: Alignment.centerRight, child: revisedTabs),
+          Padding(
+            padding: const EdgeInsets.only(top: 40, bottom: 24),
             child: AppEmptyState(
               icon: Icons.photo_library_outlined,
-              title: switch (state.filter) {
-                ArtworkStatusFilter.all => '还没有作品',
-                ArtworkStatusFilter.pending => '没有待点评的作品',
-                ArtworkStatusFilter.reviewed => '还没有完成点评的作品',
-              },
-              description: switch (state.filter) {
-                ArtworkStatusFilter.all => '把日常作品拍照上传，老师会逐一点评',
-                ArtworkStatusFilter.pending => '上传的作品在老师点评完成前会出现在这里',
-                ArtworkStatusFilter.reviewed => '全部老师点评完成后，作品会出现在这里',
-              },
+              title: state.revisedOnly
+                  ? '还没有改画重交的作品'
+                  : switch (state.filter) {
+                      ArtworkStatusFilter.all => '还没有作品',
+                      ArtworkStatusFilter.pending => '没有待点评的作品',
+                      ArtworkStatusFilter.reviewed => '还没有完成点评的作品',
+                    },
+              description: state.revisedOnly
+                  ? '老师点评后，在作品详情里点「改画重交」，新版本会出现在这里'
+                  : switch (state.filter) {
+                      ArtworkStatusFilter.all => '把日常作品拍照上传，老师会逐一点评',
+                      ArtworkStatusFilter.pending => '上传的作品在老师点评完成前会出现在这里',
+                      ArtworkStatusFilter.reviewed => '全部老师点评完成后，作品会出现在这里',
+                    },
               actionLabel: canUpload ? '上传作品' : null,
               onAction: canUpload ? _upload : null,
             ),
           ),
-        ),
-      ];
+        ],
+      );
     }
 
     final groups = ArtworkRules.groupByMonth(
       state.items,
       (item) => item.drawingDate,
     );
-    return [
-      for (final (month, works) in groups) ...[
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.page,
-            AppSpace.s20,
-            AppSpace.page,
-            AppSpace.s12,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, (month, works)) in groups.indexed) ...[
+          if (index > 0) const SizedBox(height: AppSpace.s32),
+          AppSectionTitle(
+            title: ArtworkRules.monthLabel(month),
+            note: '${works.length} 件',
+            trailing: index == 0 ? revisedTabs : null,
           ),
-          sliver: SliverToBoxAdapter(
-            child: AppSectionHeader(
-              title: ArtworkRules.monthLabel(month),
-              trailing: Text('${works.length} 件', style: AppText.caption12),
-            ),
+          const SizedBox(height: AppSpace.s12),
+          AppTileGrid(
+            columns: columns,
+            gap: gap,
+            children: [
+              for (final item in works)
+                AppImageTile(
+                  image: ArtworkThumb(url: item.coverUrl),
+                  title: item.title,
+                  meta: ArtworkCaption.forStudent(item),
+                  onTap: () => _openDetail(item.id),
+                ),
+            ],
           ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.page),
-          sliver: SliverGrid(
-            gridDelegate: grid(),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) => _ArtworkCard(
-                item: works[index],
-                onTap: () => _openDetail(works[index].id),
-              ),
-              childCount: works.length,
-            ),
-          ),
-        ),
-      ],
-      if (state.loadingMore)
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: AppSpace.s16),
-            child: Center(child: AppLoadingIndicator(size: 30)),
-          ),
-        ),
-    ];
-  }
-}
-
-class _StatsCard extends StatelessWidget {
-  const _StatsCard({required this.stats});
-
-  final ArtworkStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = [
-      ('累计作品', stats.total),
-      ('已点评', stats.reviewed),
-      ('待点评', stats.pending),
-    ];
-    return AppCard(
-      child: Row(
-        children: [
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) const SizedBox(width: AppSpace.s12),
-            Expanded(
-              child: AppStatTile(
-                label: items[i].$1,
-                value: '${items[i].$2}',
-                unit: '件',
-                boxed: true,
-              ),
-            ),
-          ],
         ],
-      ),
+        const SizedBox(height: AppSpace.s24),
+        if (state.loadingMore)
+          const Center(child: AppLoadingIndicator(size: 30))
+        else if (!state.hasMore)
+          Text('已显示全部 ${state.items.length} 件', style: AppText.caption12),
+      ],
     );
   }
 }
 
-/// 点评小结：只统计全部老师点评完成的日常作品；问题与亮点分开展示。
-class _InsightsCard extends StatelessWidget {
-  const _InsightsCard({
+/// 点评小结：只统计全部老师点评完成的日常作品；问题与亮点分开列。
+class _InsightsSide extends StatelessWidget {
+  const _InsightsSide({
     required this.insights,
     required this.showSuggestions,
     required this.onToggleSuggestions,
@@ -432,118 +321,79 @@ class _InsightsCard extends StatelessWidget {
         if (ArtworkRules.isHighlightTag(tag.color, positive: tag.positive)) tag,
     ];
     final hasData = insights.reviewedCount > 0;
-    return AppCard(
-      title: '点评小结',
-      subtitle: hasData ? '基于 ${insights.reviewedCount} 件已点评的日常作品' : null,
-      trailing: hasData && insights.suggestions.isNotEmpty
-          ? AppButton(
-              label: showSuggestions ? '收起练习建议' : '查看练习建议',
-              icon: showSuggestions
-                  ? Icons.expand_less_rounded
-                  : Icons.expand_more_rounded,
-              variant: AppButtonVariant.text,
-              size: AppButtonSize.sm,
-              onTap: onToggleSuggestions,
-            )
-          : null,
-      child: !hasData
-          ? Text(
-              '老师点评后，这里会汇总你常出现的问题和做得好的地方，并推荐对应的范画、教程与工具',
-              style: AppText.body13.copyWith(color: AppColors.textTertiary),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Wrap(
-                  spacing: AppSpace.s24,
-                  runSpacing: AppSpace.s8,
-                  children: [
-                    if (insights.averageScore != null)
-                      _MetaItem(
-                        label: '平均分',
-                        value:
-                            '${ArtworkRules.displayScore(insights.averageScore)} 分',
-                      ),
-                    if (insights.bestSubject.isNotEmpty)
-                      _MetaItem(label: '得分最高科目', value: insights.bestSubject),
-                    if (insights.weakestSubject.isNotEmpty)
-                      _MetaItem(label: '有待加强', value: insights.weakestSubject),
-                  ],
-                ),
-                if (problems.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.s16),
-                  _TagGroup(label: '高频问题', tags: problems),
-                ],
-                if (highlights.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.s12),
-                  _TagGroup(label: '做得好的地方', tags: highlights),
-                ],
-                if (showSuggestions && insights.suggestions.isNotEmpty) ...[
-                  const SizedBox(height: AppSpace.s16),
-                  for (var i = 0; i < insights.suggestions.length; i++) ...[
-                    if (i > 0) const SizedBox(height: AppSpace.s8),
-                    _SuggestionRow(suggestion: insights.suggestions[i]),
-                  ],
-                ],
-              ],
-            ),
-    );
-  }
-}
-
-class _MetaItem extends StatelessWidget {
-  const _MetaItem({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Text.rich(
-      TextSpan(
-        children: [
-          TextSpan(text: '$label  ', style: AppText.caption12),
-          TextSpan(text: value, style: AppText.body14Strong),
-        ],
-      ),
-    );
-  }
-}
-
-class _TagGroup extends StatelessWidget {
-  const _TagGroup({required this.label, required this.tags});
-
-  final String label;
-  final List<ArtworkInsightTag> tags;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final average = insights.averageScore;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          width: 88,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(label, style: AppText.caption12),
-          ),
+        const AppSectionTitle(title: '点评小结'),
+        Text(
+          hasData
+              ? '基于 ${insights.reviewedCount} 件已点评的日常作品'
+              : '老师点评后，这里会汇总你常出现的问题和做得好的地方，并推荐对应的范画、教程与工具',
+          style: AppText.caption12,
         ),
-        Expanded(
-          child: Wrap(
-            spacing: AppSpace.s8,
-            runSpacing: AppSpace.s8,
-            children: [
-              for (final tag in tags)
-                ArtworkReviewTag(
-                  name: tag.name,
-                  color: tag.color,
-                  positive: tag.positive,
-                  count: tag.count,
-                  tooltip: tag.explanation,
+        if (hasData) ...[
+          const SizedBox(height: AppSpace.s8),
+          if (average != null) ...[
+            const AppRule(),
+            AppStatRow(
+              label: '平均分',
+              value: ArtworkRules.displayScore(average),
+              unit: '分',
+            ),
+          ],
+          if (insights.bestSubject.isNotEmpty) ...[
+            const AppRule(),
+            ArtworkSideRow(label: '得分最高科目', value: insights.bestSubject),
+          ],
+          if (insights.weakestSubject.isNotEmpty) ...[
+            const AppRule(),
+            ArtworkSideRow(label: '有待加强', value: insights.weakestSubject),
+          ],
+          if (problems.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s24),
+            const AppSectionTitle(title: '高频问题', note: '出现次数'),
+            const SizedBox(height: AppSpace.s4),
+            for (final tag in problems)
+              ArtworkSideRow(
+                label: tag.name,
+                value: '${tag.count} 次',
+                tooltip: tag.explanation,
+              ),
+          ],
+          if (highlights.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s24),
+            const AppSectionTitle(title: '做得好的地方'),
+            const SizedBox(height: AppSpace.s4),
+            for (final tag in highlights)
+              ArtworkSideRow(
+                label: tag.name,
+                value: '${tag.count} 次',
+                tooltip: tag.explanation,
+              ),
+          ],
+          if (insights.suggestions.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s12),
+            Transform.translate(
+              offset: const Offset(-AppSpace.s12, 0),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AppPlainButton(
+                  label: showSuggestions ? '收起练习建议' : '查看练习建议',
+                  icon: showSuggestions
+                      ? Icons.expand_less_rounded
+                      : Icons.expand_more_rounded,
+                  onTap: onToggleSuggestions,
                 ),
-            ],
-          ),
-        ),
+              ),
+            ),
+            if (showSuggestions)
+              for (final suggestion in insights.suggestions) ...[
+                const AppRule(),
+                _SuggestionRow(suggestion: suggestion),
+              ],
+          ],
+        ],
       ],
     );
   }
@@ -561,212 +411,48 @@ class _SuggestionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = suggestion;
-    final label = AppTag(label: s.tag, tone: AppTone.warning);
-    final text = Text(
-      s.text,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: AppText.body13,
-    );
-    final actions = Wrap(
-      spacing: AppSpace.s4,
-      children: [
-        AppButton(
-          label: '看范画',
-          icon: Icons.photo_library_outlined,
-          variant: AppButtonVariant.text,
-          size: AppButtonSize.sm,
-          onTap: () => _open(context, RoutePaths.gallery, <String, dynamic>{
-            'subject': s.gallerySubject,
-            'keyword': s.galleryKeyword,
-          }),
-        ),
-        AppButton(
-          label: '看教程',
-          icon: Icons.play_circle_outline_rounded,
-          variant: AppButtonVariant.text,
-          size: AppButtonSize.sm,
-          onTap: () => _open(
-            context,
-            RoutePaths.videoTutorial,
-            <String, dynamic>{'keyword': s.galleryKeyword},
-          ),
-        ),
-        if (s.tool.isNotEmpty)
-          AppButton(
-            label: s.tool,
-            icon: Icons.handyman_outlined,
-            variant: AppButtonVariant.text,
-            size: AppButtonSize.sm,
-            onTap: () => _open(
-              context,
-              RoutePaths.artToolbox,
-              <String, dynamic>{'tool': s.tool},
-            ),
-          ),
-      ],
-    );
-    return AppCard(
-      color: AppColors.surfaceSubtle,
-      bordered: false,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.s12,
-        vertical: AppSpace.s8,
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 640) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    label,
-                    const SizedBox(width: AppSpace.s8),
-                    Expanded(child: text),
-                  ],
-                ),
-                actions,
-              ],
-            );
-          }
-          return Row(
-            children: [
-              label,
-              const SizedBox(width: AppSpace.s12),
-              Expanded(child: text),
-              const SizedBox(width: AppSpace.s12),
-              actions,
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _ArtworkCard extends StatelessWidget {
-  const _ArtworkCard({required this.item, required this.onTap});
-
-  /// 封面以下信息区的固定高度。
-  static const infoHeight = 78.0;
-
-  final ArtworkSummary item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: EdgeInsets.zero,
-      onTap: onTap,
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.s12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AspectRatio(
-            aspectRatio: 4 / 3,
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppRadius.card - 1),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AppImage(src: item.coverUrl),
-                  ArtworkStatusCornerBadge(reviewed: item.reviewed),
-                  if (item.versionCount > 1 || item.imageCount > 1)
-                    Positioned(
-                      right: AppSpace.s8,
-                      bottom: AppSpace.s8,
-                      child: ArtworkCoverPill(
-                        item.versionCount > 1
-                            ? '共 ${item.versionCount} 版'
-                            : '${item.imageCount} 张',
-                      ),
-                    ),
-                  if (artworkMarkTags(item).isNotEmpty)
-                    Positioned(
-                      left: AppSpace.s8,
-                      right: AppSpace.s8,
-                      bottom: AppSpace.s8,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 54),
-                        child: Wrap(
-                          spacing: AppSpace.s4,
-                          runSpacing: AppSpace.s4,
-                          children: artworkMarkTags(item),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpace.s12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.body14Strong,
+          Text(s.tag, style: AppText.body14Strong),
+          const SizedBox(height: 2),
+          Text(s.text, style: AppText.body13),
+          Transform.translate(
+            offset: const Offset(-AppSpace.s12, 0),
+            child: Wrap(
+              children: [
+                AppPlainButton(
+                  label: '看范画',
+                  onTap: () =>
+                      _open(context, RoutePaths.gallery, <String, dynamic>{
+                        'subject': s.gallerySubject,
+                        'keyword': s.galleryKeyword,
+                      }),
+                ),
+                AppPlainButton(
+                  label: '看教程',
+                  onTap: () => _open(
+                    context,
+                    RoutePaths.videoTutorial,
+                    <String, dynamic>{'keyword': s.galleryKeyword},
                   ),
-                  Row(
-                    children: [
-                      ArtworkSubjectTag(subject: item.subject),
-                      const SizedBox(width: AppSpace.s8),
-                      Expanded(
-                        child: Text(
-                          ArtworkRules.dateText(item.drawingDate),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.caption12,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.s4),
-                      _CardScore(item: item),
-                    ],
+                ),
+                if (s.tool.isNotEmpty)
+                  AppPlainButton(
+                    label: s.tool,
+                    onTap: () => _open(
+                      context,
+                      RoutePaths.artToolbox,
+                      <String, dynamic>{'tool': s.tool},
+                    ),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _CardScore extends StatelessWidget {
-  const _CardScore({required this.item});
-
-  final ArtworkSummary item;
-
-  @override
-  Widget build(BuildContext context) {
-    final score = item.finalScore;
-    if (item.reviewed && score != null) {
-      return Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(
-              text: ArtworkRules.displayScore(score),
-              style: AppText.number(size: 16),
-            ),
-            TextSpan(text: ' 分', style: AppText.caption12),
-          ],
-        ),
-      );
-    }
-    if (item.reviewed) {
-      return Text('看评语', style: AppText.caption12);
-    }
-    return Text(
-      '${item.reviewedCount}/${item.teacherCount} 位已评',
-      style: AppText.caption12,
     );
   }
 }
