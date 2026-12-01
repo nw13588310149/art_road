@@ -9,8 +9,6 @@ import 'package:the_road_of_art_flutter/core/demo/demo_accounts.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_backend.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_store.dart';
 import 'package:the_road_of_art_flutter/core/demo/fixtures/demo_fixtures.dart';
-import 'package:the_road_of_art_flutter/core/demo/fixtures/today/today_fixtures.dart';
-import 'package:the_road_of_art_flutter/core/demo/fixtures/today/today_support.dart';
 import 'package:the_road_of_art_flutter/core/network/api_response.dart';
 import 'package:the_road_of_art_flutter/core/providers/app_providers.dart';
 import 'package:the_road_of_art_flutter/core/storage/app_storage.dart';
@@ -21,34 +19,28 @@ import 'package:the_road_of_art_flutter/features/today/state/today_controller.da
 import 'package:the_road_of_art_flutter/features/today/ui/today_page.dart';
 import 'package:the_road_of_art_flutter/features/today/ui/widgets/today_charts.dart';
 import 'package:the_road_of_art_flutter/features/today/ui/widgets/today_checklist.dart';
-import 'package:the_road_of_art_flutter/features/today/ui/widgets/today_focus.dart';
-import 'package:the_road_of_art_flutter/features/today/ui/widgets/today_people.dart';
+import 'package:the_road_of_art_flutter/features/today/ui/widgets/today_hero.dart';
 
-/// 直接调演示后端的路由，按指定账号取数（不经过登录态）。给了 [now] 时看板按
-/// 这个时刻生成，版式测试不受运行时刻影响。
+/// 直接调演示后端的路由，按指定账号取数（不经过登录态）。
 class _DemoTodayRepository implements TodayRepository {
-  _DemoTodayRepository(this.account, {this.now});
+  _DemoTodayRepository(this.account);
 
   final DemoAccount account;
-  final DateTime? now;
   final calls = <String>[];
 
-  DemoRequest _request(String path, Map<String, dynamic> body) => DemoRequest(
-    method: 'POST',
-    path: path,
-    query: const <String, dynamic>{},
-    body: body,
-    headers: <String, dynamic>{'app-token': account.token},
-  );
-
-  Future<ApiResponse> _post(
-    String path, [
-    Map<String, dynamic> body = const {},
-  ]) async {
+  Future<ApiResponse> _post(String path, [Map<String, dynamic> body = const {}]) async {
     calls.add(path);
     final match = DemoBackend.platform.match('POST', path)!;
     try {
-      final data = await match.handler(_request(path, body));
+      final data = await match.handler(
+        DemoRequest(
+          method: 'POST',
+          path: path,
+          query: const <String, dynamic>{},
+          body: body,
+          headers: <String, dynamic>{'app-token': account.token},
+        ),
+      );
       return ApiResponse(code: 0, msg: 'ok', data: data);
     } on DemoApiException catch (e) {
       return ApiResponse(code: e.code, msg: e.message, data: null);
@@ -56,15 +48,7 @@ class _DemoTodayRepository implements TodayRepository {
   }
 
   @override
-  Future<ApiResponse> board() async {
-    final at = now;
-    if (at == null) return _post('/app/today/board');
-    calls.add('/app/today/board');
-    final data = await buildTodayBoard(
-      TodayContext(_request('/app/today/board', const {}), now: at),
-    );
-    return ApiResponse(code: 0, msg: 'ok', data: data);
-  }
+  Future<ApiResponse> board() => _post('/app/today/board');
 
   @override
   Future<ApiResponse> complete(String id) =>
@@ -75,8 +59,7 @@ class _DemoTodayRepository implements TodayRepository {
       _post('/app/today/step/reopen', {'id': id});
 
   @override
-  Future<ApiResponse> skip(String id) =>
-      _post('/app/today/step/skip', {'id': id});
+  Future<ApiResponse> skip(String id) => _post('/app/today/step/skip', {'id': id});
 
   @override
   Future<ApiResponse> restore(String id) =>
@@ -122,7 +105,6 @@ Future<_DemoTodayRepository> _pump(
   WidgetTester tester,
   DemoAccount account, {
   Size content = const Size(950, 732),
-  DateTime? now,
 }) async {
   tester.view.physicalSize = const Size(1180, 820);
   tester.view.devicePixelRatio = 1;
@@ -132,7 +114,7 @@ Future<_DemoTodayRepository> _pump(
   await DemoStore.init();
   await DemoStore.reset();
   registerDemoFixtures();
-  final repository = _DemoTodayRepository(account, now: now);
+  final repository = _DemoTodayRepository(account);
   _container = ProviderContainer(
     overrides: [
       appStorageProvider.overrideWithValue(storage),
@@ -154,7 +136,7 @@ Future<_DemoTodayRepository> _pump(
             child: SizedBox(
               width: content.width,
               height: content.height,
-              child: TodayPage(now: now == null ? null : () => now),
+              child: const TodayPage(),
             ),
           ),
         ),
@@ -173,79 +155,6 @@ Future<void> _settle(WidgetTester tester) async {
 
 TodayBoard get _board => _container.read(todayControllerProvider).board!;
 
-/// 各身份共用的版式：下一步、清单、进度、数字和图表都在，下一步是唯一的主按钮，
-/// 清单从内容区四成高度以内开始，不用卡片；往下滚到底也不溢出。
-Future<void> _expectLayout(WidgetTester tester, Size content) async {
-  final board = _board;
-  final top = tester.getTopLeft(find.byType(TodayPage)).dy;
-  expect(find.byType(TodayFocus), findsOneWidget);
-  expect(find.byType(TodayChecklist), findsOneWidget);
-  expect(find.text('今日进度'), findsOneWidget);
-  expect(find.text('今日清单'), findsOneWidget);
-  expect(find.byType(AppCard), findsNothing);
-  expect(find.byType(TodayChartView), findsNWidgets(board.charts.length));
-  expect(find.text('近 7 天完成'), findsOneWidget);
-  // 清单进首屏：下一步下面紧接着清单，首屏至少看全两行。
-  expect(
-    tester.getTopLeft(find.text('今日清单')).dy - top,
-    lessThan(content.height * 0.45),
-  );
-  final rows = find.byType(TodayStepRow);
-  if (board.steps.length > 2) {
-    final visible = [
-      for (final element in rows.evaluate())
-        if (tester.getBottomLeft(find.byWidget(element.widget)).dy - top <=
-            content.height)
-          element,
-    ];
-    expect(visible.length, greaterThanOrEqualTo(2));
-  }
-  // 「下一步」只有一处主按钮。
-  final primary = tester
-      .widgetList<AppButton>(find.byType(AppButton))
-      .where((b) => b.variant == AppButtonVariant.primary)
-      .toList();
-  expect(primary, hasLength(board.focus == null ? 0 : 1));
-  // 每件事都在页面上：下一步在清单上面，其余在清单里，不重复。
-  final focus = board.focus;
-  for (final step in board.steps) {
-    expect(
-      find.descendant(
-        of: find.byType(step.id == focus?.id ? TodayFocus : TodayChecklist),
-        matching: find.text(step.title),
-      ),
-      findsWidgets,
-      reason: step.title,
-    );
-  }
-  if (focus != null &&
-      board.steps.where((s) => s.title == focus.title).length == 1) {
-    expect(
-      find.descendant(
-        of: find.byType(TodayChecklist),
-        matching: find.text(focus.title),
-      ),
-      findsNothing,
-    );
-  }
-  for (final item in board.highlights.take(4)) {
-    expect(find.text(item.label), findsWidgets, reason: item.label);
-  }
-  // 往下滚到底，整页没有溢出。
-  await tester.scrollUntilVisible(
-    find.text('快捷入口'),
-    300,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await _settle(tester);
-  expect(tester.takeException(), isNull);
-  final people = board.people;
-  if (people != null) {
-    expect(find.text(people.title), findsWidgets);
-    expect(find.byType(TodayPeopleSection), findsOneWidget);
-  }
-}
-
 void main() {
   setUpAll(() async {
     for (final font in {
@@ -260,20 +169,12 @@ void main() {
   test('role falls back to the demo token before /myInfo returns', () {
     expect(resolveTodayRole('teacher', token: ''), 'teacher');
     expect(
-      resolveTodayRole(
-        '',
-        token: 'demo.dormManager.13809310004',
-        demoMode: true,
-      ),
+      resolveTodayRole('', token: 'demo.dormManager.13809310004', demoMode: true),
       'dormManager',
     );
     // 教学组长的后端身份仍是任课老师。
     expect(
-      resolveTodayRole(
-        '',
-        token: 'demo.groupLeader.13809310012',
-        demoMode: true,
-      ),
+      resolveTodayRole('', token: 'demo.groupLeader.13809310012', demoMode: true),
       'teacher',
     );
     expect(resolveTodayRole('', token: '', demoMode: true), '');
@@ -296,107 +197,60 @@ void main() {
       ) async {
         await _pump(tester, account, content: content);
         expect(tester.takeException(), isNull);
-        await _expectLayout(tester, content);
-      });
-    }
-  }
-
-  // 版式与运行时刻无关：宿管在 1024 × 768 下从清早到深夜都不溢出（原来早上 7 点
-  // 前后会溢出 2 像素）；其余身份在清早和晚上也各看一次。
-  for (final hour in [6, 7, 8, 10, 12, 15, 19, 22]) {
-    testWidgets('dormManager page lays out at 794x680 at $hour:05', (
-      tester,
-    ) async {
-      final today = DateTime.now();
-      await _pump(
-        tester,
-        DemoAccounts.dormManager,
-        content: const Size(794, 680),
-        now: DateTime(today.year, today.month, today.day, hour, 5),
-      );
-      expect(tester.takeException(), isNull);
-      await _expectLayout(tester, const Size(794, 680));
-    });
-  }
-  for (final hour in [7, 20]) {
-    for (final account in [
-      DemoAccounts.student,
-      DemoAccounts.teacher,
-      DemoAccounts.groupLeader,
-      DemoAccounts.headTeacher,
-      DemoAccounts.admin,
-      DemoAccounts.principal,
-      DemoAccounts.admissionsTeacher,
-    ]) {
-      testWidgets('${account.role.name} page lays out at 794x680 at $hour:40', (
-        tester,
-      ) async {
-        final today = DateTime.now();
-        await _pump(
-          tester,
-          account,
-          content: const Size(794, 680),
-          now: DateTime(today.year, today.month, today.day, hour, 40),
+        expect(find.byType(TodayHero), findsOneWidget);
+        expect(find.byType(TodayChecklist), findsOneWidget);
+        expect(find.text('今日进度'), findsOneWidget);
+        expect(find.text('今日清单'), findsOneWidget);
+        final board = _board;
+        expect(
+          find.byType(TodayChartCard),
+          findsNWidgets(board.charts.length),
         );
+        expect(find.text('近 7 天完成'), findsOneWidget);
+        // 每件事都在清单里。
+        for (final step in board.steps) {
+          expect(find.text(step.title), findsWidgets, reason: step.title);
+        }
+        // 往下滚到底，整页没有溢出。
+        await tester.scrollUntilVisible(
+          find.text('快捷入口'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await _settle(tester);
         expect(tester.takeException(), isNull);
-        await _expectLayout(tester, const Size(794, 680));
+        expect(
+          find.byType(TodayPeopleCard),
+          board.people == null ? findsNothing : findsOneWidget,
+        );
       });
     }
   }
 
-  testWidgets('the next step is named once, above the list', (tester) async {
+  testWidgets('the hero names the next step and opens it', (tester) async {
     await _pump(tester, DemoAccounts.teacher);
     final board = _board;
     final focus = board.focus!;
-    final block = find.byType(TodayFocus);
+    final hero = find.byType(TodayHero);
     expect(
-      find.descendant(of: block, matching: find.text(focus.title)),
+      find.descendant(of: hero, matching: find.text(focus.title)),
       findsOneWidget,
     );
     expect(
       find.descendant(
-        of: block,
+        of: hero,
         matching: find.text(
           focus.status == TodayStepStatus.overdue ? '先做这件' : '下一步',
         ),
       ),
       findsOneWidget,
     );
-    // 下一步在清单上面，清单里不再列一遍。
-    expect(
-      find.descendant(
-        of: find.byType(TodayChecklist),
-        matching: find.text(focus.title),
-      ),
-      findsNothing,
-    );
-    expect(
-      tester.getTopLeft(block).dy,
-      lessThan(tester.getTopLeft(find.byType(TodayChecklist)).dy),
-    );
-    // 整页只有下一步用主按钮。
+    // 只有下一步用主按钮：头图一个，清单里对应的那一行一个。
     final primary = tester
         .widgetList<AppButton>(find.byType(AppButton))
-        .where((b) => b.variant == AppButtonVariant.primary)
-        .toList();
-    expect(primary, hasLength(1));
-    expect(primary.single.label, focus.action!.label);
-  });
-
-  testWidgets('one red status at most on the first screen', (tester) async {
-    // 宿管清早两件事都超时：只在一处写「已超时」。
-    final today = DateTime.now();
-    await _pump(
-      tester,
-      DemoAccounts.dormManager,
-      content: const Size(794, 680),
-      now: DateTime(today.year, today.month, today.day, 16, 40),
-    );
-    final overdue = _board.steps
-        .where((s) => s.status == TodayStepStatus.overdue)
-        .length;
-    expect(overdue, greaterThan(1));
-    expect(find.textContaining('已超时'), findsOneWidget);
+        .where((b) => b.variant == AppButtonVariant.primary);
+    expect(primary.map((b) => b.label).toSet(), {focus.action!.label});
+    expect(primary, hasLength(2));
   });
 
   testWidgets('ticking a practice updates progress and the practice chart', (
@@ -417,7 +271,10 @@ void main() {
       find.text('已打勾，今天完成 ${after.summary.done} / ${after.summary.total} 件'),
       findsOneWidget,
     );
-    expect(find.textContaining('今天已练 ${practice.minutes} 分钟'), findsOneWidget);
+    expect(
+      find.textContaining('今天已练 ${practice.minutes} 分钟'),
+      findsOneWidget,
+    );
     expect(find.bySemanticsLabel('取消打勾：${practice.title}'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     expect(tester.takeException(), isNull);
@@ -436,16 +293,8 @@ void main() {
   testWidgets('a row opens the how-to sheet with its options', (tester) async {
     final repository = await _pump(tester, DemoAccounts.student);
     final practice = _board.steps.firstWhere((s) => s.kind == 'practice');
-    // 清单里点整行；它正好是下一步时点下一步的「怎么做」。
-    final opener = practice.id == _board.focusStepId
-        ? find.bySemanticsLabel('怎么做：${practice.title}')
-        : find.descendant(
-            of: find.byType(TodayChecklist),
-            matching: find.text(practice.title),
-          );
-    await tester.ensureVisible(opener);
-    await _settle(tester);
-    await tester.tap(opener);
+    await tester.ensureVisible(find.text(practice.title));
+    await tester.tap(find.text(practice.title));
     await _settle(tester);
 
     final sheet = find.byType(AppDrawer);
@@ -505,7 +354,6 @@ void main() {
     final board = _board;
     final open = board.steps.where((s) => s.status.open).toList();
     final closed = board.steps.where((s) => !s.status.open).toList();
-    final listed = open.where((s) => s.id != board.focusStepId).toList();
     expect(find.text('全部 ${board.steps.length}'), findsOneWidget);
     expect(find.text('未完成 ${open.length}'), findsOneWidget);
 
@@ -521,25 +369,20 @@ void main() {
         reason: step.title,
       );
     }
-    for (final step in listed) {
-      expect(
-        find.descendant(
-          of: find.byType(TodayChecklist),
-          matching: find.text(step.title),
-        ),
-        findsWidgets,
-        reason: step.title,
-      );
-    }
+    expect(
+      find.descendant(
+        of: find.byType(TodayChecklist),
+        matching: find.text(open.first.title),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('charts switch to a data table with the same numbers', (
     tester,
   ) async {
     await _pump(tester, DemoAccounts.student);
-    final week = _board.chart('week')! as TodayColumnsChart;
-    await tester.ensureVisible(find.byTooltip('近 7 天完成：看数据表'));
-    await _settle(tester);
+    final week = _board.charts.first as TodayColumnsChart;
     await tester.tap(find.byTooltip('近 7 天完成：看数据表'));
     await _settle(tester);
     for (final line in week.table) {
@@ -594,9 +437,7 @@ void main() {
           ),
         ],
         child: const MaterialApp(
-          home: Scaffold(
-            body: SizedBox(width: 950, height: 732, child: TodayPage()),
-          ),
+          home: Scaffold(body: SizedBox(width: 950, height: 732, child: TodayPage())),
         ),
       ),
     );

@@ -2,84 +2,42 @@ import 'dart:math' as math;
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/ui/ui.dart';
 import '../../data/today_models.dart';
-import '../today_select.dart';
 import '../today_style.dart';
 
-/// 侧栏里的图表：一张一节，中间用细线隔开，不包卡片。
+/// 一张图表卡片：标题、图、一句结论和一个去处。
 ///
-/// 「近 7 天完成」是回顾，排在和今天直接相关的图后面。每张图各自订阅自己的内容，
-/// 一张图的数变了只重建那一张。
-class TodayCharts extends ConsumerWidget {
-  const TodayCharts({required this.onOpen, super.key});
+/// 柱状图和折线图可以切到数据表，数值不靠点按才能看到；每张图都有给读屏用的
+/// 文字版。图表不做动画。
+class TodayChartCard extends StatefulWidget {
+  const TodayChartCard({required this.chart, required this.onOpen, super.key});
 
+  final TodayChart chart;
   final ValueChanged<TodayAction> onOpen;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ids =
-        ref
-            .watch(
-              todayBoardSlice(
-                (board) => [
-                  for (final chart in board.charts)
-                    if (chart.id != 'week') chart.id,
-                  for (final chart in board.charts)
-                    if (chart.id == 'week') chart.id,
-                ],
-                (a, b) => a.join('|') == b.join('|'),
-              ),
-            )
-            ?.value ??
-        const <String>[];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final id in ids)
-          TodayChartView(key: ValueKey(id), id: id, onOpen: onOpen),
-      ],
-    );
-  }
+  State<TodayChartCard> createState() => _TodayChartCardState();
 }
 
-/// 一张图：标题和口径、结论数字、图（可切到数据表）、一句结论和一个去处。
-///
-/// 柱状图和折线图可以切到数据表；每张图都有给读屏用的文字版。图表不做动画。
-class TodayChartView extends ConsumerStatefulWidget {
-  const TodayChartView({required this.id, required this.onOpen, super.key});
-
-  final String id;
-  final ValueChanged<TodayAction> onOpen;
-
-  @override
-  ConsumerState<TodayChartView> createState() => _TodayChartViewState();
-}
-
-class _TodayChartViewState extends ConsumerState<TodayChartView> {
+class _TodayChartCardState extends State<TodayChartCard> {
   bool _table = false;
 
   @override
   Widget build(BuildContext context) {
-    final chart = ref
-        .watch(
-          todayBoardSlice<TodayChart?>(
-            (board) => board.chart(widget.id),
-            (a, b) => a == null || b == null ? a == b : sameTodayChart(a, b),
-          ),
-        )
-        ?.value;
-    if (chart == null) return const SizedBox.shrink();
+    final chart = widget.chart;
     final action = chart.action;
     final plotted = chart is TodayColumnsChart || chart is TodayLineChart;
     final Widget body;
     if (chart.isEmpty) {
-      body = Text(
-        chart.empty.isEmpty ? '暂时没有数据' : chart.empty,
-        style: AppText.body13,
+      body = Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.s20),
+        child: Text(
+          chart.empty.isEmpty ? '暂时没有数据' : chart.empty,
+          textAlign: TextAlign.center,
+          style: AppText.body13,
+        ),
       );
     } else if (_table && plotted) {
       body = _DataTable(lines: chart.table);
@@ -93,83 +51,84 @@ class _TodayChartViewState extends ConsumerState<TodayChartView> {
         TodayCompareChart() => _described(chart, _Compare(chart: chart)),
       };
     }
+    final badge = todayChartBadge(chart);
     final headline = chart.headline;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const SizedBox(height: AppSpace.s24),
-        const AppRule(),
-        const SizedBox(height: AppSpace.s16),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(top: AppSpace.s4),
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // 图标 + 标题占满左侧，操作贴右；说明在标题下面，窄卡片里也不会被挤短。
+          Row(
+            children: [
+              TodayIconChip(icon: badge.icon, tint: badge.tint, size: 32),
+              const SizedBox(width: AppSpace.s8),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        chart.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.title16,
-                      ),
+                    Text(
+                      chart.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.body14Strong,
                     ),
                     if (chart.subtitle.isNotEmpty)
                       Text(
                         chart.subtitle,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppText.caption12,
                       ),
                   ],
                 ),
               ),
-            ),
-            if (plotted && !chart.isEmpty)
-              Transform.translate(
-                offset: const Offset(AppSpace.s12, -AppSpace.s8),
-                child: AppIconAction(
+              if (plotted && !chart.isEmpty)
+                AppIconButton(
                   icon: _table
                       ? Icons.bar_chart_rounded
                       : Icons.table_rows_outlined,
-                  size: 18,
                   semanticLabel: _table
                       ? '${chart.title}：看图表'
                       : '${chart.title}：看数据表',
+                  size: AppButtonSize.sm,
+                  filled: false,
+                  color: AppColors.textTertiary,
                   onTap: () => setState(() => _table = !_table),
                 ),
-              ),
-          ],
-        ),
-        if (headline != null && !chart.isEmpty) ...[
-          const SizedBox(height: AppSpace.s8),
-          _Headline(headline: headline),
-        ],
-        const SizedBox(height: AppSpace.s12),
-        body,
-        if (chart.caption.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s8),
-          Text(chart.caption, style: AppText.caption12),
-        ],
-        if (action != null)
-          Transform.translate(
-            offset: const Offset(-AppSpace.s12, 0),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: AppPlainButton(
-                label: action.label,
-                icon: action.type == 'practiceLog' ? Icons.add_rounded : null,
-                onTap: () => widget.onOpen(action),
-              ),
-            ),
+              if (action != null && action.type != 'practiceLog')
+                AppButton(
+                  label: action.label,
+                  variant: AppButtonVariant.text,
+                  size: AppButtonSize.sm,
+                  onTap: () => widget.onOpen(action),
+                ),
+            ],
           ),
-      ],
+          if (headline != null && !chart.isEmpty) ...[
+            const SizedBox(height: AppSpace.s12),
+            _Headline(headline: headline),
+          ],
+          const SizedBox(height: AppSpace.s12),
+          body,
+          if (chart.caption.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s8),
+            Text(chart.caption, style: AppText.caption12),
+          ],
+          if (action != null && action.type == 'practiceLog') ...[
+            const SizedBox(height: AppSpace.s12),
+            AppButton(
+              label: action.label,
+              icon: Icons.add_rounded,
+              variant: AppButtonVariant.quiet,
+              size: AppButtonSize.sm,
+              expand: true,
+              onTap: () => widget.onOpen(action),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -181,7 +140,7 @@ class _TodayChartViewState extends ConsumerState<TodayChartView> {
   );
 }
 
-/// 图上方的结论数字：20 号，一屏 32 号的大数字留给今日进度。
+/// 图上方的大数字：一眼看到这张图的结论，再往下看走势。
 class _Headline extends StatelessWidget {
   const _Headline({required this.headline});
 
@@ -189,37 +148,52 @@ class _Headline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.end,
-      spacing: AppSpace.s8,
-      runSpacing: AppSpace.s4,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Text.rich(
           TextSpan(
-            text: headline.value,
-            style: AppText.number(size: 20),
             children: [
+              TextSpan(
+                text: headline.value,
+                style: AppText.displayNumber(size: 32),
+              ),
               if (headline.unit.isNotEmpty)
                 TextSpan(
-                  text: headline.unit == '%' ? '%' : ' ${headline.unit}',
-                  style: AppText.caption12,
+                  text: headline.unit == '%'
+                      ? headline.unit
+                      : ' ${headline.unit}',
+                  style: AppText.body13,
                 ),
             ],
           ),
         ),
-        if (headline.label.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Text(headline.label, style: AppText.caption12),
-          ),
-        if (headline.delta.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: TodayStatusDot(
-              color: headline.deltaGood ? TodayPalette.good : TodayPalette.bad,
-              label: headline.delta,
+        const SizedBox(width: AppSpace.s8),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Row(
+              children: [
+                if (headline.label.isNotEmpty)
+                  Flexible(
+                    child: Text(
+                      headline.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption12,
+                    ),
+                  ),
+                if (headline.delta.isNotEmpty) ...[
+                  const SizedBox(width: AppSpace.s8),
+                  AppTag(
+                    label: headline.delta,
+                    tone: headline.deltaGood ? AppTone.success : AppTone.danger,
+                  ),
+                ],
+              ],
             ),
           ),
+        ),
       ],
     );
   }
@@ -237,16 +211,23 @@ class _DataTable extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (var i = 0; i < lines.length; i++) ...[
-          if (i > 0) const AppRule(),
-          Padding(
+        for (var i = 0; i < lines.length; i++)
+          Container(
             padding: const EdgeInsets.symmetric(vertical: 6),
+            decoration: i < lines.length - 1
+                ? const BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(color: AppColors.lineSoft),
+                    ),
+                  )
+                : null,
             child: Text(
               lines[i],
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: AppText.body13.copyWith(color: AppColors.ink),
             ),
           ),
-        ],
       ],
     );
   }
@@ -266,28 +247,9 @@ double _niceStep(double raw) {
   return nice * magnitude;
 }
 
+const _gridLine = FlLine(color: AppColors.lineSoft, strokeWidth: 1);
+
 const _noTitles = AxisTitles(sideTitles: SideTitles(showTitles: false));
-
-final _baseline = FlBorderData(
-  show: true,
-  border: Border(bottom: BorderSide(color: AppColors.line)),
-);
-
-TextStyle _valueStyle(bool emphasis) => AppText.number(
-  size: 12,
-  color: emphasis ? AppColors.ink : AppColors.textSecondary,
-);
-
-Widget _axisLabel(String text, {bool emphasis = false}) => Padding(
-  padding: const EdgeInsets.only(top: 6),
-  child: Text(
-    text,
-    maxLines: 1,
-    style: emphasis
-        ? AppText.caption12Strong.copyWith(color: AppColors.ink)
-        : AppText.caption12,
-  ),
-);
 
 // ───────────────────────── 进度条列表 ─────────────────────────
 
@@ -318,8 +280,6 @@ class _MeterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 状态色只在写着状态的那一行用，其余的进度条是中性的「量」。
-    final status = row.tag.isNotEmpty && TodayPalette.isStatus(row.tone);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -327,11 +287,25 @@ class _MeterRow extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: Text(
-                row.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.body13.copyWith(color: AppColors.ink),
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      row.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.body13.copyWith(color: AppColors.ink),
+                    ),
+                  ),
+                  if (row.tag.isNotEmpty) ...[
+                    const SizedBox(width: AppSpace.s8),
+                    AppTag(
+                      label: row.tag,
+                      tone: AppTone.warning,
+                      icon: Icons.priority_high_rounded,
+                    ),
+                  ],
+                ],
               ),
             ),
             const SizedBox(width: AppSpace.s8),
@@ -341,32 +315,16 @@ class _MeterRow extends StatelessWidget {
         const SizedBox(height: 6),
         AppProgressBar(
           value: row.ratio,
-          height: 6,
-          color: status ? TodayPalette.tone(row.tone) : TodayPalette.ink,
-          trackColor: TodayPalette.track,
+          color: TodayPalette.tone(row.tone),
+          trackColor: TodayPalette.trackOf(row.tone),
         ),
-        if (row.caption.isNotEmpty || row.tag.isNotEmpty) ...[
+        if (row.caption.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s4),
-          Row(
-            children: [
-              if (row.tag.isNotEmpty) ...[
-                TodayStatusDot(
-                  color: TodayPalette.isStatus(row.tone)
-                      ? TodayPalette.tone(row.tone)
-                      : TodayPalette.caution,
-                  label: row.tag,
-                ),
-                const SizedBox(width: AppSpace.s8),
-              ],
-              Expanded(
-                child: Text(
-                  row.caption,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.caption12,
-                ),
-              ),
-            ],
+          Text(
+            row.caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption12,
           ),
         ],
       ],
@@ -376,7 +334,6 @@ class _MeterRow extends StatelessWidget {
 
 // ───────────────────────── 柱状图 ─────────────────────────
 
-/// 一组同类数量：中性灰的柱子，今天那一根用品牌紫；每根柱子上直接写数。
 class _Columns extends StatelessWidget {
   const _Columns({required this.chart});
 
@@ -389,85 +346,108 @@ class _Columns extends StatelessWidget {
     for (final item in items) {
       high = math.max(high, math.max(item.value ?? 0, item.total ?? 0));
     }
-    // 柱顶留出写数的地方。
-    final top = high * 1.25;
+    var step = _niceStep(high / 2);
+    var top = (high / step).ceil() * step;
+    if (top > high * 1.4 && step >= 2) {
+      step = step / 2;
+      top = (high / step).ceil() * step;
+    }
     return SizedBox(
-      height: 132,
-      child: Padding(
-        padding: const EdgeInsets.only(top: AppSpace.s16),
-        child: BarChart(
-          duration: Duration.zero,
-          BarChartData(
-            minY: 0,
-            maxY: top,
-            alignment: BarChartAlignment.spaceAround,
-            borderData: _baseline,
-            gridData: const FlGridData(show: false),
-            titlesData: FlTitlesData(
-              topTitles: _noTitles,
-              rightTitles: _noTitles,
-              leftTitles: _noTitles,
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 26,
-                  getTitlesWidget: (value, meta) {
-                    final index = value.toInt();
-                    if (index < 0 || index >= items.length) {
-                      return const SizedBox.shrink();
-                    }
-                    return _axisLabel(
-                      items[index].label,
-                      emphasis: items[index].emphasis,
-                    );
-                  },
-                ),
+      height: 124,
+      child: BarChart(
+        duration: Duration.zero,
+        BarChartData(
+          minY: 0,
+          maxY: top,
+          alignment: BarChartAlignment.spaceAround,
+          borderData: FlBorderData(show: false),
+          gridData: FlGridData(
+            drawVerticalLine: false,
+            horizontalInterval: step,
+            getDrawingHorizontalLine: (_) => _gridLine,
+          ),
+          titlesData: FlTitlesData(
+            topTitles: _noTitles,
+            rightTitles: _noTitles,
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 26,
+                interval: step,
+                getTitlesWidget: (value, meta) =>
+                    Text(_trim(value), style: AppText.caption12),
               ),
             ),
-            barTouchData: BarTouchData(
-              enabled: false,
-              touchTooltipData: BarTouchTooltipData(
-                getTooltipColor: (_) => const Color(0x00000000),
-                tooltipPadding: EdgeInsets.zero,
-                tooltipMargin: 2,
-                getTooltipItem: (group, groupIndex, rod, rodIndex) {
-                  final item = items[group.x];
-                  final value = item.value;
-                  if (value == null) return null;
-                  return BarTooltipItem(
-                    _trim(value),
-                    _valueStyle(item.emphasis),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 24,
+                getTitlesWidget: (value, meta) {
+                  final index = value.toInt();
+                  if (index < 0 || index >= items.length) {
+                    return const SizedBox.shrink();
+                  }
+                  final item = items[index];
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      item.label,
+                      style: item.emphasis
+                          ? AppText.caption12Strong.copyWith(
+                              color: AppColors.ink,
+                            )
+                          : AppText.caption12,
+                    ),
                   );
                 },
               ),
             ),
-            barGroups: [
-              for (var i = 0; i < items.length; i++)
-                BarChartGroupData(
-                  x: i,
-                  showingTooltipIndicators: items[i].value == null
-                      ? const []
-                      : const [0],
-                  barRods: [
-                    BarChartRodData(
-                      toY: items[i].value ?? 0,
-                      width: 16,
-                      color: items[i].emphasis
-                          ? TodayPalette.brand
-                          : TodayPalette.muted,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(3),
-                      ),
-                      backDrawRodData: BackgroundBarChartRodData(
-                        show: items[i].total != null,
-                        toY: items[i].total ?? 0,
-                        color: TodayPalette.track,
-                      ),
-                    ),
-                  ],
-                ),
-            ],
           ),
+          barTouchData: BarTouchData(
+            touchTooltipData: BarTouchTooltipData(
+              getTooltipColor: (_) => AppColors.ink,
+              fitInsideHorizontally: true,
+              fitInsideVertically: true,
+              tooltipPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 4,
+              ),
+              getTooltipItem: (group, groupIndex, rod, rodIndex) {
+                final item = items[group.x];
+                if (item.value == null) return null;
+                return BarTooltipItem(
+                  item.note.isNotEmpty
+                      ? item.note
+                      : '${item.label} ${_trim(item.value!)}${chart.unit}',
+                  AppText.caption12Strong.copyWith(color: AppColors.onBrand),
+                );
+              },
+            ),
+          ),
+          barGroups: [
+            for (var i = 0; i < items.length; i++)
+              BarChartGroupData(
+                x: i,
+                barRods: [
+                  BarChartRodData(
+                    toY: items[i].value ?? 0,
+                    width: 16,
+                    color: items[i].emphasis ? null : TodayPalette.brandMuted,
+                    gradient: items[i].emphasis
+                        ? TodayPalette.barGradient
+                        : null,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(6),
+                    ),
+                    backDrawRodData: BackgroundBarChartRodData(
+                      show: items[i].total != null,
+                      toY: items[i].total ?? 0,
+                      color: TodayPalette.track,
+                    ),
+                  ),
+                ],
+              ),
+          ],
         ),
       ),
     );
@@ -476,8 +456,6 @@ class _Columns extends StatelessWidget {
 
 // ───────────────────────── 折线图 ─────────────────────────
 
-/// 一个数量随时间的变化：纵轴从 0 起，一条中性灰的线，只有最新一点用品牌紫，
-/// 每个点直接标数。
 class _Line extends StatelessWidget {
   const _Line({required this.chart});
 
@@ -488,16 +466,24 @@ class _Line extends StatelessWidget {
     final points = chart.points;
     final values = [for (final p in points) ?p.value];
     final target = chart.target;
+    final low = [...values, ?target].reduce(math.min);
     final high = [...values, ?target].reduce(math.max);
-    var top = math.max(1.0, high * 1.25);
-    if (chart.unit == '%') top = math.min(110, top);
-    top = (top / _niceStep(top / 4)).ceil() * _niceStep(top / 4);
+    final step = _niceStep(math.max(1, high - low) / 3);
+    var bottom = (low / step).floor() * step;
+    if (bottom > 0 && low - bottom < step * 0.25) bottom -= step;
+    bottom = math.max(0, bottom);
+    var top = (high / step).ceil() * step;
+    if (top - high < step * 0.25) top += step;
+    if (chart.unit == '%') top = math.min(100, top);
+    if (top <= bottom) top = bottom + step;
 
     var last = -1;
     for (var i = 0; i < points.length; i++) {
       if (points[i].value != null) last = i;
     }
     final every = points.length > 7 ? 2 : 1;
+    // 有的日子没有数时线会断开，孤立的点连不成线，所以每个点都画出来。
+    final sparse = points.any((p) => p.value == null);
     final bar = LineChartBarData(
       spots: [
         for (var i = 0; i < points.length; i++)
@@ -505,47 +491,51 @@ class _Line extends StatelessWidget {
               ? FlSpot.nullSpot
               : FlSpot(i.toDouble(), points[i].value!),
       ],
-      color: TodayPalette.muted,
+      color: TodayPalette.brand,
       barWidth: 2,
+      isCurved: true,
+      curveSmoothness: 0.22,
+      preventCurveOverShooting: true,
+      isStrokeCapRound: true,
       isStrokeJoinRound: true,
+      belowBarData: BarAreaData(
+        show: true,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            TodayPalette.brand.withValues(alpha: 0.18),
+            TodayPalette.brand.withValues(alpha: 0),
+          ],
+        ),
+      ),
       dotData: FlDotData(
-        getDotPainter: (spot, percent, bar, index) => spot.x == last
-            ? FlDotCirclePainter(
-                radius: 4,
-                color: TodayPalette.brand,
-                strokeWidth: 0,
-                strokeColor: TodayPalette.brand,
-              )
-            : FlDotCirclePainter(
-                radius: 3,
-                color: AppColors.surface,
-                strokeWidth: 2,
-                strokeColor: TodayPalette.muted,
-              ),
+        checkToShowDot: (spot, _) => sparse || spot.x == last,
+        getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
+          radius: spot.x == last ? 4 : 3,
+          color: TodayPalette.brand,
+          strokeWidth: 2,
+          strokeColor: AppColors.surface,
+        ),
       ),
     );
-    final labelled = [
-      for (var i = 0; i < points.length; i++)
-        if (points[i].value != null && (points.length - 1 - i) % every == 0) i,
-    ];
-    final plot = SizedBox(
-      height: 140,
+    return SizedBox(
+      height: 132,
       child: Padding(
-        padding: const EdgeInsets.only(
-          top: AppSpace.s16,
-          left: AppSpace.s8,
-          right: AppSpace.s8,
-        ),
+        padding: const EdgeInsets.only(top: AppSpace.s8, right: AppSpace.s12),
         child: LineChart(
           duration: Duration.zero,
           LineChartData(
             minX: 0,
             maxX: math.max(1, points.length - 1).toDouble(),
-            minY: 0,
+            minY: bottom,
             maxY: top,
-            borderData: _baseline,
-            gridData: const FlGridData(show: false),
-            clipData: const FlClipData.none(),
+            borderData: FlBorderData(show: false),
+            gridData: FlGridData(
+              drawVerticalLine: false,
+              horizontalInterval: step,
+              getDrawingHorizontalLine: (_) => _gridLine,
+            ),
             extraLinesData: ExtraLinesData(
               horizontalLines: [
                 if (target != null)
@@ -554,17 +544,32 @@ class _Line extends StatelessWidget {
                     color: AppColors.textTertiary,
                     strokeWidth: 1,
                     dashArray: const [4, 4],
+                    label: HorizontalLineLabel(
+                      show: chart.targetLabel.isNotEmpty,
+                      alignment: Alignment.topRight,
+                      padding: const EdgeInsets.only(bottom: 2),
+                      style: AppText.caption12,
+                      labelResolver: (_) => '目标 ${chart.targetLabel}',
+                    ),
                   ),
               ],
             ),
             titlesData: FlTitlesData(
               topTitles: _noTitles,
               rightTitles: _noTitles,
-              leftTitles: _noTitles,
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: 30,
+                  interval: step,
+                  getTitlesWidget: (value, meta) =>
+                      Text(_trim(value), style: AppText.caption12),
+                ),
+              ),
               bottomTitles: AxisTitles(
                 sideTitles: SideTitles(
                   showTitles: true,
-                  reservedSize: 26,
+                  reservedSize: 24,
                   interval: 1,
                   getTitlesWidget: (value, meta) {
                     final index = value.toInt();
@@ -574,37 +579,36 @@ class _Line extends StatelessWidget {
                         (points.length - 1 - index) % every != 0) {
                       return const SizedBox.shrink();
                     }
-                    return _axisLabel(
-                      points[index].label,
-                      emphasis: index == last,
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        points[index].label,
+                        style: AppText.caption12,
+                      ),
                     );
                   },
                 ),
               ),
             ),
-            showingTooltipIndicators: [
-              for (final i in labelled)
-                ShowingTooltipIndicators([LineBarSpot(bar, 0, bar.spots[i])]),
-            ],
             lineTouchData: LineTouchData(
-              enabled: false,
-              getTouchedSpotIndicator: (bar, indexes) => [
-                for (final _ in indexes)
-                  const TouchedSpotIndicatorData(
-                    FlLine(color: Color(0x00000000), strokeWidth: 0),
-                    FlDotData(show: false),
-                  ),
-              ],
               touchTooltipData: LineTouchTooltipData(
-                getTooltipColor: (_) => const Color(0x00000000),
-                tooltipPadding: EdgeInsets.zero,
-                tooltipMargin: 4,
+                getTooltipColor: (_) => AppColors.ink,
                 fitInsideHorizontally: true,
+                fitInsideVertically: true,
+                tooltipPadding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
                 getTooltipItems: (spots) => [
                   for (final spot in spots)
                     LineTooltipItem(
-                      _trim(spot.y),
-                      _valueStyle(spot.x.toInt() == last),
+                      points[spot.x.toInt()].note.isNotEmpty
+                          ? points[spot.x.toInt()].note
+                          : '${points[spot.x.toInt()].label} '
+                                '${_trim(spot.y)}${chart.unit}',
+                      AppText.caption12Strong.copyWith(
+                        color: AppColors.onBrand,
+                      ),
                     ),
                 ],
               ),
@@ -613,16 +617,6 @@ class _Line extends StatelessWidget {
           ),
         ),
       ),
-    );
-    if (target == null || chart.targetLabel.isEmpty) return plot;
-    // 目标写在图外，不和点上的数挤在一起。
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('虚线是目标：${chart.targetLabel}', style: AppText.caption12),
-        plot,
-      ],
     );
   }
 }
@@ -660,7 +654,7 @@ class _Parts extends StatelessWidget {
                     return Flexible(
                       flex: (w * 100).round(),
                       child: Container(
-                        height: 24,
+                        height: 28,
                         alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.only(left: 8),
                         decoration: BoxDecoration(
@@ -695,11 +689,11 @@ class _Parts extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 8,
-                    height: 8,
+                    width: 10,
+                    height: 10,
                     decoration: BoxDecoration(
                       color: TodayPalette.tone(part.tone),
-                      shape: BoxShape.circle,
+                      borderRadius: const BorderRadius.all(Radius.circular(3)),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -720,7 +714,6 @@ class _Parts extends StatelessWidget {
 
 // ───────────────────────── 宿舍状态格 ─────────────────────────
 
-/// 每间宿舍一格：白底细描边，状态是格子里的一个圆点，图例写着每种颜色的意思。
 class _Rooms extends StatelessWidget {
   const _Rooms({required this.chart});
 
@@ -731,6 +724,12 @@ class _Rooms extends StatelessWidget {
     ('pending', '有人没打卡'),
     ('issue', '有晚归或缺勤'),
   ];
+
+  static Color _fill(String state) => switch (state) {
+    'issue' => AppColors.dangerSoft,
+    'pending' => AppColors.warningSoft,
+    _ => AppColors.successSoft,
+  };
 
   static Color _dot(String state) => switch (state) {
     'issue' => TodayPalette.bad,
@@ -760,42 +759,23 @@ class _Rooms extends StatelessWidget {
                   width: 52,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: _fill(room.state),
                     borderRadius: AppRadius.br8,
-                    border: Border.all(color: AppColors.line),
                   ),
-                  child: Stack(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Positioned(
-                        top: 6,
-                        right: 6,
-                        child: Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: _dot(room.state),
-                            shape: BoxShape.circle,
-                          ),
+                      Text(
+                        room.name,
+                        style: AppText.caption12Strong.copyWith(
+                          color: AppColors.ink,
                         ),
                       ),
-                      Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              room.name,
-                              style: AppText.caption12Strong.copyWith(
-                                color: AppColors.ink,
-                              ),
-                            ),
-                            Text(
-                              '${room.checked}/${room.total}',
-                              style: AppText.number(
-                                size: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        '${room.checked}/${room.total}',
+                        style: AppText.number(
+                          size: 12,
+                          color: AppColors.textSecondary,
                         ),
                       ),
                     ],
@@ -810,7 +790,21 @@ class _Rooms extends StatelessWidget {
           runSpacing: AppSpace.s4,
           children: [
             for (final state in _states)
-              TodayStatusDot(color: _dot(state.$1), label: state.$2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: _dot(state.$1),
+                      borderRadius: const BorderRadius.all(Radius.circular(3)),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(state.$2, style: AppText.caption12),
+                ],
+              ),
           ],
         ),
       ],
@@ -874,8 +868,8 @@ class _Compare extends StatelessWidget {
                         AppProgressBar(
                           value: cell.ratio,
                           height: 4,
-                          color: TodayPalette.ink,
-                          trackColor: TodayPalette.track,
+                          color: TodayPalette.brand,
+                          trackColor: AppColors.brandTint,
                         ),
                       ],
                     ),
@@ -885,6 +879,182 @@ class _Compare extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+// ───────────────────────── 人与事 ─────────────────────────
+
+/// 需要跟进的人或事：点一行看详情，跟进后标记一下，下次一眼知道哪些还没管。
+class TodayPeopleCard extends StatelessWidget {
+  const TodayPeopleCard({
+    required this.people,
+    required this.busy,
+    required this.onOpen,
+    required this.onFollow,
+    super.key,
+  });
+
+  final TodayPeople people;
+  final Set<String> busy;
+  final ValueChanged<TodayAction> onOpen;
+  final ValueChanged<TodayPerson> onFollow;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = people.rows;
+    final followed = rows.where((row) => row.followed).length;
+    return AppCard(
+      title: people.title,
+      subtitle: rows.isEmpty
+          ? null
+          : '${people.followLabel} $followed / ${rows.length}',
+      child: rows.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
+              child: Text(people.empty, style: AppText.body13),
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < rows.length; i++)
+                  _PersonRow(
+                    person: rows[i],
+                    followLabel: people.followLabel,
+                    busy: busy.contains('person:${rows[i].id}'),
+                    divider: i < rows.length - 1,
+                    onOpen: onOpen,
+                    onFollow: () => onFollow(rows[i]),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+class _PersonRow extends StatelessWidget {
+  const _PersonRow({
+    required this.person,
+    required this.followLabel,
+    required this.busy,
+    required this.divider,
+    required this.onOpen,
+    required this.onFollow,
+  });
+
+  final TodayPerson person;
+  final String followLabel;
+  final bool busy;
+  final bool divider;
+  final ValueChanged<TodayAction> onOpen;
+  final VoidCallback onFollow;
+
+  @override
+  Widget build(BuildContext context) {
+    final action = person.action;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: divider
+          ? const BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppColors.lineSoft)),
+            )
+          : null,
+      child: Row(
+        children: [
+          ExcludeSemantics(
+            child: _Avatar(name: person.name, muted: person.followed),
+          ),
+          const SizedBox(width: AppSpace.s12),
+          Expanded(
+            child: AppPressable(
+              onTap: action == null ? null : () => onOpen(action),
+              semanticLabel:
+                  '${person.name}，${person.value}，${person.detail}'
+                  '${person.followed ? '，$followLabel' : ''}',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          person.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: person.followed
+                              ? AppText.body14.copyWith(
+                                  color: AppColors.textSecondary,
+                                )
+                              : AppText.body14Strong,
+                        ),
+                      ),
+                      if (person.value.isNotEmpty) ...[
+                        const SizedBox(width: AppSpace.s8),
+                        AppTag(label: person.value),
+                      ],
+                    ],
+                  ),
+                  if (person.detail.isNotEmpty)
+                    Text(
+                      person.detail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption12,
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpace.s8),
+          AppButton(
+            label: person.followed ? followLabel : '标记$followLabel',
+            icon: person.followed ? Icons.check_rounded : null,
+            size: AppButtonSize.sm,
+            variant: person.followed
+                ? AppButtonVariant.text
+                : AppButtonVariant.secondary,
+            enabled: !busy,
+            onTap: onFollow,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 姓名首字的圆形头像，颜色按姓名固定。
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.name, this.muted = false});
+
+  final String name;
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) {
+    const tints = [
+      TodayTint.purple,
+      TodayTint.teal,
+      TodayTint.pink,
+      TodayTint.blue,
+      TodayTint.amber,
+    ];
+    final tint = tints[name.isEmpty ? 0 : name.codeUnitAt(0) % tints.length];
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: muted ? AppColors.surfaceSubtle : tint.soft,
+        shape: BoxShape.circle,
+      ),
+      child: Text(
+        name.isEmpty ? '' : name.substring(0, 1),
+        style: AppText.body14Strong.copyWith(
+          color: muted ? AppColors.textTertiary : tint.color,
+        ),
+      ),
     );
   }
 }

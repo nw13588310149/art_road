@@ -37,7 +37,6 @@ class _StepSheet extends StatelessWidget {
         open && step.kind != 'lesson' && step.kind != 'dorm' && !step.required;
     final facts = <(String, String)>[
       ('状态', step.status.label),
-      if (step.tag.isNotEmpty) ('提醒', step.tag),
       if (step.timeRange.isNotEmpty) ('时间', step.timeRange),
       (
         '类型',
@@ -69,54 +68,73 @@ class _StepSheet extends StatelessWidget {
             Text(step.detail, style: AppText.body14),
             const SizedBox(height: AppSpace.s16),
           ],
-          for (final fact in facts) ...[
-            const AppRule(),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: 72,
-                    child: Text(fact.$1, style: AppText.body13),
-                  ),
-                  Expanded(
-                    child: Text(
-                      fact.$2,
-                      style: AppText.body13.copyWith(color: AppColors.ink),
-                    ),
-                  ),
-                ],
+          if (step.tag.isNotEmpty) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: AppTag(
+                label: step.tag,
+                tone: TodayPalette.tagTone(step.tagTone),
               ),
             ),
+            const SizedBox(height: AppSpace.s16),
           ],
-          if (progress != null) ...[
-            const AppRule(),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
-              child: Row(
-                children: [
-                  SizedBox(width: 72, child: Text('进度', style: AppText.body13)),
-                  Expanded(
-                    child: AppProgressBar(
-                      value: progress.ratio,
-                      height: 6,
-                      color: TodayPalette.ink,
-                      trackColor: TodayPalette.track,
+          Container(
+            padding: const EdgeInsets.all(AppSpace.s12),
+            decoration: const BoxDecoration(
+              color: AppColors.surfaceSubtle,
+              borderRadius: AppRadius.br12,
+            ),
+            child: Column(
+              children: [
+                for (final fact in facts)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(
+                          width: 72,
+                          child: Text(fact.$1, style: AppText.body13),
+                        ),
+                        Expanded(
+                          child: Text(
+                            fact.$2,
+                            style: AppText.body13.copyWith(
+                              color: AppColors.ink,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: AppSpace.s12),
-                  Text(
-                    '${progress.done} / ${progress.total} ${progress.unit}',
-                    style: AppText.number(size: 13),
-                  ),
-                ],
-              ),
+              ],
+            ),
+          ),
+          if (progress != null) ...[
+            const SizedBox(height: AppSpace.s16),
+            Row(
+              children: [
+                Expanded(child: Text('进度', style: AppText.body14Strong)),
+                Text(
+                  '${progress.done} / ${progress.total} ${progress.unit}',
+                  style: AppText.body13,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.s8),
+            AppProgressBar(
+              value: progress.ratio,
+              color: step.status == TodayStepStatus.overdue
+                  ? TodayPalette.bad
+                  : TodayPalette.brand,
+              trackColor: step.status == TodayStepStatus.overdue
+                  ? AppColors.dangerSoft
+                  : AppColors.brandTint,
             ),
           ],
           if (step.guide.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s24),
-            const AppSectionTitle(title: '怎么做'),
+            const SizedBox(height: AppSpace.s20),
+            Text('怎么做', style: AppText.title16),
             const SizedBox(height: AppSpace.s8),
             for (var i = 0; i < step.guide.length; i++)
               Padding(
@@ -124,22 +142,29 @@ class _StepSheet extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(
-                      width: 24,
+                    Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(
+                        color: AppColors.brandWash,
+                        shape: BoxShape.circle,
+                      ),
                       child: Text(
                         '${i + 1}',
                         style: AppText.number(
-                          size: 14,
-                          color: AppColors.textTertiary,
+                          size: 12,
+                          color: AppColors.brandDeep,
                         ),
                       ),
                     ),
+                    const SizedBox(width: AppSpace.s12),
                     Expanded(child: Text(step.guide[i], style: AppText.body14)),
                   ],
                 ),
               ),
           ],
-          const SizedBox(height: AppSpace.s16),
+          const SizedBox(height: AppSpace.s12),
           if (step.manual && !skipped && action != null)
             _Option(
               icon: step.done
@@ -265,7 +290,6 @@ class _AddStepDialogState extends State<_AddStepDialog> {
   @override
   Widget build(BuildContext context) {
     return AppDialog(
-      plain: true,
       title: '添加安排',
       message: '给今天加一件自己要做的事，做完后打勾。',
       actions: [
@@ -294,16 +318,17 @@ class _AddStepDialogState extends State<_AddStepDialog> {
             onSubmitted: (_) => _submit(),
           ),
           const SizedBox(height: AppSpace.s16),
-          const AppFieldLabel('什么时候做'),
-          const SizedBox(height: AppFieldLabel.gap),
-          AppFilterBar<String>(
+          Text('什么时候做', style: AppText.body13),
+          const SizedBox(height: AppSpace.s8),
+          AppSegmented<String>(
+            expand: true,
             value: _slot,
             onChanged: (value) => setState(() => _slot = value),
-            items: const [
-              AppFilterItem(value: 'morning', label: '上午'),
-              AppFilterItem(value: 'afternoon', label: '下午'),
-              AppFilterItem(value: 'evening', label: '晚上'),
-              AppFilterItem(value: 'anytime', label: '随时'),
+            segments: const [
+              AppSegment(value: 'morning', label: '上午'),
+              AppSegment(value: 'afternoon', label: '下午'),
+              AppSegment(value: 'evening', label: '晚上'),
+              AppSegment(value: 'anytime', label: '随时'),
             ],
           ),
           const SizedBox(height: AppSpace.s16),
@@ -341,7 +366,6 @@ class _PracticeDialogState extends State<_PracticeDialog> {
   @override
   Widget build(BuildContext context) {
     return AppDialog(
-      plain: true,
       title: '记录练习',
       message: '刚才练了多久？记下来后会计入今天的练习时长。',
       actions: [
@@ -355,12 +379,16 @@ class _PracticeDialogState extends State<_PracticeDialog> {
           onTap: () => Navigator.of(context).pop(_minutes),
         ),
       ],
-      child: AppFilterBar<int>(
-        value: _minutes,
-        onChanged: (minutes) => setState(() => _minutes = minutes),
-        items: [
+      child: Wrap(
+        spacing: AppSpace.s8,
+        runSpacing: AppSpace.s8,
+        children: [
           for (final minutes in _choices)
-            AppFilterItem(value: minutes, label: '$minutes 分钟'),
+            AppChip(
+              label: '$minutes 分钟',
+              selected: minutes == _minutes,
+              onTap: () => setState(() => _minutes = minutes),
+            ),
         ],
       ),
     );
