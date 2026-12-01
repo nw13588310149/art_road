@@ -89,6 +89,7 @@ class ImageAskController extends StateNotifier<ImageAskState> {
     _assistantId = assistantId;
     state = state.copyWith(
       sending: true,
+      clearInsufficientBalance: true,
       messages: [
         ...state.messages,
         ImageAskMessage(id: userId, role: ImageAskMessageRole.user, text: text),
@@ -104,7 +105,8 @@ class ImageAskController extends StateNotifier<ImageAskState> {
 
     try {
       List<Map<String, dynamic>> attachments = const [];
-      Map<String, dynamic>? imageContext;
+      // 服务端不落库，每一轮（含追问）都要重新带上。
+      final imageContext = _buildImageContext();
       var sessionId = state.sessionId;
       if (firstQuestion) {
         final bytes = await _ensurePreparedImage();
@@ -136,7 +138,6 @@ class ImageAskController extends StateNotifier<ImageAskState> {
             'fileUrl': url,
           },
         ];
-        imageContext = _buildImageContext();
         if (sessionId == null) {
           final create = await _repository.createSession(
             title: _sessionTitle(text),
@@ -170,12 +171,16 @@ class ImageAskController extends StateNotifier<ImageAskState> {
       if (!mounted) {
         return null;
       }
-      if (!response.isSuccess) {
-        return _failCurrent(
-          response.code == 402 ? '算力不足，请先充值' : response.displayMsg,
-          retryText: text,
-          insufficientBalance: response.code == 402,
+      if (response.code == 402) {
+        final msg = response.displayMsg;
+        return _rejectInsufficient(
+          msg.isEmpty ? '算力不足，请先充值' : msg,
+          userId: userId,
+          assistantId: assistantId,
         );
+      }
+      if (!response.isSuccess) {
+        return _failCurrent(response.displayMsg, retryText: text);
       }
       if (firstQuestion) {
         _imageSentSuccessfully = true;
@@ -361,11 +366,7 @@ class ImageAskController extends StateNotifier<ImageAskState> {
         trimmed.contains('生成失败');
   }
 
-  String _failCurrent(
-    String message, {
-    required String retryText,
-    bool insufficientBalance = false,
-  }) {
+  String _failCurrent(String message, {required String retryText}) {
     _dropDelta();
     _fallbackTimer?.cancel();
     _updateAssistant(
@@ -374,11 +375,30 @@ class ImageAskController extends StateNotifier<ImageAskState> {
         role: item.role,
         text: message.isEmpty ? '发送失败，请稍后重试' : message,
         failed: true,
-        insufficientBalance: insufficientBalance,
         retryText: retryText,
       ),
     );
     state = state.copyWith(sending: false);
+    return message;
+  }
+
+  /// 业务码 402：服务端这一轮什么都没创建，撤掉这一问和回答占位，只留提示。
+  String _rejectInsufficient(
+    String message, {
+    required String userId,
+    required String assistantId,
+  }) {
+    _dropDelta();
+    _fallbackTimer?.cancel();
+    _assistantId = null;
+    state = state.copyWith(
+      messages: [
+        for (final item in state.messages)
+          if (item.id != userId && item.id != assistantId) item,
+      ],
+      sending: false,
+      insufficientBalance: message,
+    );
     return message;
   }
 

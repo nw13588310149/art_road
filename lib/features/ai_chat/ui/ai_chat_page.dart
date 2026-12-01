@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_assets.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/ui/app_dialog.dart' show showAppConfirm;
 import '../../../core/widgets/action_menu.dart';
 import '../../../core/widgets/app_asset_graphic.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -1688,7 +1689,7 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
 
     final error = await controller.sendMessage(text);
     if (error != null && mounted) {
-      _presentSendError(error, controller);
+      _presentSendError(error, controller, unsentText: text);
     }
   }
 
@@ -1854,11 +1855,38 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
     }
   }
 
-  void _presentSendError(String error, AiChatController controller) {
-    if (controller.consumeInsufficientBalanceError()) {
-      unawaited(showWalletDrawer(context));
+  void _presentSendError(
+    String error,
+    AiChatController controller, {
+    String unsentText = '',
+  }) {
+    if (!controller.consumeInsufficientBalanceError()) {
+      _showInfo(error);
+      return;
     }
-    _showInfo(error);
+    if (unsentText.isNotEmpty && _inputCtrl.text.trim().isEmpty) {
+      _inputCtrl.text = unsentText;
+      _inputCtrl.selection = TextSelection.collapsed(
+        offset: _inputCtrl.text.length,
+      );
+      setState(() {});
+    }
+    unawaited(_offerWallet(error, keptInput: unsentText.isNotEmpty));
+  }
+
+  Future<void> _offerWallet(String error, {required bool keptInput}) async {
+    final goWallet = await showAppConfirm(
+      context: context,
+      title: error,
+      message: keptInput
+          ? '在钱包里输入兑换码即可补充算力，刚才的问题还留在输入框里。'
+          : '在钱包里输入兑换码即可补充算力。',
+      confirmLabel: '去钱包',
+      cancelLabel: '稍后再说',
+    );
+    if (goWallet && mounted) {
+      await showWalletDrawer(context);
+    }
   }
 
   void _showInfo(String message) {

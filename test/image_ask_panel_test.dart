@@ -18,6 +18,7 @@ import 'package:the_road_of_art_flutter/features/ai_chat/data/ai_chat_repository
 import 'package:the_road_of_art_flutter/features/ai_chat/data/ai_chat_socket_service.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/data/image_ask_models.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/state/ai_chat_socket_dispatcher.dart';
+import 'package:the_road_of_art_flutter/features/ai_chat/state/ai_voice_input_state.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/state/image_ask_controller.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/ui/ai_chat_page.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/ui/image_ask_panel.dart';
@@ -418,7 +419,7 @@ void main() {
     expect(find.text('本次消耗 5 算力 · 剩余 95'), findsOneWidget);
     expect(find.text('在小美同学中继续'), findsOneWidget);
 
-    // 收尾后发送追问：不再上传图片，不带附件和 imageContext。
+    // 收尾后发送追问：不再上传图片、不带附件，imageContext 每轮都重新带上。
     await tester.tap(find.bySemanticsLabel('发送'));
     await tester.pump();
     expect(repo.uploadCount, 1);
@@ -427,7 +428,7 @@ void main() {
     final secondCall = repo.sentCalls[1];
     expect(secondCall['content'], '暗部交界线怎么画？');
     expect(secondCall['attachments'], isEmpty);
-    expect(secondCall['imageContext'], isNull);
+    expect(secondCall['imageContext'], ctx);
 
     dispatcher.dispatch(
       const AiChatSocketEvent(
@@ -503,10 +504,23 @@ void main() {
     expect(find.text('重试'), findsOneWidget);
   });
 
-  testWidgets('问图面板：业务码 402 显示算力不足与「去充值」，点击打开算力抽屉', (tester) async {
+  testWidgets('问图面板：业务码 402 撤掉这一问、问题退回输入框，「去钱包」打开算力抽屉；充值后再问重新带图', (
+    tester,
+  ) async {
+    var rejectSend = true;
     final repo = _FakeAskAiChatRepository()
-      ..onSend = (_) =>
-          const ApiResponse(code: 402, msg: '算力不足，请先充值', data: null);
+      ..onSend = (index) => rejectSend
+          ? const ApiResponse(code: 402, msg: '算力不足，请先充值', data: null)
+          : ApiResponse(
+              code: 0,
+              msg: 'ok',
+              data: <String, dynamic>{
+                'sessionId': 'ask-session-1',
+                'replyId': 'reply-$index',
+                'cost': 5,
+                'balance': 95,
+              },
+            );
     final dispatcher = AiChatSocketDispatcher();
     await _pumpHarness(
       tester,
@@ -526,12 +540,44 @@ void main() {
     await tester.tap(find.text('构图与空间'));
     await tester.pump();
 
-    expect(find.text('算力不足，请先充值'), findsOneWidget);
-    expect(find.text('去充值'), findsOneWidget);
+    const question = '请分析这张画的构图和空间关系，并指出可以调整的地方。';
+    expect(find.text('算力不足，请先充值，问题已留在输入框'), findsOneWidget);
+    expect(find.text('去钱包'), findsOneWidget);
+    expect(find.text('重试'), findsNothing);
+    // 没有留下半条消息：快捷问题重新出现，问题回到输入框。
+    expect(find.text('技法解读'), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        question);
+    expect(repo.sentCalls.single['imageContext'], isNotNull);
 
-    await tester.tap(find.text('去充值'));
+    await tester.tap(find.text('去钱包'));
     await tester.pumpAndSettle();
     expect(find.text('我的算力'), findsOneWidget);
+    Navigator.of(tester.element(find.text('我的算力'))).pop();
+    await tester.pumpAndSettle();
+
+    // 再问一次：图片还没交给过模型，所以重新带附件；提示消失。
+    rejectSend = false;
+    await tester.tap(find.bySemanticsLabel('发送'));
+    await tester.pump();
+    expect(repo.sentCalls, hasLength(2));
+    expect((repo.sentCalls[1]['attachments'] as List), hasLength(1));
+    expect(repo.sentCalls[1]['content'], question);
+    expect(find.text('去钱包'), findsNothing);
+    dispatcher.dispatch(
+      const AiChatSocketEvent(
+        type: AiChatSocketEventType.full,
+        payload: {
+          'type': 10005,
+          'sessionId': 'ask-session-1',
+          'content': '主体偏中，可以把苹果组往左移一点。',
+          'cost': 5,
+          'balance': 95,
+        },
+      ),
+    );
+    await tester.pump();
+    expect(find.text('本次消耗 5 算力 · 剩余 95'), findsOneWidget);
   });
 
   testWidgets('麦克风按钮：按住说话松开后上传并转写填入输入框（不自动发送），上滑取消，转写失败提示', (tester) async {
@@ -595,6 +641,87 @@ void main() {
     expect(find.text('语音不清楚，请靠近麦克风再试'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('按住说话：识别服务临时 503 只提示；503「语音输入暂未开通」后本次登录隐藏入口', (tester) async {
+    final repo = _FakeAskAiChatRepository();
+    final dispatcher = AiChatSocketDispatcher();
+    final container = await _pumpHarness(
+      tester,
+      repo: repo,
+      dispatcher: dispatcher,
+    );
+
+    unawaited(
+      showImageAskPanel(
+        rootNavigatorKey.currentContext!,
+        ImageAskRequest(src: 'http://127.0.0.1/a/sketch.jpg'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> holdAndRelease() async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(AiVoiceInputButton)),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 1200));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    repo.onTranscribe = (_) async => throw const AiChatRepositoryException(
+      '语音识别暂时不可用，请先用文字输入',
+      code: 503,
+    );
+    await holdAndRelease();
+    expect(find.text('语音识别暂时不可用，请先用文字输入'), findsOneWidget);
+    expect(find.bySemanticsLabel('按住说话'), findsOneWidget);
+    expect(container.read(aiVoiceInputClosedProvider), isFalse);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    repo.onTranscribe = (_) async =>
+        throw const AiChatRepositoryException('语音输入暂未开通', code: 503);
+    await holdAndRelease();
+    expect(find.text('语音输入暂未开通'), findsOneWidget);
+    expect(container.read(aiVoiceInputClosedProvider), isTrue);
+    expect(find.bySemanticsLabel('按住说话'), findsNothing);
+    expect(find.bySemanticsLabel('发送'), findsOneWidget);
+    expect(repo.transcribePaths, hasLength(2));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('小美同学主页面：语音输入已关闭时输入栏不显示按住说话，其它按钮照旧', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(1180, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStorageProvider.overrideWithValue(AppStorage(prefs)),
+          aiChatRepositoryProvider.overrideWithValue(_FakeAskAiChatRepository()),
+          aiChatSocketDispatcherProvider.overrideWithValue(
+            AiChatSocketDispatcher(),
+          ),
+          walletRepositoryProvider.overrideWithValue(_FakeWalletRepository()),
+          aiVoiceInputClosedProvider.overrideWith((ref) => true),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: AiChatPage()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('按住说话'), findsNothing);
+    expect(find.bySemanticsLabel('添加附件'), findsOneWidget);
+    expect(find.bySemanticsLabel('发送'), findsOneWidget);
   });
 
   testWidgets('小美同学主页面：传入 sessionId 自动选中该会话并加载历史消息，输入区包含语音按钮', (tester) async {

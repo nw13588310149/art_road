@@ -38,10 +38,40 @@ List<TeachingRow> teachingRows(Object? raw) => raw is List
     : const [];
 String teachingText(Object? value) => value?.toString() ?? '';
 
+/// 这所学校的作品是不是已经从机构端读全（`artworkSync`）。
+class ArtworkSyncStatus {
+  const ArtworkSyncStatus({
+    required this.complete,
+    this.syncedAt,
+    this.windowDays = 0,
+  });
+
+  /// 认不出时返回 null，按不完整处理。
+  static ArtworkSyncStatus? tryParse(Object? raw) {
+    if (raw is! Map || raw['complete'] is! bool) return null;
+    final synced = raw['syncedAt']?.toString().trim() ?? '';
+    final days = raw['windowDays'];
+    return ArtworkSyncStatus(
+      complete: raw['complete'] as bool,
+      syncedAt: synced.isEmpty ? null : synced,
+      windowDays: days is num ? days.toInt() : 0,
+    );
+  }
+
+  final bool complete;
+
+  /// 最近一次读全的时间，东八区 `yyyy-MM-dd HH:mm:ss`。
+  final String? syncedAt;
+  final int windowDays;
+}
+
 class TeachingOverviewRepository {
   TeachingOverviewRepository(this._client);
 
   final ApiClient _client;
+
+  Future<ApiResponse> artworkSync() =>
+      _client.get('/school/teaching/artwork-sync');
 
   Future<ApiResponse> followUp(String id, String status, String note) =>
       _client.post(

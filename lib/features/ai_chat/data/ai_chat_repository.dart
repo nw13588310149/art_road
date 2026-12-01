@@ -106,7 +106,7 @@ class AiChatRepository {
       data: <String, dynamic>{'path': path},
     );
     if (!response.isSuccess) {
-      throw AiChatRepositoryException(response.displayMsg);
+      throw AiChatRepositoryException(response.displayMsg, code: response.code);
     }
     final data = response.data;
     final text = data is Map ? '${data['text'] ?? ''}'.trim() : '';
@@ -118,9 +118,15 @@ class AiChatRepository {
 }
 
 class AiChatRepositoryException implements Exception {
-  const AiChatRepositoryException(this.message);
+  const AiChatRepositoryException(this.message, {this.code});
 
   final String message;
+
+  /// 接口业务码；不是接口返回的错误时为 null。
+  final int? code;
+
+  /// 服务端没开语音输入（`AI_MODE=off`）；识别服务临时出错的 503 文案不同，不算。
+  bool get voiceInputClosed => code == 503 && message == '语音输入暂未开通';
 
   @override
   String toString() => message;

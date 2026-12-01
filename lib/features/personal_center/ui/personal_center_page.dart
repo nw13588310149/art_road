@@ -14,6 +14,8 @@ import '../../../core/ui/image_ask_marker.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/scaled_dialog.dart';
 import '../../shell/state/shell_controller.dart';
+import '../../wallet/state/wallet_controller.dart';
+import '../../wallet/ui/wallet_drawer.dart';
 import '../data/qr_image_saver.dart';
 import '../state/personal_center_controller.dart';
 import '../state/personal_center_state.dart';
@@ -311,9 +313,20 @@ class _ProfileHero extends StatelessWidget {
                   ),
                   const SizedBox(width: 13),
                   Expanded(
-                    child: _WalletPointsCard(
-                      wallet: state.walletText,
-                      points: state.pointsText,
+                    child: Consumer(
+                      builder: (context, ref, _) {
+                        final balance = ref.watch(
+                          walletControllerProvider.select((s) => s.balance),
+                        );
+                        return _WalletPointsCard(
+                          wallet: balance?.toString() ?? '--',
+                          walletSemanticLabel: balance == null
+                              ? '我的钱包，打开算力钱包'
+                              : '我的钱包，算力 $balance，打开算力钱包',
+                          onWalletTap: () => showWalletDrawer(context),
+                          points: state.pointsText,
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -742,9 +755,17 @@ class _VipActivatedBadge extends StatelessWidget {
 ///   · 左右两列居中：上方 22 Barlow 700 数字、下方 14 #6D6B75 标题
 ///   · 中央 1×58、#E6E9F1（30% opacity）分隔竖线
 class _WalletPointsCard extends StatelessWidget {
-  const _WalletPointsCard({required this.wallet, required this.points});
+  const _WalletPointsCard({
+    required this.wallet,
+    required this.walletSemanticLabel,
+    required this.onWalletTap,
+    required this.points,
+  });
 
+  /// 算力余额（整数），未知时为「--」。
   final String wallet;
+  final String walletSemanticLabel;
+  final VoidCallback onWalletTap;
   final String points;
 
   @override
@@ -763,7 +784,16 @@ class _WalletPointsCard extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: _WalletColumn(value: wallet, label: '我的钱包'),
+            child: Semantics(
+              button: true,
+              label: walletSemanticLabel,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onWalletTap,
+                child: _WalletColumn(value: wallet, label: '我的钱包'),
+              ),
+            ),
           ),
           const SizedBox(
             width: 1,

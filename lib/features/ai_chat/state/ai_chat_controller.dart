@@ -344,6 +344,7 @@ class AiChatController extends StateNotifier<AiChatState> {
       messages: [...state.messages, pendingMessage],
     );
 
+    String? newSessionId;
     try {
       var sessionId = state.activeSessionId;
       if (sessionId == null) {
@@ -366,6 +367,7 @@ class AiChatController extends StateNotifier<AiChatState> {
         }
 
         sessionId = createdSessionId;
+        newSessionId = createdSessionId;
         final createdSession = AiChatSession(
           id: sessionId,
           title: title,
@@ -397,14 +399,19 @@ class AiChatController extends StateNotifier<AiChatState> {
       );
 
       if (!sendResponse.isSuccess) {
-        _setPendingMessageStatus(pendingId, AiChatMessageStatus.failed);
         _cancelAiStream(removeStreamingMessage: true);
-        state = state.copyWith(waitingAssistant: false, sending: false);
         if (sendResponse.code == 402) {
+          _rollbackInsufficientSend(
+            pendingId: pendingId,
+            attachments: attachments,
+            newSessionId: newSessionId,
+          );
           _insufficientBalanceErrorPending = true;
           final msg = sendResponse.displayMsg;
           return msg.isEmpty ? '算力不足，请先充值' : msg;
         }
+        _setPendingMessageStatus(pendingId, AiChatMessageStatus.failed);
+        state = state.copyWith(waitingAssistant: false, sending: false);
         return sendResponse.displayMsg;
       }
 
@@ -417,6 +424,42 @@ class AiChatController extends StateNotifier<AiChatState> {
       _cancelAiStream(removeStreamingMessage: true);
       state = state.copyWith(waitingAssistant: false, sending: false);
       return '发送失败，请检查网络连接';
+    }
+  }
+
+  /// 业务码 402 时服务端这一轮什么都没创建：撤掉本地这条提问、退回附件，
+  /// 为这一问新建的空会话也一并删掉，回到发送前的样子。
+  void _rollbackInsufficientSend({
+    required String pendingId,
+    required List<AiChatAttachment> attachments,
+    required String? newSessionId,
+  }) {
+    if (newSessionId == null) {
+      state = state.copyWith(
+        messages: state.messages.where((m) => m.id != pendingId).toList(),
+        pendingAttachments: attachments,
+        waitingAssistant: false,
+        sending: false,
+      );
+      return;
+    }
+    state = state.copyWith(
+      sessions: state.sessions.where((s) => s.id != newSessionId).toList(),
+      clearActiveSessionId: true,
+      messages: const [],
+      pendingAttachments: attachments,
+      isNewConversation: true,
+      waitingAssistant: false,
+      sending: false,
+    );
+    unawaited(_deleteSessionQuietly(newSessionId));
+  }
+
+  Future<void> _deleteSessionQuietly(String sessionId) async {
+    try {
+      await _repository.deleteSession(sessionId);
+    } catch (_) {
+      // 删不掉只是多一个空会话，不打扰用户。
     }
   }
 

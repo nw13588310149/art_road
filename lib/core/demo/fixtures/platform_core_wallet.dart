@@ -55,12 +55,16 @@ void registerWalletFixtures(DemoRouter r) {
   });
 
   r.post('/app/wallet/redeem', (req) {
-    final normalized = _normalizeCode(req.str('code'));
-    if (normalized.isEmpty || normalized != _normalizedDemoRedeemCode) {
-      throw const DemoApiException('兑换码无效或已被使用', code: 400);
-    }
     final account = req.account;
     final store = _walletState(account);
+    _countRedeemAttempt(account, store);
+    final normalized = _normalizeCode(req.str('code'));
+    if (normalized.isEmpty) {
+      throw const DemoApiException('请输入兑换码', code: 400);
+    }
+    if (normalized != _normalizedDemoRedeemCode) {
+      throw const DemoApiException('兑换码无效或已被使用', code: 400);
+    }
     final used = _usedCodesOf(store);
     if (used.contains(normalized)) {
       throw const DemoApiException('兑换码无效或已被使用', code: 400);
@@ -155,6 +159,31 @@ int demoWalletSpend(
 }
 
 String _walletKey(DemoAccount account) => 'wallet:v1:${account.userId}';
+
+/// 同一个人 10 分钟内最多兑换 5 次，成功和失败都算；第 6 次回 429。
+const _redeemWindow = Duration(minutes: 10);
+const _redeemLimit = 5;
+
+void _countRedeemAttempt(DemoAccount account, Map<String, dynamic> store) {
+  final now = DemoClock.now();
+  final raw = store['redeemAttempts'];
+  final recent = <int>[
+    if (raw is List)
+      for (final item in raw)
+        if (item is num &&
+            now.millisecondsSinceEpoch - item.toInt() <
+                _redeemWindow.inMilliseconds)
+          item.toInt(),
+  ];
+  if (recent.length >= _redeemLimit) {
+    store['redeemAttempts'] = recent;
+    DemoStore.save(_walletKey(account));
+    throw const DemoApiException('操作太频繁，请稍后再试', code: 429);
+  }
+  recent.add(now.millisecondsSinceEpoch);
+  store['redeemAttempts'] = recent;
+  DemoStore.save(_walletKey(account));
+}
 
 String _normalizeCode(String raw) =>
     raw.replaceAll(RegExp(r'[\s\-]+'), '').toUpperCase();

@@ -10,6 +10,7 @@ import '../../../core/widgets/image_ask_layer.dart';
 import '../../../core/widgets/image_viewer_page.dart';
 import '../../wallet/ui/wallet_drawer.dart';
 import '../data/image_ask_models.dart';
+import '../state/ai_voice_input_state.dart';
 import '../state/image_ask_controller.dart';
 import 'ai_chat_page.dart';
 import 'widgets/ai_voice_input_button.dart';
@@ -94,9 +95,18 @@ class _ImageAskPanelState extends ConsumerState<ImageAskPanel> {
     await ref
         .read(imageAskControllerProvider(widget.request).notifier)
         .ask(value);
-    if (mounted) {
-      _scrollToBottom();
+    if (!mounted) {
+      return;
     }
+    final rejected =
+        ref.read(imageAskControllerProvider(widget.request)).insufficientBalance !=
+        null;
+    if (rejected && _input.text.trim().isEmpty) {
+      _input.text = value;
+      _input.selection = TextSelection.collapsed(offset: value.length);
+      setState(() {});
+    }
+    _scrollToBottom();
   }
 
   void _appendTranscription(String text) {
@@ -154,10 +164,14 @@ class _ImageAskPanelState extends ConsumerState<ImageAskPanel> {
                         imageAskControllerProvider(widget.request).notifier,
                       ),
                       scrollController: _scroll,
-                      onRecharge: () => showWalletDrawer(context),
                     )
                   : _QuickPrompts(onSelected: _send, prompts: _prompts),
             ),
+            if (state.insufficientBalance != null)
+              _InsufficientNotice(
+                message: state.insufficientBalance!,
+                onWallet: () => showWalletDrawer(context),
+              ),
             if (state.hasAsked && state.sessionId != null)
               Align(
                 alignment: Alignment.centerLeft,
@@ -335,13 +349,11 @@ class _Conversation extends StatelessWidget {
     required this.state,
     required this.controller,
     required this.scrollController,
-    required this.onRecharge,
   });
 
   final ImageAskState state;
   final ImageAskController controller;
   final ScrollController scrollController;
-  final VoidCallback onRecharge;
 
   @override
   Widget build(BuildContext context) {
@@ -405,20 +417,63 @@ class _Conversation extends StatelessWidget {
               if (message.failed) ...[
                 const SizedBox(height: AppSpace.s12),
                 AppButton(
-                  label: message.insufficientBalance ? '去充值' : '重试',
+                  label: '重试',
                   size: AppButtonSize.sm,
-                  variant: message.insufficientBalance
-                      ? AppButtonVariant.primary
-                      : AppButtonVariant.secondary,
-                  onTap: message.insufficientBalance
-                      ? onRecharge
-                      : () => controller.retry(message.retryText ?? ''),
+                  variant: AppButtonVariant.secondary,
+                  onTap: () => controller.retry(message.retryText ?? ''),
                 ),
               ],
             ],
           ),
         );
       },
+    );
+  }
+}
+
+/// 算力不足时压在输入框上方的一行提示，问题已经退回输入框。
+class _InsufficientNotice extends StatelessWidget {
+  const _InsufficientNotice({required this.message, required this.onWallet});
+
+  final String message;
+  final VoidCallback onWallet;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(
+        AppSpace.s16,
+        AppSpace.s4,
+        AppSpace.s16,
+        AppSpace.s8,
+      ),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.s12,
+        AppSpace.s8,
+        AppSpace.s8,
+        AppSpace.s8,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSubtle,
+        borderRadius: AppRadius.br12,
+        border: Border.all(color: AppColors.lineSoft),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '$message，问题已留在输入框',
+              style: AppText.body13,
+            ),
+          ),
+          const SizedBox(width: AppSpace.s8),
+          AppButton(
+            label: '去钱包',
+            size: AppButtonSize.sm,
+            onTap: onWallet,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -494,13 +549,22 @@ class _Composer extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpace.s8),
-          AiVoiceInputButton(
-            enabled: !sending,
-            size: AppSize.iconButton,
-            borderRadius: 12,
-            onText: onVoiceText,
+          Consumer(
+            builder: (context, ref, _) {
+              if (ref.watch(aiVoiceInputClosedProvider)) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(right: AppSpace.s8),
+                child: AiVoiceInputButton(
+                  enabled: !sending,
+                  size: AppSize.iconButton,
+                  borderRadius: 12,
+                  onText: onVoiceText,
+                ),
+              );
+            },
           ),
-          const SizedBox(width: AppSpace.s8),
           AppIconButton(
             icon: Icons.arrow_upward_rounded,
             semanticLabel: '发送',

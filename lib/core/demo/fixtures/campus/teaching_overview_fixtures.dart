@@ -28,7 +28,13 @@ void registerTeachingOverviewFixtures(DemoRouter router) {
   });
   router.get('/school/principal/overview', (request) {
     _requirePrincipal(request);
-    return _Overview(request).summary();
+    return {..._Overview(request).summary(), 'artworkSync': demoArtworkSync()};
+  });
+  router.get('/school/teaching/artwork-sync', (request) {
+    if (request.account.role == DemoRole.student) {
+      throw const DemoApiException('仅本校教职可以查看', code: 403);
+    }
+    return demoArtworkSync();
   });
   router.get('/school/principal/trend', (request) {
     _requirePrincipal(request);
@@ -58,11 +64,17 @@ void registerTeachingOverviewFixtures(DemoRouter router) {
   });
   router.get('/school/principal/teachers/{id}', (request) {
     _requirePrincipal(request);
-    return _Overview(request).teacherDetail(request.param('id'));
+    return {
+      ..._Overview(request).teacherDetail(request.param('id')),
+      'artworkSync': demoArtworkSync(),
+    };
   });
   router.get('/school/teacher/performance', (request) {
     _requireTeacher(request);
-    return _Overview(request).teacherDetail(request.account.teacherId ?? '');
+    return {
+      ..._Overview(request).teacherDetail(request.account.teacherId ?? ''),
+      'artworkSync': demoArtworkSync(),
+    };
   });
   router.get('/school/leader/teachers', (request) {
     if (!request.account.isGroupLeader) {
@@ -86,11 +98,14 @@ void registerTeachingOverviewFixtures(DemoRouter router) {
   });
   router.get('/school/principal/review-chain', (request) {
     _requirePrincipal(request);
-    return _Overview(request).reviewChain(
-      date: request.str('date'),
-      filter: request.str('filter'),
-      teacherId: request.str('teacherId'),
-    );
+    return {
+      ..._Overview(request).reviewChain(
+        date: request.str('date'),
+        filter: request.str('filter'),
+        teacherId: request.str('teacherId'),
+      ),
+      'artworkSync': demoArtworkSync(),
+    };
   });
   router.get('/school/leader/classes', (request) {
     if (!request.account.isGroupLeader) {
@@ -157,6 +172,24 @@ int _goalPerson(DemoRequest request) {
     throw const DemoApiException('仅学生可以设置自己的目标', code: 403);
   }
   return person;
+}
+
+/// 作品同步状态。演示作品就是机构端的全部作品，所以始终完整；同步按半小时一轮，
+/// 最近一次读全落在当前半小时的整点或半点。
+Map<String, dynamic> demoArtworkSync() {
+  final now = DemoArtworkStore.now();
+  final synced = DateTime(
+    now.year,
+    now.month,
+    now.day,
+    now.hour,
+    now.minute - now.minute % 30,
+  );
+  return {
+    'complete': true,
+    'syncedAt': DemoArtworkData.fmt(synced),
+    'windowDays': 30,
+  };
 }
 
 void _requirePrincipal(DemoRequest request) {

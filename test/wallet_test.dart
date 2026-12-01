@@ -20,7 +20,6 @@ import 'package:the_road_of_art_flutter/core/widgets/app_text_field.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/data/ai_chat_repository.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/state/ai_chat_controller.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/state/ai_chat_socket_dispatcher.dart';
-import 'package:the_road_of_art_flutter/features/ai_chat/state/ai_chat_state.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/ui/ai_chat_page.dart';
 import 'package:the_road_of_art_flutter/features/shell/state/shell_state.dart';
 import 'package:the_road_of_art_flutter/features/shell/ui/widgets/shell_top_bar.dart';
@@ -127,9 +126,14 @@ class _FakeAiChatRepository implements AiChatRepository {
     msg: '算力不足，请先充值',
     data: null,
   );
+  final deletedSessions = <String>[];
 
   @override
   Future<ApiResponse> noSuchMethod(Invocation invocation) async {
+    if (invocation.memberName == #deleteSession) {
+      deletedSessions.add(invocation.positionalArguments.first as String);
+      return const ApiResponse(code: 0, msg: 'ok', data: null);
+    }
     if (invocation.memberName == #getSessionList) {
       return const ApiResponse(
         code: 0,
@@ -1019,21 +1023,54 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
 
-      // 弹出轻提示且打开钱包抽屉。
+      // 弹出确认框，给「去钱包」入口；不登出。
       expect(find.text('算力不足，请先充值'), findsOneWidget);
-      expect(find.text('我的算力'), findsOneWidget);
+      expect(find.text('去钱包'), findsOneWidget);
+      expect(find.text('我的算力'), findsNothing);
 
+      // 不留下半条消息：这一问撤掉，为它新建的空会话也删掉，问题回到输入框。
       final container = ProviderScope.containerOf(
         tester.element(find.byType(AiChatPage)),
       );
       final chatState = container.read(aiChatControllerProvider);
-      expect(
-        chatState.messages.where((m) => m.type == AiChatMessageType.ai),
-        isEmpty,
-      );
-      expect(chatState.messages.single.status, AiChatMessageStatus.failed);
+      expect(chatState.messages, isEmpty);
+      expect(chatState.activeSessionId, isNull);
+      expect(chatState.isNewConversation, isTrue);
+      expect(chatState.sending, isFalse);
+      expect(aiRepo.deletedSessions, ['s-1']);
+      final input = tester.widget<AppTextField>(find.byType(AppTextField).first);
+      expect(input.controller!.text, '素描构图怎么摆？');
 
-      await tester.pump(const Duration(seconds: 3));
+      await tester.tap(find.text('去钱包'));
+      await tester.pumpAndSettle();
+      expect(find.text('我的算力'), findsOneWidget);
+    });
+
+    test('402 on an existing session keeps earlier messages and drops only the new question', () async {
+      final aiRepo = _FakeAiChatRepository();
+      final container = ProviderContainer(
+        overrides: [
+          walletRepositoryProvider.overrideWithValue(_FakeWalletRepository()),
+          aiChatRepositoryProvider.overrideWithValue(aiRepo),
+          aiChatSocketDispatcherProvider.overrideWithValue(
+            AiChatSocketDispatcher(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(aiChatControllerProvider.notifier);
+      await Future<void>.delayed(Duration.zero);
+      final session = container.read(aiChatControllerProvider).sessions.single;
+      await controller.selectSession(session.id);
+
+      final error = await controller.sendMessage('色彩发灰怎么调？');
+      expect(error, '算力不足，请先充值');
+      expect(controller.consumeInsufficientBalanceError(), isTrue);
+      final state = container.read(aiChatControllerProvider);
+      expect(state.activeSessionId, 's-1');
+      expect(state.messages, isEmpty);
+      expect(state.sessions.map((s) => s.id), ['s-1']);
+      expect(aiRepo.deletedSessions, isEmpty);
     });
   });
 }

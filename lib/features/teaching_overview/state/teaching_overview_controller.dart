@@ -16,6 +16,21 @@ final teachingOverviewProvider = StateNotifierProvider.autoDispose
       );
     });
 
+/// 返回数组的报表从这里读作品同步状态；请求失败时为 null，按不完整处理。
+final artworkSyncStatusProvider =
+    FutureProvider.autoDispose<ArtworkSyncStatus?>((ref) async {
+      try {
+        final response = await ref
+            .watch(teachingOverviewRepositoryProvider)
+            .artworkSync();
+        return response.isSuccess
+            ? ArtworkSyncStatus.tryParse(response.data)
+            : null;
+      } catch (_) {
+        return null;
+      }
+    });
+
 class TeachingOverviewController extends StateNotifier<AsyncValue<Object?>> {
   TeachingOverviewController(this._repository, this._request)
     : super(const AsyncLoading()) {

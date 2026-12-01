@@ -7,7 +7,6 @@ class ImageAskMessage {
     required this.text,
     this.streaming = false,
     this.failed = false,
-    this.insufficientBalance = false,
     this.refunded = false,
     this.cost,
     this.balance,
@@ -19,7 +18,6 @@ class ImageAskMessage {
   final String text;
   final bool streaming;
   final bool failed;
-  final bool insufficientBalance;
   final bool refunded;
   final int? cost;
   final int? balance;
@@ -29,7 +27,6 @@ class ImageAskMessage {
     String? text,
     bool? streaming,
     bool? failed,
-    bool? insufficientBalance,
     bool? refunded,
     int? cost,
     int? balance,
@@ -40,7 +37,6 @@ class ImageAskMessage {
       text: text ?? this.text,
       streaming: streaming ?? this.streaming,
       failed: failed ?? this.failed,
-      insufficientBalance: insufficientBalance ?? this.insufficientBalance,
       refunded: refunded ?? this.refunded,
       cost: cost ?? this.cost,
       balance: balance ?? this.balance,
@@ -55,12 +51,16 @@ class ImageAskState {
     this.sessionId,
     this.sending = false,
     this.imageError,
+    this.insufficientBalance,
   });
 
   final List<ImageAskMessage> messages;
   final String? sessionId;
   final bool sending;
   final String? imageError;
+
+  /// 上一次提问被业务码 402 拒绝时的提示文案；再次提问时清掉。
+  final String? insufficientBalance;
 
   bool get hasAsked =>
       messages.any((item) => item.role == ImageAskMessageRole.user);
@@ -70,12 +70,17 @@ class ImageAskState {
     String? sessionId,
     bool? sending,
     String? imageError,
+    String? insufficientBalance,
+    bool clearInsufficientBalance = false,
   }) {
     return ImageAskState(
       messages: messages ?? this.messages,
       sessionId: sessionId ?? this.sessionId,
       sending: sending ?? this.sending,
       imageError: imageError,
+      insufficientBalance: clearInsufficientBalance
+          ? null
+          : (insufficientBalance ?? this.insufficientBalance),
     );
   }
 }

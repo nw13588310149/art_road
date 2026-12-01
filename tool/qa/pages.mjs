@@ -371,6 +371,12 @@ export const ROLES = [
         { check: /^未认证$/ }, { click: /^实名认证/, after: 800 },
         { check: '身份证号' }, { check: /^提交认证$/, role: 'button' },
       ] },
+      // 个人中心「我的钱包」显示算力，点开是算力钱包。
+      { id: 'personal-wallet', route: '/personal-center', actions: [
+        { check: /^我的钱包，算力 \d+，打开算力钱包$/, role: 'button' },
+        { click: /^我的钱包，算力 \d+，打开算力钱包$/, after: 1200 },
+        { check: /^我的算力$/ }, { check: /^消耗说明$/ },
+      ] },
       {
         id: 'home-schedule', route: '/', actions: [
           skipGuide, { click: todayChip, after: 1500 },
