@@ -4,32 +4,6 @@ import '../../../../core/ui/ui.dart';
 import '../../data/artwork_models.dart';
 import '../../data/artwork_rules.dart';
 
-/// 点评状态：待点评（提醒色）/ 已点评（成功色），浅底深字。
-class ArtworkStatusTag extends StatelessWidget {
-  const ArtworkStatusTag({required this.done, super.key});
-
-  final bool done;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppTag(
-      label: done ? '已点评' : '待点评',
-      tone: done ? AppTone.success : AppTone.warning,
-    );
-  }
-}
-
-/// 科目标签：三科用科目色，自定义科目用品牌紫。
-class ArtworkSubjectTag extends StatelessWidget {
-  const ArtworkSubjectTag({required this.subject, super.key});
-
-  final String subject;
-
-  @override
-  Widget build(BuildContext context) =>
-      AppTag.subject(subject.isEmpty ? '作品' : subject);
-}
-
 /// 只读点评标签：问题用提醒色、亮点用成功色，可带次数与解释。
 class ArtworkReviewTag extends StatelessWidget {
   const ArtworkReviewTag({
@@ -106,17 +80,6 @@ class ArtworkScore extends StatelessWidget {
       maxLines: 1,
     );
   }
-}
-
-/// 封面上的张数角标。
-class ArtworkImageCountTag extends StatelessWidget {
-  const ArtworkImageCountTag({required this.count, super.key});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) =>
-      AppTag(label: '$count 张', icon: Icons.photo_library_outlined);
 }
 
 /// 作品缩略图条，选中项 2 像素墨色描边，切换立即生效。
