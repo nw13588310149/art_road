@@ -8,8 +8,11 @@ import 'app_motion.dart';
 import 'app_shadows.dart';
 import 'app_spacing.dart';
 import 'app_text.dart';
+import 'app_title_bar.dart';
 
 /// 居中弹窗：浅紫渐变页头、圆角 24、居中标题和底部按钮。
+///
+/// [plain] 为 true 时是新页面用的素色弹窗：白底没有渐变，标题靠左，关闭是没有底色的图标。
 ///
 /// 用 [showAppDialog] 打开。不依赖 `DashboardScaleScope`，登录页等外壳之外的页面也能用。
 class AppDialog extends StatelessWidget {
@@ -22,6 +25,7 @@ class AppDialog extends StatelessWidget {
     this.width = AppSize.dialog,
     this.showClose,
     this.headerAsset,
+    this.plain = false,
     super.key,
   });
 
@@ -41,6 +45,9 @@ class AppDialog extends StatelessWidget {
   /// 右上角关闭按钮；默认没有底部按钮时才显示。
   final bool? showClose;
   final String? headerAsset;
+
+  /// 新页面的素色弹窗。默认 false，保留页面的弹窗样子不变。
+  final bool plain;
 
   @override
   Widget build(BuildContext context) {
@@ -64,17 +71,20 @@ class AppDialog extends StatelessWidget {
             type: MaterialType.transparency,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    AppColors.brandTint,
-                    AppColors.surface,
-                    AppColors.surface,
-                  ],
-                  stops: [0, 0.21, 1],
-                ),
-                image: headerAsset == null
+                color: plain ? AppColors.surface : null,
+                gradient: plain
+                    ? null
+                    : const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          AppColors.brandTint,
+                          AppColors.surface,
+                          AppColors.surface,
+                        ],
+                        stops: [0, 0.21, 1],
+                      ),
+                image: headerAsset == null || plain
                     ? null
                     : DecorationImage(
                         image: AssetImage(headerAsset!),
@@ -95,33 +105,36 @@ class AppDialog extends StatelessWidget {
                       AppSpace.s24,
                       0,
                     ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: closable ? AppSize.iconButton : 0,
-                            vertical: closable ? 6 : 0,
+                    child: plain
+                        ? _plainHeader(context, closable)
+                        : Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: closable ? AppSize.iconButton : 0,
+                                  vertical: closable ? 6 : 0,
+                                ),
+                                child: Text(
+                                  title,
+                                  style: AppText.title20,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                              if (closable)
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: AppIconButton(
+                                    icon: Icons.close_rounded,
+                                    semanticLabel: '关闭',
+                                    filled: false,
+                                    color: AppColors.textSecondary,
+                                    onTap: () =>
+                                        Navigator.of(context).maybePop(),
+                                  ),
+                                ),
+                            ],
                           ),
-                          child: Text(
-                            title,
-                            style: AppText.title20,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                        if (closable)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: AppIconButton(
-                              icon: Icons.close_rounded,
-                              semanticLabel: '关闭',
-                              filled: false,
-                              color: AppColors.textSecondary,
-                              onTap: () => Navigator.of(context).maybePop(),
-                            ),
-                          ),
-                      ],
-                    ),
                   ),
                   if (hasNote || content != null)
                     Flexible(
@@ -176,6 +189,26 @@ class AppDialog extends StatelessWidget {
       ),
     );
   }
+
+  Widget _plainHeader(BuildContext context, bool closable) => Row(
+    children: [
+      Expanded(
+        child: Semantics(
+          header: true,
+          child: Text(title, style: AppText.title20),
+        ),
+      ),
+      if (closable)
+        Transform.translate(
+          offset: const Offset(AppSpace.s12, 0),
+          child: AppIconAction(
+            icon: Icons.close_rounded,
+            semanticLabel: '关闭',
+            onTap: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+    ],
+  );
 }
 
 /// 打开弹窗：遮罩 + 180ms 淡入。外壳内调用时会把 `DashboardScaleScope` 带进弹窗，

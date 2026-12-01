@@ -10,6 +10,45 @@ final commerceProvider =
 final marketModerationProvider = FutureProvider.autoDispose(
   (ref) => ref.watch(marketRepositoryProvider).moderation(),
 );
+
+/// 「发现作品」当前要显示的作品：只在作品、筛选或排序变化时重算。
+final marketVisibleProvider = Provider.autoDispose<List<MarketListing>>((ref) {
+  final state = ref.watch(commerceProvider);
+  return marketVisibleListings(state);
+});
+
+/// 我买入 / 卖出的订单，按状态筛选和搜索前的全集。
+final marketOrdersProvider = Provider.autoDispose
+    .family<List<MarketOrder>, bool>((ref, seller) {
+      final orders = ref.watch(commerceProvider.select((s) => s.orders));
+      return [
+        for (final o in orders)
+          if (seller ? o.seller : o.buyer) o,
+      ];
+    });
+
+List<MarketListing> marketVisibleListings(MarketState state) {
+  final keyword = state.keyword.trim();
+  final list = state.listings
+      .where(
+        (l) =>
+            l.status == MarketPublication.published &&
+            (state.kind.isEmpty || l.kind.key == state.kind) &&
+            (state.subject.isEmpty || l.subject == state.subject) &&
+            (!state.savedOnly || l.favorite) &&
+            '${l.title} ${l.author} ${l.description}'.contains(keyword),
+      )
+      .toList();
+  list.sort(
+    (a, b) => switch (state.sort) {
+      'priceAsc' => a.priceCents.compareTo(b.priceCents),
+      'priceDesc' => b.priceCents.compareTo(a.priceCents),
+      _ => b.createdAt.compareTo(a.createdAt),
+    },
+  );
+  return list;
+}
+
 final marketDeliveryProvider = FutureProvider.autoDispose
     .family<CreativeJson, String>(
       (ref, id) => ref.watch(marketRepositoryProvider).delivery(id),
@@ -76,7 +115,9 @@ class MarketController extends StateNotifier<MarketState> {
     _expiryRefresh = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!state.busy &&
           !state.loading &&
-          state.orders.any((o) => o.status == MarketOrderStatus.pendingPayment)) {
+          state.orders.any(
+            (o) => o.status == MarketOrderStatus.pendingPayment,
+          )) {
         load();
       }
     });
@@ -136,28 +177,7 @@ class MarketController extends StateNotifier<MarketState> {
     savedOnly: false,
     sort: 'newest',
   );
-  List<MarketListing> get visible {
-    final list = state.listings
-        .where(
-          (l) =>
-              l.status == MarketPublication.published &&
-              (state.kind.isEmpty || l.kind.key == state.kind) &&
-              (state.subject.isEmpty || l.subject == state.subject) &&
-              (!state.savedOnly || l.favorite) &&
-              '${l.title} ${l.author} ${l.description}'.contains(
-                state.keyword.trim(),
-              ),
-        )
-        .toList();
-    list.sort(
-      (a, b) => switch (state.sort) {
-        'priceAsc' => a.priceCents.compareTo(b.priceCents),
-        'priceDesc' => b.priceCents.compareTo(a.priceCents),
-        _ => b.createdAt.compareTo(a.createdAt),
-      },
-    );
-    return list;
-  }
+  List<MarketListing> get visible => marketVisibleListings(state);
 
   Future<MarketResult<T>> run<T>(Future<T> Function() task) async {
     if (state.busy) return const MarketResult(error: '正在处理，请稍候');

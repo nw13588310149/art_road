@@ -143,6 +143,7 @@ class _ArtworkTagManagerDialogState
     if (_editing) {
       final target = _target;
       return AppDialog(
+        plain: true,
         title: target == null ? '新建标签' : '编辑标签',
         message: '标签仅自己可见，点评时一键选用；学生会看到标签与解释',
         width: AppSize.dialogWide,
@@ -164,6 +165,7 @@ class _ArtworkTagManagerDialogState
       );
     }
     return AppDialog(
+      plain: true,
       title: '点评标签',
       message: '共 ${tags.length} 个，最多 ${ArtworkRules.tagLimit} 个 · 仅自己可见',
       width: AppSize.dialogWide,

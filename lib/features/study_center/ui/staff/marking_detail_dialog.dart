@@ -58,6 +58,7 @@ class MarkingDetailDialog extends ConsumerWidget {
     final who = studentName.isEmpty ? '' : '$studentName · ';
     final hasPaper = review.valueOrNull?.paperUrl.isNotEmpty ?? false;
     return AppDialog(
+      plain: true,
       title: '$who${subject.subjectName}阅卷明细',
       message: '每位老师独立评阅 · 仅供机构内部查阅',
       width: 720,
@@ -163,10 +164,7 @@ class _MarkingDetailContent extends StatelessWidget {
         const SizedBox(height: AppSpace.s16),
         _ProcessBox(review: review, explanation: explanation),
         const SizedBox(height: AppSpace.s20),
-        AppSectionHeader(
-          title: '老师评分',
-          subtitle: '共 ${teachers.length} 位',
-        ),
+        AppSectionHeader(title: '老师评分', subtitle: '共 ${teachers.length} 位'),
         const SizedBox(height: AppSpace.s12),
         if (teachers.isEmpty)
           const AppNotice(
@@ -469,9 +467,7 @@ class _JudgeCard extends StatelessWidget {
               ],
               if (excluded) ...[
                 const SizedBox(width: AppSpace.s8),
-                AppTag(
-                  label: mark == JudgeMark.highest ? '去掉最高分' : '去掉最低分',
-                ),
+                AppTag(label: mark == JudgeMark.highest ? '去掉最高分' : '去掉最低分'),
               ],
               const Spacer(),
               StudyNumberText(

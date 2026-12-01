@@ -78,6 +78,7 @@ class _StudyGradeStandardDialogState
       ),
     );
     return AppDialog(
+      plain: true,
       title: '${subject.subjectName} · 评分标准',
       message: '阅卷老师先判定档位，再在档位区间内给分',
       width: AppSize.dialogWide,

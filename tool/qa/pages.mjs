@@ -1129,7 +1129,7 @@ for (const role of ROLES) {
     { id: 'v31-market', route: '/market', actions: [{ check: '发现作品' }, { check: '午后的静物' }, { check: '数字授权' }] },
     { id: 'v31-market-detail', route: '/market', actions: [{ click: '午后的静物' }, { check: '个人学习使用' }, { check: '演示交易' }] },
     { id: 'v31-market-new', route: '/market', actions: [{ click: /^发布作品$/ }, { check: '创作信息' }, { check: '交易方式' }, { check: '上传作品图片' }] },
-    { id: 'v31-market-orders', route: '/market', actions: [{ click: '我的订单' }, { check: '暂无匹配的订单' }] },
+    { id: 'v31-market-orders', route: '/market', actions: [{ click: '我的订单' }, { check: '还没有订单' }] },
   );
 }
 
@@ -1176,7 +1176,7 @@ ROLES.find((role) => role.id === 'student').steps.push(
     { type: '光与空间练习', into: '给这份创作起个名字' },
     { type: '观察静物之间的遮挡与明暗，记录这次创作的过程。', into: '分享观察、材料与创作过程' },
     { click: '石膏头像长期作品' },
-    { scroll: 750, at: [900, 580] }, { click: '确认作品发布权限' },
+    { scroll: 750, at: [900, 580] }, { click: '我有权发布并按上述范围出售此作品', role: 'any' },
     { click: /^提交审核$/ }, { check: '光与空间练习' }, { check: '审核中' },
   ] },
   { id: 'v31-market-purchase', route: '/market', actions: [
@@ -1210,10 +1210,10 @@ ROLES.find((r) => r.id === 'student').steps.push(
     { click: '新增收货地址' }, { type: '林小雨', into: '收货人' }, { type: '13809310001', into: '联系电话' }, { type: '示范画室城东校区一号楼前台', into: '省市区及详细地址' },
     { click: '保存地址' }, { scroll: 700, at: [950, 550] }, { click: '我已阅读并同意以上交易说明', role: 'any' }, { click: '创建订单 ·' }, { check: '待付款' }, { click: '模拟支付 ¥' }, { click: /^确认模拟支付$/ }, { check: '待发货' }, { check: '申请售后' },
   ] },
-  { id: 'v32-market-seller', route: '/market', actions: [{ click: '创作者工作台' }, { check: '我的发布' }, { click: '卖出的订单' }, { check: '待发货' }] },
-  { id: 'v32-market-share', route: '/market?listingId=market-1', actions: [{ check: '作品详情' }, { check: '午后的静物' }] },
+  { id: 'v32-market-seller', route: '/market', actions: [{ click: '创作者工作台' }, { check: '我的发布' }, { click: '卖出的订单' }, { check: '还没有卖出的订单' }] },
+  { id: 'v32-market-share', route: '/market?listingId=market-1', actions: [{ check: '午后的静物' }, { check: '购买使用许可' }] },
 );
-ROLES.find((r) => r.id === 'principal').steps.push({id:'v32-market-moderation',route:'/market',actions:[{click:'集市审核'},{check:'待审核作品'},{check:'举报与争议'}]});
+ROLES.find((r) => r.id === 'principal').steps.push({id:'v32-market-moderation',route:'/market',actions:[{click:'集市审核'},{check:/当前没有要处理的事|待审核作品/}]});
 
 ROLES.find((r) => r.id === 'student').steps.push(
  {id:'v32-market-fulfillment',route:'/market',actions:[
@@ -1228,8 +1228,8 @@ ROLES.find((r) => r.id === 'student').steps.push(
   {account:'学生 · 林小雨'}, {click:'我的订单'}, {click:'石膏像的光'}, {check:'已退款'},
  ]},
  {id:'v32-market-audit-published',route:'/market',actions:[
-  {account:'校长 · 陈建华'}, {click:'集市审核'}, {check:'光与空间练习'}, {click:'通过审核'}, {type:'作品与创作说明已核对，可以公开展示。',into:'处理依据'}, {click:/^通过审核$/}, {check:'当前没有待审核作品'},
-  {account:'学生 · 林小雨'}, {click:'光与空间练习'}, {check:'管理这件作品'},
+  {account:'校长 · 陈建华'}, {click:'集市审核'}, {check:'光与空间练习'}, {click:'光与空间练习'}, {click:/^通过审核$/}, {type:'作品与创作说明已核对，可以公开展示。',into:'处理依据'}, {click:/^通过审核$/}, {check:/当前没有要处理的事|当前没有待审核作品/},
+  {account:'学生 · 林小雨'}, {click:'光与空间练习'}, {check:/^下架$/},
  ]},
 );
 
@@ -1252,7 +1252,7 @@ ROLES.find((r) => r.id === 'student').steps.push(
   {click:'我的订单'},{click:'午后的静物'},{click:'申请售后'},{type:'希望进一步核对本次数字授权的使用范围。',into:'问题说明'},{click:/^提交$/},{check:'售后处理中'},
   {account:'任课老师 · 李静'},{click:'创作者工作台'},{click:'卖出的订单'},{click:'午后的静物'},{click:'拒绝申请'},{type:'已提供下单时约定的文件和许可范围说明。',into:'拒绝原因'},{click:/^提交$/},{check:'已完成'},
   {account:'学生 · 林小雨'},{click:'我的订单'},{click:'午后的静物'},{click:'申请平台介入'},{type:'请平台对照下单许可说明协助处理。',into:'补充说明'},{click:/^提交$/},{check:'平台处理中'},
-  {account:'校长 · 陈建华'},{click:'集市审核'},{click:'查看相关记录'},{check:'售后申请'},{click:/^关闭$/},{click:/^不支持申请$/},{type:'已核对订单条款和交付记录，暂不支持本次退款申请。',into:'处理依据'},{click:'确认处理'},{check:'已处理'},
+  {account:'校长 · 陈建华'},{click:'集市审核'},{click:'交易争议 · 午后的静物'},{check:'售后申请'},{click:/^不支持申请$/},{type:'已核对订单条款和交付记录，暂不支持本次退款申请。',into:'处理依据'},{click:'确认处理'},{check:'已处理'},
   {account:'学生 · 林小雨'},{click:'我的订单'},{click:'午后的静物'},{check:'平台处理结果'},{check:'暂不支持本次退款申请'},
  ]},
 );

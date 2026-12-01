@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/ui.dart';
 import '../data/creative_models.dart';
 import '../state/market_controller.dart';
+import 'market/market_parts.dart';
 
 class MarketFormField {
   const MarketFormField(
@@ -94,6 +95,7 @@ class _MarketFormState extends State<_MarketForm> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: AppDialog(
+      plain: true,
       title: widget.title,
       message: widget.explanation,
       width: 520,
@@ -158,6 +160,8 @@ Future<bool> editMarketAddress(
   }),
 );
 
+/// 确认订单：作品和价格在最上面，实物先选收货地址，再是条款、金额和确认勾选；
+/// 唯一的主按钮「创建订单」在底部右侧。
 class MarketCheckout extends ConsumerStatefulWidget {
   const MarketCheckout({required this.listing, super.key});
   final MarketListing listing;
@@ -201,8 +205,8 @@ class _MarketCheckoutState extends ConsumerState<MarketCheckout> {
       canPop: !state.busy,
       child: AppDrawer(
         title: '确认订单',
-        subtitle: '演示交易 · 不收取真实款项',
-        width: 560,
+        subtitle: marketDemoNote,
+        width: AppSize.drawerWide,
         onClose: state.busy ? () {} : () => Navigator.pop(context),
         actions: [
           AppButton(
@@ -213,101 +217,89 @@ class _MarketCheckoutState extends ConsumerState<MarketCheckout> {
         ],
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 16,
           children: [
             Row(
               children: [
-                AppImage(
-                  src: w.cover,
-                  width: 80,
-                  height: 96,
-                  fit: BoxFit.cover,
-                  borderRadius: AppRadius.br8,
-                ),
-                const SizedBox(width: 16),
+                MarketThumb(src: w.cover, size: 72),
+                const SizedBox(width: AppSpace.s16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 8,
                     children: [
-                      Text(w.title, style: AppText.title16),
+                      Text(w.title, style: AppText.body14Strong),
+                      const SizedBox(height: 2),
                       Text(
                         '${w.author} · ${w.kind.label}',
                         style: AppText.body13,
                       ),
-                      Text(w.priceLabel, style: AppText.number(size: 20)),
                     ],
                   ),
                 ),
+                Text(w.priceLabel, style: AppText.number(size: 20)),
               ],
             ),
-            const Divider(color: AppColors.line),
             if (w.kind == MarketKind.physical) ...[
-              Text('收货地址', style: AppText.title16),
-              for (final a in state.addresses)
-                AppCard(
-                  padding: const EdgeInsets.all(12),
-                  onTap: () => setState(() => _addressId = a.id),
-                  child: Row(
-                    children: [
-                      Icon(
-                        a.id == address?.id
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_off,
-                        color: a.id == address?.id
-                            ? AppColors.brand
-                            : AppColors.textSecondary,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${a.name} · ${a.phone}',
-                              style: AppText.body14Strong,
-                            ),
-                            Text(a.detail, style: AppText.body13),
-                          ],
-                        ),
-                      ),
-                      AppIconButton(
-                        icon: Icons.edit_outlined,
-                        semanticLabel: '编辑${a.name}的地址',
-                        filled: false,
-                        onTap: () => editMarketAddress(context, ref, a),
-                      ),
-                    ],
+              const MarketGap(),
+              AppSectionTitle(
+                title: '收货地址',
+                trailing: Transform.translate(
+                  offset: const Offset(AppSpace.s12, 0),
+                  child: AppPlainButton(
+                    label: '新增收货地址',
+                    icon: Icons.add_rounded,
+                    onTap: () => editMarketAddress(context, ref),
                   ),
                 ),
-              AppButton(
-                label: '新增收货地址',
-                variant: AppButtonVariant.secondary,
-                icon: Icons.add,
-                onTap: () => editMarketAddress(context, ref),
               ),
-              Text(
-                '${w.specification}\n付款后 ${w.dispatchDays} 天内发货；运费 ${marketMoney(w.shippingCents)}。',
-                style: AppText.body14,
+              const SizedBox(height: AppSpace.s8),
+              if (state.addresses.isEmpty)
+                Text('还没有收货地址，先新增一个。', style: AppText.body13),
+              for (final a in state.addresses) ...[
+                const AppRule(),
+                _AddressChoice(
+                  address: a,
+                  selected: a.id == address?.id,
+                  onTap: () => setState(() => _addressId = a.id),
+                  onEdit: () => editMarketAddress(context, ref, a),
+                ),
+              ],
+              if (state.addresses.isNotEmpty) const AppRule(),
+              const MarketGap(),
+              MarketTextBlock(
+                title: '作品规格',
+                body: w.specification,
+                caption:
+                    '付款后 ${w.dispatchDays} 天内发货；运费 ${marketMoney(w.shippingCents)}。'
+                    '实物购买不包含著作权或商业使用权。收到作品后请核对状态，再确认收货。',
               ),
-              Text('实物购买不包含著作权或商业使用权。收到作品后请核对状态，再确认收货。', style: AppText.body13),
             ] else ...[
-              Text(w.license.label, style: AppText.title16),
-              Text(w.terms, style: AppText.body14),
-              Text(
-                '付款后交付 ${w.deliveryCount} 份数字文件；授权非独占。发生交付或权属问题，可从订单申请售后。',
-                style: AppText.body13,
+              const MarketGap(),
+              MarketTextBlock(
+                title: w.license.label,
+                body: w.terms,
+                caption:
+                    '付款后交付 ${w.deliveryCount} 份数字文件；授权非独占。发生交付或权属问题，可从订单申请售后。',
               ),
             ],
-            const Divider(color: AppColors.line),
-            marketLine('作品金额', w.priceLabel),
+            const MarketGap(),
+            MarketAmountLine(label: '作品金额', value: w.priceLabel),
             if (w.kind == MarketKind.physical)
-              marketLine('运费', marketMoney(w.shippingCents)),
-            marketLine('合计', marketMoney(w.totalCents)),
+              MarketAmountLine(
+                label: '运费',
+                value: marketMoney(w.shippingCents),
+              ),
+            const AppRule(),
+            MarketAmountLine(
+              label: '合计',
+              value: marketMoney(w.totalCents),
+              strong: true,
+            ),
+            const SizedBox(height: AppSpace.s8),
             Text(
               '订单创建后保留 30 分钟。支付前可取消；超时将释放实物库存。价格、授权条款和收货地址将保存在本次订单中。',
               style: AppText.caption12,
             ),
+            const SizedBox(height: AppSpace.s16),
             AppCheckbox(
               label: '我已阅读并同意以上交易说明',
               value: _accepted,
@@ -318,8 +310,10 @@ class _MarketCheckoutState extends ConsumerState<MarketCheckout> {
                       _error = '';
                     }),
             ),
-            if (_error.isNotEmpty)
+            if (_error.isNotEmpty) ...[
+              const SizedBox(height: AppSpace.s12),
               AppNotice(message: _error, tone: AppTone.danger),
+            ],
           ],
         ),
       ),
@@ -327,25 +321,119 @@ class _MarketCheckoutState extends ConsumerState<MarketCheckout> {
   }
 }
 
-Widget marketLine(String label, String value) => Row(
-  crossAxisAlignment: CrossAxisAlignment.start,
-  children: [
-    SizedBox(width: 100, child: Text(label, style: AppText.body13)),
-    Expanded(
-      child: Text(value, style: AppText.body14Strong, textAlign: TextAlign.end),
-    ),
-  ],
-);
+/// 结算时选一个收货地址：一行一个，左边圆点表示选中（墨色），右边编辑。
+class _AddressChoice extends StatelessWidget {
+  const _AddressChoice({
+    required this.address,
+    required this.selected,
+    required this.onTap,
+    required this.onEdit,
+  });
+  final MarketAddress address;
+  final bool selected;
+  final VoidCallback onTap, onEdit;
 
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Expanded(
+        child: AppPressable(
+          onTap: onTap,
+          selected: selected,
+          semanticLabel: '${address.name} ${address.phone} ${address.detail}',
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpace.s12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    selected
+                        ? Icons.radio_button_checked_rounded
+                        : Icons.radio_button_off_rounded,
+                    size: 20,
+                    color: selected ? AppColors.ink : AppColors.textTertiary,
+                  ),
+                ),
+                const SizedBox(width: AppSpace.s12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${address.name} · ${address.phone}',
+                        style: AppText.body14Strong,
+                      ),
+                      Text(address.detail, style: AppText.body13),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      Transform.translate(
+        offset: const Offset(AppSpace.s12, 0),
+        child: AppIconAction(
+          icon: Icons.edit_outlined,
+          semanticLabel: '编辑${address.name}的地址',
+          onTap: onEdit,
+        ),
+      ),
+    ],
+  );
+}
+
+/// 收货地址簿：一行一个地址，默认地址写在说明里；设为默认、编辑、删除收进行尾的「更多」。
 class MarketAddressBook extends ConsumerWidget {
   const MarketAddressBook({super.key});
+
+  Future<void> _act(
+    BuildContext context,
+    WidgetRef ref,
+    MarketAddress a,
+    String action,
+  ) async {
+    if (action == 'edit') {
+      await editMarketAddress(context, ref, a);
+      return;
+    }
+    final notifier = ref.read(commerceProvider.notifier);
+    if (action == 'remove') {
+      if (!await showAppConfirm(
+            context: context,
+            title: '删除收货地址',
+            message: '删除后需重新填写，已有订单中的收货信息会保留。',
+            danger: true,
+            confirmLabel: '删除地址',
+          ) ||
+          !context.mounted) {
+        return;
+      }
+    }
+    final result = action == 'remove'
+        ? await notifier.removeAddress(a.id)
+        : await notifier.saveAddress({
+            'id': a.id,
+            'name': a.name,
+            'phone': a.phone,
+            'detail': a.detail,
+            'default': true,
+          });
+    if (context.mounted && !result.success) {
+      AppToast.showError(context, result.error);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(commerceProvider);
     return AppDrawer(
       title: '收货地址',
       subtitle: '地址修改不会影响已有订单',
-      width: 560,
+      width: AppSize.drawerWide,
       actions: [
         AppButton(
           label: '新增收货地址',
@@ -355,87 +443,71 @@ class MarketAddressBook extends ConsumerWidget {
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
         children: [
           if (state.addresses.isEmpty)
             const AppEmptyState(
               title: '还没有收货地址',
               description: '购买实物作品前，可在这里保存常用地址。',
             ),
-          for (final a in state.addresses)
-            AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 12,
+          for (final a in state.addresses) ...[
+            const AppRule(),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s12),
+              child: Row(
                 children: [
-                  Text('${a.name} · ${a.phone}', style: AppText.title16),
-                  Text(a.detail, style: AppText.body14),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      if (a.isDefault)
-                        const AppTag(label: '默认地址')
-                      else
-                        AppButton(
-                          label: '设为默认',
-                          size: AppButtonSize.sm,
-                          variant: AppButtonVariant.secondary,
-                          onTap: state.busy
-                              ? null
-                              : () async {
-                                  final result = await ref
-                                      .read(commerceProvider.notifier)
-                                      .saveAddress({
-                                        'id': a.id,
-                                        'name': a.name,
-                                        'phone': a.phone,
-                                        'detail': a.detail,
-                                        'default': true,
-                                      });
-                                  if (context.mounted && !result.success) {
-                                    AppToast.showError(context, result.error);
-                                  }
-                                },
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${a.name} · ${a.phone}',
+                          style: AppText.body14Strong,
                         ),
-                      AppButton(
-                        label: '编辑地址',
-                        size: AppButtonSize.sm,
-                        variant: AppButtonVariant.secondary,
-                        onTap: state.busy
-                            ? null
-                            : () => editMarketAddress(context, ref, a),
-                      ),
-                      AppButton(
-                        label: '删除地址',
-                        size: AppButtonSize.sm,
-                        variant: AppButtonVariant.secondary,
+                        Text(a.detail, style: AppText.body13),
+                        if (a.isDefault) Text('默认地址', style: AppText.caption12),
+                      ],
+                    ),
+                  ),
+                  Transform.translate(
+                    offset: const Offset(AppSpace.s12, 0),
+                    child: Builder(
+                      builder: (anchor) => AppIconAction(
+                        icon: Icons.more_horiz_rounded,
+                        semanticLabel: '管理${a.name}的地址',
                         onTap: state.busy
                             ? null
                             : () async {
-                                if (!await showAppConfirm(
-                                      context: context,
-                                      title: '删除收货地址',
-                                      message: '删除后需重新填写，已有订单中的收货信息会保留。',
+                                final picked = await showAppMenu<String>(
+                                  context: anchor,
+                                  items: [
+                                    if (!a.isDefault)
+                                      const AppMenuItem(
+                                        value: 'default',
+                                        label: '设为默认',
+                                      ),
+                                    const AppMenuItem(
+                                      value: 'edit',
+                                      label: '编辑地址',
+                                    ),
+                                    const AppMenuItem(
+                                      value: 'remove',
+                                      label: '删除地址',
                                       danger: true,
-                                      confirmLabel: '删除地址',
-                                    ) ||
-                                    !context.mounted) {
-                                  return;
-                                }
-                                final result = await ref
-                                    .read(commerceProvider.notifier)
-                                    .removeAddress(a.id);
-                                if (context.mounted && !result.success) {
-                                  AppToast.showError(context, result.error);
+                                    ),
+                                  ],
+                                );
+                                if (picked != null && context.mounted) {
+                                  await _act(context, ref, a, picked);
                                 }
                               },
                       ),
-                    ],
+                    ),
                   ),
                 ],
               ),
             ),
+          ],
+          if (state.addresses.isNotEmpty) const AppRule(),
         ],
       ),
     );

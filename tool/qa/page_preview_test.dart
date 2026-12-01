@@ -401,9 +401,43 @@ final _shots = <_Shot>[
   // 集市
   const _Shot('market', '/market', roles: ['student', 'principal']),
   const _Shot('market-detail', '/market', steps: ['午后的静物']),
+  const _Shot('market-detail-physical', '/market', steps: ['石膏像的光']),
+  const _Shot('market-detail-showcase', '/market', steps: ['人物动态研究']),
+  const _Shot('market-checkout', '/market', steps: ['午后的静物', '购买使用许可']),
+  // 下一张订单：演示交易，每次从初始数据开始，所以先下单。
+  const _Shot(
+    'market-order',
+    '/market',
+    steps: ['午后的静物', '购买使用许可', '我已阅读并同意以上交易说明', '创建订单', 'wait:400'],
+  ),
+  const _Shot(
+    'market-orders-filled',
+    '/market',
+    steps: [
+      '午后的静物',
+      '购买使用许可',
+      '我已阅读并同意以上交易说明',
+      '创建订单',
+      'wait:400',
+      'tip:返回',
+      '=我的订单',
+    ],
+  ),
+  const _Shot('market-report', '/market', steps: ['午后的静物', '举报作品或权属问题']),
   const _Shot('market-new', '/market', steps: ['发布作品']),
+  const _Shot(
+    'market-new-digital',
+    '/market',
+    steps: ['发布作品', '=数字授权', 'scroll:620'],
+  ),
+  const _Shot(
+    'market-new-physical',
+    '/market',
+    steps: ['发布作品', '=实物作品', 'scroll:620'],
+  ),
   const _Shot('market-orders', '/market', steps: ['我的订单']),
   const _Shot('market-seller', '/market', steps: ['创作者工作台']),
+  const _Shot('market-seller-orders', '/market', steps: ['创作者工作台', '卖出的订单']),
   const _Shot(
     'market-moderation',
     '/market',
@@ -509,6 +543,39 @@ final _shots = <_Shot>[
     '/study',
     roles: ['headTeacher'],
     steps: ['=色彩', '查看讲评', '水果组是画面'],
+  ),
+
+  // 新页面里的居中弹窗（AppDialog(plain: true)）。
+  const _Shot(
+    'dialog-critique-publish',
+    '/study',
+    roles: ['teacher'],
+    steps: ['=素描', '继续讲评', '发布讲评'],
+  ),
+  const _Shot(
+    'dialog-marking-detail',
+    '/study',
+    roles: ['teacher'],
+    steps: ['scroll:1000', '林小雨', '=素描'],
+  ),
+  const _Shot('dialog-today-add', '/today', steps: ['添加安排']),
+  const _Shot(
+    'dialog-tag-manager',
+    '/artworks',
+    roles: ['teacher'],
+    steps: ['点评标签'],
+  ),
+  const _Shot(
+    'dialog-review-settings',
+    '/artworks',
+    roles: ['principal'],
+    steps: ['点评设置'],
+  ),
+  const _Shot(
+    'dialog-toolbox-samples',
+    '/toolbox',
+    args: _bust,
+    steps: ['=示例画作'],
   ),
 
   // 教学报告：校长从全校学情点进去，老师和组长从今日点进去。
