@@ -1,16 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/app_font.dart';
 import '../../../../core/ui/ui.dart';
-import '../../../smart_campus/state/smart_campus_state.dart';
-import '../../../smart_campus/ui/widgets/smart_campus_avatar_role_badge.dart';
-import '../../../smart_campus/ui/widgets/smart_campus_square_tag.dart';
 import '../../data/artwork_models.dart';
 import '../../data/artwork_rules.dart';
 
 /// 作品时间线：提交 → 老师点评 → 补充点评 → 组长复核 → 校长点评 → 推优。
 ///
-/// 每条一行身份方角标签（用原版的身份色）+ 姓名 + 做了什么 + 时间，下面是内容。
+/// 每条一行姓名 + 身份 + 做了什么 + 时间，下面是内容。
 class ArtworkReviewTimeline extends StatelessWidget {
   const ArtworkReviewTimeline({required this.events, super.key});
 
@@ -61,7 +57,7 @@ class _TimelineRow extends StatelessWidget {
                     color: AppColors.surface,
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: last ? AppColors.brand : AppColors.textPlaceholder,
+                      color: last ? AppColors.ink : AppColors.textTertiary,
                       width: 2,
                     ),
                   ),
@@ -86,49 +82,37 @@ class _TimelineRow extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      _RoleTag(role: event.role),
-                      const SizedBox(width: 6),
                       Expanded(
-                        child: Text(
-                          event.name,
+                        child: Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(
+                                text: event.name,
+                                style: AppText.body14Strong,
+                              ),
+                              TextSpan(
+                                text: '  ${_roleOf(event.role)}',
+                                style: AppText.caption12,
+                              ),
+                            ],
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            height: 1.3,
-                            color: AppColors.ink,
-                            fontFamily: 'PingFang SC',
-                            fontWeight: AppFont.w500,
-                          ),
                         ),
                       ),
                       if (time.isNotEmpty) ...[
                         const SizedBox(width: 8),
-                        Text(
-                          time,
-                          style: AppText.number(
-                            size: 12,
-                            color: AppColors.textPlaceholder,
-                          ),
-                        ),
+                        Text(time, style: AppText.caption12),
                       ],
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 2),
                   Text(action, style: AppText.body13),
                   if (content.isNotEmpty) ...[
                     const SizedBox(height: 4),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(10),
-                      decoration: const BoxDecoration(
-                        color: AppColors.surfaceSubtle,
-                        borderRadius: AppRadius.br8,
-                      ),
-                      child: Text(
-                        content,
-                        style: AppText.body13.copyWith(color: AppColors.ink),
-                      ),
+                    Text(
+                      content,
+                      style: AppText.body13.copyWith(color: AppColors.ink),
                     ),
                   ],
                 ],
@@ -173,24 +157,9 @@ class _TimelineRow extends StatelessWidget {
   }
 }
 
-class _RoleTag extends StatelessWidget {
-  const _RoleTag({required this.role});
-
-  final String role;
-
-  @override
-  Widget build(BuildContext context) {
-    final (label, identity) = switch (role.toUpperCase()) {
-      'STUDENT' => ('学生', SmartCampusRole.student),
-      'LEADER' => ('组长', SmartCampusRole.headTeacher),
-      'PRINCIPAL' => ('校长', SmartCampusRole.principal),
-      _ => ('老师', SmartCampusRole.teacher),
-    };
-    final colors = smartCampusRoleBadgeColors(identity);
-    return SmartCampusSquareTag(
-      label: label,
-      background: colors.bg,
-      foreground: colors.fg,
-    );
-  }
-}
+String _roleOf(String role) => switch (role.toUpperCase()) {
+  'STUDENT' => '学生',
+  'LEADER' => '组长',
+  'PRINCIPAL' => '校长',
+  _ => '老师',
+};

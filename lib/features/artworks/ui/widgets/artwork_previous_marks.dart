@@ -63,12 +63,9 @@ class ArtworkPreviousMarks extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header ??
-            AppSectionHeader(
+            AppSectionTitle(
               title: title,
-              trailing: Text(
-                ArtworkRules.markCount(marks.map((m) => m.mark)),
-                style: AppText.caption12,
-              ),
+              note: ArtworkRules.markCount(marks.map((m) => m.mark)),
             ),
         for (var i = 0; i < marks.length; i++) ...[
           if (i > 0) const AppRule(),

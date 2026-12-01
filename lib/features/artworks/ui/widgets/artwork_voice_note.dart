@@ -98,8 +98,8 @@ class ArtworkVoiceNoteButton extends ConsumerWidget {
   }
 }
 
-/// 点评语音：外观与 `HomeworkVoiceCommentBubble` 相同（品牌紫圆键、进度条、时长），
-/// 但走页面共用的播放器，和定点点评的语音不会同时响。
+/// 点评语音：墨色圆键、进度条和时长，没有底色；走页面共用的播放器，
+/// 和定点点评的语音不会同时响。
 class ArtworkVoiceNoteBar extends ConsumerWidget {
   const ArtworkVoiceNoteBar({
     required this.playKey,
@@ -125,13 +125,9 @@ class ArtworkVoiceNoteBar extends ConsumerWidget {
     final progress = durationMs > 0
         ? (positionMs / durationMs).clamp(0.0, 1.0)
         : 0.0;
-    // 36 的圆键外面留出 44 的点击区域，整条仍是 56 高、左边距 12。
-    return Container(
-      padding: const EdgeInsets.fromLTRB(8, 6, 12, 6),
-      decoration: const BoxDecoration(
-        color: AppColors.brandWash,
-        borderRadius: BorderRadius.all(Radius.circular(10)),
-      ),
+    // 36 的圆键外面留出 44 的点击区域，整条 56 高。
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           AppPressable(
@@ -150,7 +146,7 @@ class ArtworkVoiceNoteBar extends ConsumerWidget {
                   height: 36,
                   alignment: Alignment.center,
                   decoration: const BoxDecoration(
-                    color: AppColors.brand,
+                    color: AppColors.ink,
                     shape: BoxShape.circle,
                   ),
                   child: loading
@@ -184,9 +180,9 @@ class ArtworkVoiceNoteBar extends ConsumerWidget {
                   child: LinearProgressIndicator(
                     value: progress,
                     minHeight: 4,
-                    backgroundColor: AppColors.brand.withValues(alpha: 0.15),
+                    backgroundColor: AppColors.lineSoft,
                     valueColor: const AlwaysStoppedAnimation<Color>(
-                      AppColors.brand,
+                      AppColors.ink,
                     ),
                   ),
                 ),
@@ -197,7 +193,7 @@ class ArtworkVoiceNoteBar extends ConsumerWidget {
                     const Icon(
                       Icons.graphic_eq_rounded,
                       size: 14,
-                      color: AppColors.brand,
+                      color: AppColors.textTertiary,
                     ),
                     Text(
                       playing || positionMs > 0

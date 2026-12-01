@@ -286,12 +286,7 @@ final _shots = <_Shot>[
   const _Shot(
     'gallery-viewer-ask-open',
     '/gallery',
-    steps: [
-      '大卫石膏像 · 侧转头像',
-      'label:全屏查看',
-      'wait:600',
-      '问小美',
-    ],
+    steps: ['大卫石膏像 · 侧转头像', 'label:全屏查看', 'wait:600', '问小美'],
   ),
   const _Shot(
     'gallery-viewer-ask',
@@ -559,29 +554,30 @@ final _shots = <_Shot>[
     '/artworks',
     roles: ['student', 'teacher', 'groupLeader', 'principal'],
   ),
-  const _Shot('artwork-detail', '/artworks', steps: ['石膏头像结构练习']),
+  const _Shot('artwork-detail', '/artworks', args: {'artworkId': 'aw-lin-09'}),
   const _Shot(
     'artwork-viewer',
     '/artworks',
-    steps: ['石膏头像结构练习', 'label:查看大图', 'wait:600'],
+    args: {'artworkId': 'aw-lin-09'},
+    steps: ['label:查看大图', 'wait:600'],
   ),
   const _Shot(
     'artwork-viewer-levels',
     '/artworks',
-    steps: [
-      '石膏头像结构练习',
-      'label:查看大图',
-      'wait:400',
-      'label:明度色阶',
-      'label:构图网格',
-      'wait:800',
-    ],
+    args: {'artworkId': 'aw-lin-09'},
+    steps: ['label:查看大图', 'wait:400', 'label:明度色阶', 'label:构图网格', 'wait:800'],
   ),
-  const _Shot('artwork-compare', '/artworks', steps: ['石膏头像结构练习', '对比范画']),
+  const _Shot(
+    'artwork-compare',
+    '/artworks',
+    args: {'artworkId': 'aw-lin-09'},
+    steps: ['对比范画'],
+  ),
   const _Shot(
     'artwork-compare-overlay',
     '/artworks',
-    steps: ['石膏头像结构练习', '对比范画', '=叠加'],
+    args: {'artworkId': 'aw-lin-09'},
+    steps: ['对比范画', '=叠加'],
   ),
   const _Shot('artwork-upload', '/artworks', steps: ['上传作品']),
   // 拉正裁边：相册替身选中一张歪放在桌上的素描照片（见 _deskPhoto）。

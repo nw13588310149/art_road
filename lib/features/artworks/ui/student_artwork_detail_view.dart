@@ -1,4 +1,5 @@
-import 'widgets/artwork_review_summary.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,13 +16,15 @@ import 'artwork_upload_dialog.dart';
 import 'widgets/artwork_annotation.dart';
 import 'widgets/artwork_mark_layer.dart';
 import 'widgets/artwork_mark_list.dart';
-import 'widgets/artwork_marks.dart';
+import 'widgets/artwork_page_parts.dart';
 import 'widgets/artwork_previous_marks.dart';
+import 'widgets/artwork_review_summary.dart';
 import 'widgets/artwork_review_timeline.dart';
 import 'widgets/artwork_voice_note.dart';
 import 'widgets/artwork_widgets.dart';
 
-/// 学生作品详情：大图（可切换老师批注、对比范画）、最终得分、作品信息与老师点评。
+/// 学生作品详情：画布加面板。左边是作品（可切换老师批注，编号看定点点评），
+/// 右边从上到下是最终得分、定点点评、老师点评和点评流程。
 class StudentArtworkDetailView extends ConsumerStatefulWidget {
   const StudentArtworkDetailView({
     required this.artworkId,
@@ -128,6 +131,27 @@ class _StudentArtworkDetailViewState
     setState(() => _imageIndex = index);
   }
 
+  Future<void> _revise(ArtworkSummary work) async {
+    final ok = await showArtworkUploadDialog(
+      context,
+      parentId: work.id,
+      title: work.title,
+      subject: work.subject,
+    );
+    if (ok == true && mounted) {
+      AppToast.showSuccess(context, '改画已提交');
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant StudentArtworkDetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.artworkId != widget.artworkId) {
+      _selectedMark = null;
+      _imageIndex = 0;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = studentArtworkDetailProvider(widget.artworkId);
@@ -151,130 +175,208 @@ class _StudentArtworkDetailViewState
     );
 
     final detail = state.detail;
-    final work = detail?.work;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-          title: work?.title ?? '作品详情',
-          subtitle: work == null
-              ? null
-              : '${work.subject} · 绘于 ${ArtworkRules.dateText(work.drawingDate)}',
-          onBack: widget.onBack,
-          actions: [
-            if (work != null) ArtworkStatusMark(reviewed: work.reviewed),
-          ],
-        ),
-        Expanded(
-          child: detail == null
-              ? (state.loading
-                    ? const Center(child: AppLoadingIndicator(size: 36))
-                    : AppErrorState(
-                        title: '作品加载失败',
-                        description: '请检查网络后重试',
-                        onRetry: controller.load,
-                      ))
-              : _buildBody(detail),
-        ),
-      ],
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant StudentArtworkDetailView oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.artworkId != widget.artworkId) {
-      _selectedMark = null;
-      _imageIndex = 0;
-    }
-  }
-
-  Widget _buildBody(ArtworkDetail detail) {
-    final previousId = ArtworkReviewController.previousVersionId(detail);
+    final previousId = detail == null
+        ? null
+        : ArtworkReviewController.previousVersionId(detail);
     final previous = previousId == null
         ? null
         : ref.watch(studentArtworkDetailProvider(previousId)).detail;
+    final work = detail?.work;
+    final canCompareVersions =
+        detail != null &&
+        previous != null &&
+        previous.images.isNotEmpty &&
+        detail.images.isNotEmpty;
+    final canRevise =
+        detail != null &&
+        !widget.readOnly &&
+        detail.isOwner &&
+        detail.work.reviewed &&
+        detail.versions.every(
+          (version) => version.version <= detail.work.version,
+        );
+    final images = detail?.images ?? const <ArtworkImage>[];
+    final index = images.isEmpty ? 0 : _imageIndex.clamp(0, images.length - 1);
+    return AppPageBody(
+      scrollable: false,
+      builder: (context, wide) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppTitleBar(
+            title: work?.title ?? '作品详情',
+            caption: work == null
+                ? ''
+                : '${work.subject.isEmpty ? '作品' : work.subject} · 绘于 ${ArtworkRules.dateText(work.drawingDate)}',
+            onBack: widget.onBack,
+            actions: [
+              if (canCompareVersions)
+                AppPlainButton(
+                  label: '版本对比',
+                  onTap: () => openArtworkCompare(
+                    context,
+                    images: detail.images.map((image) => image.url).toList(),
+                    previousImages: previous.images
+                        .map((image) => image.url)
+                        .toList(),
+                    subject: detail.work.subject,
+                    initialIndex: index,
+                  ),
+                ),
+              if (detail != null)
+                AppPlainButton(
+                  label: '对比范画',
+                  onTap: images.isEmpty
+                      ? null
+                      : () => openArtworkCompare(
+                          context,
+                          images: images.map((e) => e.url).toList(),
+                          initialIndex: index,
+                          subject: detail.work.subject,
+                        ),
+                ),
+              if (canRevise) ...[
+                const SizedBox(width: AppSpace.s8),
+                // 还在复核中时分数可能变，改画先退成次要操作。
+                if (detail.work.leadStatus == ArtworkLeadStatus.inReview)
+                  AppPlainButton(
+                    label: '改画重交',
+                    onTap: () => _revise(detail.work),
+                  )
+                else
+                  AppButton(
+                    label: '改画重交',
+                    icon: Icons.brush_outlined,
+                    onTap: () => _revise(detail.work),
+                  ),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppSpace.s16),
+          Expanded(
+            child: detail == null
+                ? (state.loading
+                      ? const Center(child: AppLoadingIndicator(size: 36))
+                      : AppErrorState(
+                          title: '作品加载失败',
+                          description: '请检查网络后重试',
+                          onRetry: controller.load,
+                        ))
+                : _buildBody(detail, previous, index, wide),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    ArtworkDetail detail,
+    ArtworkDetail? previous,
+    int index,
+    bool wide,
+  ) {
     final marks = _marksOf(detail);
     final previousMarks =
         previous == null || previous.images.isEmpty || detail.images.isEmpty
         ? const <NumberedArtworkMark>[]
         : _marksOf(previous);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final imagePanel = OverlayPortal(
-          controller: _popover,
-          overlayChildBuilder: (_) => _buildPopover(detail, marks),
-          child: _buildImagePanel(detail, marks),
-        );
-        final info = _InfoColumn(
-          detail: detail,
-          marks: marks.isEmpty ? null : _buildMarksSection(detail, marks),
-          previousMarks: previousMarks.isEmpty
-              ? null
-              : ArtworkPreviousMarks(
-                  marks: previousMarks,
-                  onOpen: (item) => openArtworkMarkBeforeAfter(
-                    context,
-                    current: detail,
-                    previous: previous!,
-                    item: item,
-                  ),
-                ),
-          canRevise:
-              !widget.readOnly &&
-              detail.isOwner &&
-              detail.work.reviewed &&
-              detail.versions.every(
-                (version) => version.version <= detail.work.version,
-              ),
-          onOpenArtwork: widget.onOpenArtwork,
-          onCompare:
-              previous == null ||
-                  previous.images.isEmpty ||
-                  detail.images.isEmpty
-              ? null
-              : () => openArtworkCompare(
-                  context,
-                  images: detail.images.map((image) => image.url).toList(),
-                  previousImages: previous.images
-                      .map((image) => image.url)
-                      .toList(),
-                  subject: detail.work.subject,
-                  initialIndex: _imageIndex,
-                ),
-        );
-        if (constraints.maxWidth >= 800) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpace.page,
-              AppSpace.s4,
-              AppSpace.page,
-              AppSpace.s20,
+    final images = detail.images;
+    final withAnnotations = detail.reviews
+        .where((r) => r.annotations.isNotEmpty)
+        .toList();
+    final annotators = <String>[
+      for (final review in withAnnotations)
+        if (review.annotations.any((s) => s.imageIndex == index))
+          review.teacherName,
+    ];
+    final marksHere = [
+      for (final item in marks)
+        if (item.mark.imageIndex == index) item,
+    ];
+    final hint = images.isEmpty
+        ? ''
+        : <String>[
+            if (withAnnotations.isEmpty && marks.isEmpty)
+              detail.work.reviewed ? '老师没有在作品上批注' : '老师的批注会显示在作品上',
+            if (_showAnnotations && annotators.isNotEmpty)
+              '批注来自${annotators.join('、')}老师',
+            if (_showAnnotations && marksHere.isNotEmpty) '点编号看这一处的点评',
+            '点图片全屏查看原图',
+          ].join(' · ');
+    return AppCanvasLayout(
+      wide: wide,
+      panelWidth: wide ? 320 : 280,
+      canvas: OverlayPortal(
+        controller: _popover,
+        overlayChildBuilder: (_) => _buildPopover(detail, marks),
+        child: _buildCanvas(detail, marks, index),
+      ),
+      hint: hint,
+      canvasActions: [
+        if (images.length > 1) ...[
+          const SizedBox(width: AppSpace.s12),
+          SizedBox(
+            width: math.min(images.length, 5) * 48 - 8,
+            child: ArtworkThumbnailStrip(
+              images: images,
+              selectedIndex: index,
+              onSelect: _selectImage,
+              size: 40,
             ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: imagePanel),
-                const SizedBox(width: AppSpace.s16),
-                SizedBox(width: 340, child: SingleChildScrollView(child: info)),
-              ],
-            ),
-          );
-        }
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.page,
-            AppSpace.s4,
-            AppSpace.page,
-            AppSpace.s24,
           ),
-          children: [
-            SizedBox(height: 420, child: imagePanel),
-            const SizedBox(height: AppSpace.s16),
-            info,
-          ],
-        );
-      },
+        ],
+        if (withAnnotations.isNotEmpty || marks.isNotEmpty) ...[
+          const SizedBox(width: AppSpace.s16),
+          AppViewTabs<bool>(
+            dense: true,
+            items: const [
+              AppViewTab(value: false, label: '原图'),
+              AppViewTab(value: true, label: '老师批注'),
+            ],
+            value: _showAnnotations,
+            onChanged: (value) {
+              if (!value) {
+                _closeMark();
+              }
+              setState(() => _showAnnotations = value);
+            },
+          ),
+        ],
+        if (images.isNotEmpty)
+          Transform.translate(
+            offset: const Offset(AppSpace.s12, 0),
+            child: AppIconAction(
+              icon: Icons.fullscreen_rounded,
+              semanticLabel: '全屏查看原图',
+              onTap: () => _openViewer(detail, index),
+            ),
+          ),
+      ],
+      panel: _InfoPanel(
+        detail: detail,
+        marks: marks.isEmpty ? null : _buildMarksSection(detail, marks),
+        previousMarks: previousMarks.isEmpty
+            ? null
+            : ArtworkPreviousMarks(
+                marks: previousMarks,
+                onOpen: (item) => openArtworkMarkBeforeAfter(
+                  context,
+                  current: detail,
+                  previous: previous!,
+                  item: item,
+                ),
+              ),
+        onOpenArtwork: widget.onOpenArtwork,
+      ),
+    );
+  }
+
+  void _openViewer(ArtworkDetail detail, int index) {
+    showImageGallery(
+      context,
+      images: detail.images.map((e) => e.url).toList(),
+      initialIndex: index,
+      heroTagPrefix: 'artwork_${detail.work.id}',
+      titles: [detail.work.title],
     );
   }
 
@@ -289,13 +391,7 @@ class _StudentArtworkDetailViewState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppSectionHeader(
-          title: '定点点评',
-          trailing: Text(
-            '${marks.length} 处 · 点编号看画上的位置',
-            style: AppText.caption12,
-          ),
-        ),
+        AppSectionTitle(title: '定点点评', note: '${marks.length} 处 · 点编号看画上的位置'),
         TapRegion(
           groupId: _markGroup,
           child: ArtworkMarkList(
@@ -373,144 +469,54 @@ class _StudentArtworkDetailViewState
     );
   }
 
-  Widget _buildImagePanel(
+  Widget _buildCanvas(
     ArtworkDetail detail,
     List<NumberedArtworkMark> marks,
+    int index,
   ) {
     final images = detail.images;
-    final index = images.isEmpty ? 0 : _imageIndex.clamp(0, images.length - 1);
-    final withAnnotations = detail.reviews
-        .where((r) => r.annotations.isNotEmpty)
-        .toList();
+    if (images.isEmpty) {
+      return const AppEmptyState(
+        icon: Icons.image_outlined,
+        title: '这份作品没有图片',
+        description: '重新上传作品时请至少选择 1 张照片',
+      );
+    }
     final marksHere = <NumberedArtworkMark>[
       for (final item in marks)
         if (item.mark.imageIndex == index) item,
     ];
     final teacherCount = marks.map((m) => m.teacherId).toSet().length;
     final strokes = <AnnotationStroke>[
-      for (final review in withAnnotations)
-        ...review.annotations.where((s) => s.imageIndex == index),
+      for (final review in detail.reviews)
+        if (review.annotations.isNotEmpty)
+          ...review.annotations.where((s) => s.imageIndex == index),
     ];
-    final annotators = <String>[
-      for (final review in withAnnotations)
-        if (review.annotations.any((s) => s.imageIndex == index))
-          review.teacherName,
-    ];
-    return AppCard(
-      color: AppColors.surfaceSubtle,
-      bordered: false,
-      padding: const EdgeInsets.all(AppSpace.s12),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              if (withAnnotations.isNotEmpty || marks.isNotEmpty)
-                AppSegmented<bool>(
-                  size: AppControlSize.sm,
-                  segments: const [
-                    AppSegment(value: false, label: '原图'),
-                    AppSegment(value: true, label: '老师批注'),
-                  ],
-                  value: _showAnnotations,
-                  onChanged: (value) {
-                    if (!value) {
-                      _closeMark();
-                    }
-                    setState(() => _showAnnotations = value);
-                  },
-                )
-              else
-                Flexible(
-                  child: Text(
-                    detail.work.reviewed ? '老师没有在作品上批注' : '老师的批注会显示在作品上',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.caption12,
-                  ),
-                ),
-              const Spacer(),
-              AppButton(
-                label: '对比范画',
-                icon: Icons.compare_rounded,
-                variant: AppButtonVariant.quiet,
-                size: AppButtonSize.sm,
-                onTap: images.isEmpty
-                    ? null
-                    : () => openArtworkCompare(
-                        context,
-                        images: images.map((e) => e.url).toList(),
-                        initialIndex: index,
-                        subject: detail.work.subject,
-                      ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s12),
-          Expanded(
-            child: images.isEmpty
-                ? const AppEmptyState(
-                    icon: Icons.image_outlined,
-                    title: '这份作品没有图片',
-                    description: '重新上传作品时请至少选择 1 张照片',
-                  )
-                : ArtworkAnnotatedImage(
-                    url: images[index].url,
-                    imageIndex: index,
-                    strokes: _showAnnotations
-                        ? strokes
-                        : const <AnnotationStroke>[],
-                    onTap: () => showImageGallery(
-                      context,
-                      images: images.map((e) => e.url).toList(),
-                      initialIndex: index,
-                      heroTagPrefix: 'artwork_${detail.work.id}',
-                      titles: [detail.work.title],
-                    ),
-                    overlay: _showAnnotations && marksHere.isNotEmpty
-                        ? _buildMarkLayer(marksHere, teacherCount)
-                        : null,
-                  ),
-          ),
-          if (images.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s8),
-            Text(
-              <String>[
-                if (_showAnnotations && annotators.isNotEmpty)
-                  '批注来自${annotators.join('、')}老师',
-                if (_showAnnotations && marksHere.isNotEmpty) '点编号看这一处的点评',
-                '点击图片全屏查看原图',
-              ].join(' · '),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.caption12,
-            ),
-          ],
-          if (images.length > 1) ...[
-            const SizedBox(height: AppSpace.s8),
-            ArtworkThumbnailStrip(
-              images: images,
-              selectedIndex: index,
-              onSelect: _selectImage,
-            ),
-          ],
-        ],
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.s16),
+      child: ArtworkAnnotatedImage(
+        url: images[index].url,
+        imageIndex: index,
+        strokes: _showAnnotations ? strokes : const <AnnotationStroke>[],
+        onTap: () => _openViewer(detail, index),
+        overlay: _showAnnotations && marksHere.isNotEmpty
+            ? _buildMarkLayer(marksHere, teacherCount)
+            : null,
       ),
     );
   }
 }
 
-class _InfoColumn extends StatelessWidget {
-  const _InfoColumn({
+/// 右栏：出处、最终得分、版本，然后是定点点评、老师点评、点评流程、作品说明和时间线。
+class _InfoPanel extends StatelessWidget {
+  const _InfoPanel({
     required this.detail,
-    required this.canRevise,
     this.marks,
     this.previousMarks,
     this.onOpenArtwork,
-    this.onCompare,
   });
 
   final ArtworkDetail detail;
-  final bool canRevise;
 
   /// 定点点评列表，紧跟在得分下面，和左边画上的编号对照着看。
   final Widget? marks;
@@ -518,7 +524,11 @@ class _InfoColumn extends StatelessWidget {
   /// 改画版本：上一版的定点点评，在这一版的定点点评下面。
   final Widget? previousMarks;
   final ValueChanged<String>? onOpenArtwork;
-  final VoidCallback? onCompare;
+
+  static const _section = Padding(
+    padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
+    child: AppRule(),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -527,90 +537,78 @@ class _InfoColumn extends StatelessWidget {
       detail.reviews.where((r) => r.reviewed),
     );
     final leadLabel = work.leadStatus.label;
+    final score = work.finalScore;
+    final source = <String>[
+      if (work.createTime.isNotEmpty)
+        '提交于 ${ArtworkRules.shortTime(work.createTime)}',
+      '${work.imageCount} 张照片',
+      if (work.hasPrincipalComment) '校长点评',
+      if (work.featured) '优秀作品',
+    ].join(' · ');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ScoreCard(detail: detail),
-        if (marks case final section?) ...[
-          const SizedBox(height: AppSpace.s16),
-          section,
+        Text(source, style: AppText.caption12),
+        const SizedBox(height: AppSpace.s16),
+        Text(work.reviewed ? '最终得分' : '等待老师点评', style: AppText.caption12),
+        const SizedBox(height: AppSpace.s4),
+        if (work.reviewed && score != null)
+          ArtworkScore(
+            score: score,
+            maxScore: work.maxScore,
+            size: 32,
+            color: AppColors.brand,
+          )
+        else
+          Text(
+            work.reviewed ? '老师没有打分，请查看评语' : '等待责任老师点评',
+            style: AppText.body14Strong,
+          ),
+        if (work.reviewed && work.leadStatus == ArtworkLeadStatus.inReview) ...[
+          const SizedBox(height: AppSpace.s4),
+          Text('复核中，教学组长复核后分数可能调整', style: AppText.caption12),
         ],
-        if (previousMarks case final section?) ...[
-          const SizedBox(height: AppSpace.s16),
-          section,
+        if (detail.versions.length > 1 && onOpenArtwork != null) ...[
+          const SizedBox(height: AppSpace.s8),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: AppViewTabs<String>(
+              dense: true,
+              items: [
+                for (final version in detail.versions)
+                  AppViewTab(
+                    value: version.id,
+                    label: '第 ${version.version} 版',
+                  ),
+              ],
+              value: work.id,
+              onChanged: (id) {
+                if (id != work.id) onOpenArtwork!(id);
+              },
+            ),
+          ),
         ],
-        const SizedBox(height: 12),
-        ArtworkReviewSummary(detail: detail),
-        if (artworkMarkTags(work).isNotEmpty)
+        if (marks case final section?) ...[_section, section],
+        if (previousMarks case final section?) ...[_section, section],
+        _section,
+        AppSectionTitle(
+          title: '老师点评',
+          note: work.reviewed
+              ? (leadLabel.isEmpty
+                    ? (work.teacherName.isEmpty
+                          ? '已点评'
+                          : '${work.teacherName}老师')
+                    : leadLabel)
+              : '待点评',
+        ),
+        if (!work.reviewed)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.s8),
-            child: Wrap(spacing: AppSpace.s4, children: artworkMarkTags(work)),
-          ),
-        const SizedBox(height: AppSpace.s12),
-        _WorkInfoCard(work: work),
-        if (detail.versions.length > 1 && onOpenArtwork != null) ...[
-          const SizedBox(height: AppSpace.s12),
-          Wrap(
-            spacing: AppSpace.s8,
-            runSpacing: AppSpace.s8,
-            children: [
-              for (final version in detail.versions)
-                AppChip(
-                  label: '第 ${version.version} 版',
-                  selected: work.id == version.id,
-                  onTap: () => onOpenArtwork!(version.id),
-                ),
-            ],
-          ),
-        ],
-        if (onCompare != null)
-          AppButton(
-            label: '版本对比',
-            variant: AppButtonVariant.secondary,
-            onTap: onCompare,
-          ),
-        if (canRevise) ...[
-          const SizedBox(height: AppSpace.s12),
-          AppButton(
-            label: '改画重交',
-            icon: Icons.brush_outlined,
-            onTap: () async {
-              final ok = await showArtworkUploadDialog(
-                context,
-                parentId: work.id,
-                title: work.title,
-                subject: work.subject,
-              );
-              if (ok == true && context.mounted) {
-                AppToast.showSuccess(context, '改画已提交');
-              }
-            },
-          ),
-        ],
-        const SizedBox(height: AppSpace.s20),
-        AppSectionHeader(
-          title: '老师点评',
-          trailing: Text(
-            work.reviewed
-                ? (leadLabel.isEmpty
-                      ? (work.teacherName.isEmpty
-                            ? '已点评'
-                            : '${work.teacherName}老师')
-                      : leadLabel)
-                : '待点评',
-            style: AppText.caption12,
-          ),
-        ),
-        const SizedBox(height: AppSpace.s12),
-        if (!work.reviewed)
-          const AppNotice(
-            tone: AppTone.warning,
-            icon: Icons.lock_clock_outlined,
-            message: '责任老师点评后，即可查看分数、评语和批注',
+            child: Text('责任老师点评后，即可查看分数、评语和批注', style: AppText.body13),
           )
         else
           for (var i = 0; i < reviewed.length; i++) ...[
-            if (i > 0) const SizedBox(height: AppSpace.s8),
+            if (i > 0) const AppRule(),
             ArtworkReviewCard(review: reviewed[i]),
             if (reviewed[i].voiceUrl.isNotEmpty)
               ArtworkVoiceNoteBar(
@@ -619,144 +617,44 @@ class _InfoColumn extends StatelessWidget {
                 seconds: reviewed[i].voiceSeconds,
               ),
           ],
-        if (detail.timeline.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s20),
-          const AppSectionHeader(title: '点评时间线'),
-          const SizedBox(height: AppSpace.s8),
-          ArtworkReviewTimeline(events: detail.timeline),
-        ],
         if (detail.review case final review?
             when review.dimensions.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s12),
-          AppCard(
-            title: '分项评价',
-            child: Column(
-              spacing: AppSpace.s8,
-              children: [
-                for (final dimension in detail.dimensions)
-                  if (review.dimensions[dimension.key] case final level?)
-                    AppListRow(
-                      title: dimension.name,
-                      trailing: Text('$level / 5', style: AppText.body14),
-                    ),
-                for (final resolution in review.tagResolutions)
-                  AppListRow(
-                    title: resolution.tag,
-                    trailing: AppTag(
-                      label: resolution.resolved ? '已改善' : '仍需加强',
-                      tone: resolution.resolved
-                          ? AppTone.success
-                          : AppTone.warning,
-                    ),
-                  ),
-              ],
+          _section,
+          const AppSectionTitle(title: '分项评价'),
+          const SizedBox(height: AppSpace.s4),
+          for (final dimension in detail.dimensions)
+            if (review.dimensions[dimension.key] case final level?)
+              ArtworkSideRow(label: dimension.name, value: '$level / 5'),
+          for (final resolution in review.tagResolutions)
+            ArtworkSideRow(
+              label: resolution.tag,
+              value: resolution.resolved ? '已改善' : '仍需加强',
             ),
-          ),
         ],
-      ],
-    );
-  }
-}
-
-/// 最终得分：白底卡片 + 品牌紫大号数字。
-class _ScoreCard extends StatelessWidget {
-  const _ScoreCard({required this.detail});
-
-  final ArtworkDetail detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final work = detail.work;
-    final score = work.finalScore;
-    final reviewed = work.reviewed;
-    return AppCard(
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(reviewed ? '最终得分' : '等待老师点评', style: AppText.caption12),
-                const SizedBox(height: AppSpace.s4),
-                if (reviewed && score != null)
-                  ArtworkScore(
-                    score: score,
-                    maxScore: work.maxScore,
-                    size: 32,
-                    color: AppColors.brand,
-                  )
-                else
-                  Text(
-                    reviewed ? '老师没有打分，请查看评语' : '等待责任老师点评',
-                    style: AppText.body14Strong,
-                  ),
-                if (reviewed &&
-                    work.leadStatus == ArtworkLeadStatus.inReview) ...[
-                  const SizedBox(height: AppSpace.s4),
-                  Text('复核中', style: AppText.caption12),
-                ],
-              ],
-            ),
-          ),
-          Icon(
-            reviewed ? Icons.task_alt_rounded : Icons.hourglass_top_rounded,
-            size: 28,
-            color: reviewed ? AppColors.success : AppColors.warning,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _WorkInfoCard extends StatelessWidget {
-  const _WorkInfoCard({required this.work});
-
-  final ArtworkSummary work;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      title: work.title,
-      color: AppColors.surfaceSubtle,
-      bordered: false,
-      padding: const EdgeInsets.all(AppSpace.s12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: AppSpace.s8,
-            runSpacing: AppSpace.s4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ArtworkSubjectTag(subject: work.subject),
-              Text(
-                '绘于 ${ArtworkRules.dateText(work.drawingDate)}',
-                style: AppText.caption12,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s8),
+        _section,
+        ArtworkReviewSummary(detail: detail),
+        _section,
+        const AppSectionTitle(title: '作品说明'),
+        const SizedBox(height: AppSpace.s8),
+        if (work.practiceSource.isNotEmpty) ...[
           Text(
-            '提交于 ${ArtworkRules.shortTime(work.createTime)} · ${work.imageCount} 张照片',
+            '练习来源：${work.practiceSource['label'] ?? ''}',
             style: AppText.caption12,
           ),
-          const SizedBox(height: AppSpace.s8),
-          if (work.practiceSource.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: AppTag(
-                label: '练习来源：${work.practiceSource['label'] ?? ''}',
-              ),
-            ),
-          Text(
-            work.description.isEmpty ? '没有填写作品说明' : work.description,
-            style: work.description.isEmpty
-                ? AppText.caption12
-                : AppText.body14,
-          ),
+          const SizedBox(height: AppSpace.s4),
         ],
-      ),
+        Text(
+          work.description.isEmpty ? '没有填写作品说明' : work.description,
+          style: work.description.isEmpty ? AppText.caption12 : AppText.body14,
+        ),
+        if (detail.timeline.isNotEmpty) ...[
+          _section,
+          const AppSectionTitle(title: '点评时间线'),
+          const SizedBox(height: AppSpace.s12),
+          ArtworkReviewTimeline(events: detail.timeline),
+        ],
+        const SizedBox(height: AppSpace.s8),
+      ],
     );
   }
 }
