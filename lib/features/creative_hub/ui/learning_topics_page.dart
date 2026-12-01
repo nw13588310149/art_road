@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shell/ui/shell_layout.dart';
 import '../state/creative_controllers.dart';
 import 'learning_topic_editor.dart';
 import 'topics/topic_detail.dart';
@@ -48,17 +49,24 @@ class _LearningTopicsPageState extends ConsumerState<LearningTopicsPage> {
   Widget build(BuildContext context) {
     final items = ref.watch(learningTopicsProvider.select((s) => s.items));
     final topic = items.where((row) => row.id == _selected).firstOrNull;
+    // 路由在外壳 `_routesWithOwnSurface` 里，新增和详情自己铺回白底板。
     if (_creating) {
-      return LearningTopicEditor(
-        onClose: () => setState(() => _creating = false),
+      return ShellPageSurface(
+        clipBehavior: Clip.antiAlias,
+        child: LearningTopicEditor(
+          onClose: () => setState(() => _creating = false),
+        ),
       );
     }
     if (topic != null) {
-      return TopicDetail(
-        key: ValueKey(topic.id),
-        topic: topic,
-        onBack: () => setState(() => _selected = null),
-        onOpen: (next) => setState(() => _selected = next.id),
+      return ShellPageSurface(
+        clipBehavior: Clip.antiAlias,
+        child: TopicDetail(
+          key: ValueKey(topic.id),
+          topic: topic,
+          onBack: () => setState(() => _selected = null),
+          onOpen: (next) => setState(() => _selected = next.id),
+        ),
       );
     }
     final canPop = ModalRoute.of(context)?.canPop ?? false;

@@ -6,6 +6,12 @@ import 'package:the_road_of_art_flutter/core/network/api_response.dart';
 import 'package:the_road_of_art_flutter/features/ebooks/data/ebook_models.dart';
 import 'package:the_road_of_art_flutter/features/ebooks/data/ebook_repository.dart';
 import 'package:the_road_of_art_flutter/features/ebooks/ui/ebooks_page.dart';
+import 'package:the_road_of_art_flutter/features/ebooks/ui/widgets/ebook_widgets.dart';
+import 'package:the_road_of_art_flutter/features/shell/ui/shell_layout.dart';
+
+/// 封面网格里的文字（头图焦点卡和右栏推荐里也会出现同一本书）。
+Finder _inGrid(String text) =>
+    find.descendant(of: find.byType(EbookTile), matching: find.text(text));
 
 Map<String, dynamic> _book(
   String id,
@@ -184,16 +190,20 @@ void main() {
     final repository = _FakeRepository();
     await _pumpInShell(tester, const EbooksPage(args: <String, dynamic>{}), repository);
 
-    // 页头的名称看得见；接着读是在读的那一本，编辑推荐里不再重复它。
+    // 头图的名称看得见；焦点卡是在读的那一本，右栏编辑推荐里不再重复它。
     expect(find.text('电子书刊'), findsOneWidget);
     expect(find.text('接着读'), findsOneWidget);
     expect(find.text('继续阅读'), findsOneWidget);
     expect(find.text('编辑推荐'), findsOneWidget);
     expect(find.text('编辑推荐一'), findsNothing);
     expect(find.text('编辑推荐二'), findsOneWidget);
-    expect(find.text('读到第 4 / 10 页'), findsWidgets);
-    expect(find.text('已读完'), findsWidgets);
-    expect(find.text('共 5 本'), findsOneWidget);
+    expect(_inGrid('读到第 4 / 10 页'), findsOneWidget);
+    expect(_inGrid('已读完'), findsOneWidget);
+    // 数字卡：书库总数取「全部」分类的数；没筛选时网格上方不再重复写总数。
+    expect(find.text('书库总数'), findsOneWidget);
+    expect(find.text('5 本'), findsOneWidget);
+    expect(find.text('共 5 本'), findsNothing);
+    expect(find.byType(EbookTile), findsNWidgets(5));
 
     // 打开详情：基本信息、目录、相关书刊，加入书架后按钮立即变化。
     await tester.tap(find.text('美院校考作品集（示例）').first);
@@ -201,6 +211,8 @@ void main() {
     await tester.pump();
     expect(find.text('内容简介'), findsOneWidget);
     expect(find.text('相关书刊'), findsOneWidget);
+    // 入口屏铺外壳底色，详情自己铺回白底板。
+    expect(find.byType(ShellPageSurface), findsOneWidget);
     expect(find.text('明暗'), findsOneWidget);
     expect(find.text('开始阅读'), findsOneWidget);
     await tester.tap(find.text('加入书架'));
@@ -218,26 +230,48 @@ void main() {
     await tester.pump();
     expect(find.text('全部 4'), findsOneWidget);
     expect(find.text('在读 1'), findsOneWidget);
-    expect(find.text('读到第 4 / 10 页'), findsOneWidget);
-    expect(find.text('已读完'), findsOneWidget);
-    expect(find.text('尚未开始阅读'), findsNWidgets(2));
+    expect(_inGrid('读到第 4 / 10 页'), findsOneWidget);
+    expect(_inGrid('已读完'), findsOneWidget);
+    expect(_inGrid('尚未开始阅读'), findsNWidgets(2));
     final shelfOrder = [
       for (final title in ['素描静物解析（示例）', '美院校考作品集（示例）'])
-        tester.getTopLeft(find.text(title)).dx,
+        tester.getTopLeft(_inGrid(title)).dx,
     ];
     expect(shelfOrder.first, lessThan(shelfOrder.last));
 
-    // 回到书库按分类筛选。
+    // 回到书库按分类筛选：网格上方写出筛选结果的数量。
     await tester.tap(find.text('书库'));
     await tester.pump();
     await tester.tap(find.text('色彩教程').first);
     await tester.pump();
     await tester.pump();
-    expect(find.text('编辑推荐'), findsNothing);
-    expect(find.text('色彩冷暖关系（示例）'), findsOneWidget);
-    expect(find.text('速写动态（示例）'), findsNothing);
+    expect(find.text('共 1 本'), findsOneWidget);
+    expect(_inGrid('色彩冷暖关系（示例）'), findsOneWidget);
+    expect(_inGrid('速写动态（示例）'), findsNothing);
 
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('number tiles open the matching shelf view', (tester) async {
+    final repository = _FakeRepository();
+    await _pumpInShell(tester, const EbooksPage(), repository);
+
+    await tester.tap(find.text('在读'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('在读 1'), findsOneWidget);
+    expect(find.byType(EbookTile), findsOneWidget);
+    expect(_inGrid('读到第 4 / 10 页'), findsOneWidget);
+
+    await tester.tap(find.text('收藏'));
+    await tester.pump();
+    expect(find.byType(EbookTile), findsOneWidget);
+    expect(_inGrid('色彩冷暖关系（示例）'), findsOneWidget);
+
+    await tester.tap(find.text('书库总数'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(EbookTile), findsNWidgets(5));
   });
 
   testWidgets('shelf failure offers retry and recovers', (tester) async {
@@ -267,14 +301,15 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('没有找到与「水彩」相关的书刊'), findsOneWidget);
-    expect(find.text('接着读'), findsNothing);
+    expect(find.byType(EbookTile), findsNothing);
+    // 头图的接着读不跟着搜索走。
+    expect(find.text('接着读'), findsOneWidget);
 
     await tester.tap(find.text('清除搜索'));
     await tester.pump();
     await tester.pump();
     expect(find.text('没有找到与「水彩」相关的书刊'), findsNothing);
-    expect(find.text('接着读'), findsOneWidget);
-    expect(find.text('共 5 本'), findsOneWidget);
+    expect(find.byType(EbookTile), findsNWidgets(5));
     await tester.pump(const Duration(seconds: 1));
   });
 

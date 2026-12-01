@@ -3,20 +3,58 @@ import 'package:flutter/material.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/ebook_models.dart';
 import '../../state/ebooks_state.dart';
-import 'ebook_lead_strip.dart';
 import 'ebook_widgets.dart';
 
-/// 空、加载、出错时列表区域的高度，和正常的网格占同一个位置。
-const double kEbookStateHeight = 360;
+/// 空、加载、出错时网格区域的高度。
+const double kEbookStateHeight = 320;
 
-/// 书库视图在筛选条下面的部分：接着读、全部书刊的封面网格、列表末尾。
-/// 它是一段 sliver，封面网格按行惰性构建。
+/// 卡片里的封面网格：按卡片内宽排 3 到 5 列。
+class EbookCoverGrid extends StatelessWidget {
+  const EbookCoverGrid({
+    required this.books,
+    required this.onOpen,
+    this.metaOf,
+    super.key,
+  });
+
+  final List<EbookSummary> books;
+  final ValueChanged<EbookSummary> onOpen;
+
+  /// 格子下面那一行；为空时用 [ebookTileMeta]。
+  final String Function(EbookSummary book)? metaOf;
+
+  static const double gap = AppSpace.s24;
+
+  static int columnsFor(double width) => width >= 760
+      ? 5
+      : width >= 560
+      ? 4
+      : 3;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) => AppTileGrid(
+        columns: columnsFor(box.maxWidth),
+        gap: gap,
+        children: [
+          for (final book in books)
+            EbookTile(
+              book: book,
+              meta: metaOf?.call(book),
+              onTap: () => onOpen(book),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 书库视图在筛选条下面的部分：筛选后的结果说明、封面网格、列表末尾。
 class EbookLibraryView extends StatelessWidget {
   const EbookLibraryView({
     required this.state,
-    required this.wide,
     required this.onOpen,
-    required this.onRead,
     required this.onRetry,
     required this.onClearSearch,
     required this.onShowAll,
@@ -24,85 +62,41 @@ class EbookLibraryView extends StatelessWidget {
   });
 
   final EbooksState state;
-  final bool wide;
   final ValueChanged<EbookSummary> onOpen;
-  final ValueChanged<EbookSummary> onRead;
   final VoidCallback onRetry;
   final VoidCallback onClearSearch;
   final VoidCallback onShowAll;
 
-  /// 接着读的那一本：最近读过、还没读完的；没有时是第一本编辑推荐。
-  static EbookSummary? leadOf(EbooksState state) {
-    final reading = state.shelf.reading;
-    if (reading.isNotEmpty) {
-      return reading.first;
-    }
-    for (final book in state.books) {
-      if (book.reading) {
-        return book;
-      }
-    }
-    return state.featured.isNotEmpty ? state.featured.first : null;
-  }
-
   @override
   Widget build(BuildContext context) {
     if (state.books.isEmpty) {
-      return SliverToBoxAdapter(
-        child: SizedBox(height: kEbookStateHeight, child: _buildState()),
-      );
+      return SizedBox(height: kEbookStateHeight, child: _buildState());
     }
-    final lead = state.hasFilters ? null : leadOf(state);
-    final picks = [
-      for (final book in state.featured)
-        if (book.id != lead?.id) book,
-    ];
     final label = state.categoryLabelOf(state.category);
-    final title = state.keyword.isNotEmpty
-        ? '搜索结果'
-        : (state.category == EbookCategory.allKey || label.isEmpty
-              ? '全部书刊'
-              : label);
-    final gap = AppPageBody.tileGap(wide);
-    final books = state.books;
-    return SliverMainAxisGroup(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (lead != null) ...[
-                const SizedBox(height: AppSpace.s24),
-                EbookLeadStrip(
-                  lead: lead,
-                  picks: picks,
-                  wide: wide,
-                  onOpen: onOpen,
-                  onRead: onRead,
-                ),
-                const SizedBox(height: AppSpace.s24),
-                const AppRule(),
-              ],
-              const SizedBox(height: AppSpace.s24),
-              AppSectionTitle(title: title, note: '共 ${state.total} 本'),
-              const SizedBox(height: AppSpace.s16),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 没筛选时总数已经写在数字卡上，这里只在筛选后说结果有几本。
+        if (state.hasFilters) ...[
+          AppSectionTitle(
+            title: state.keyword.isNotEmpty
+                ? '搜索结果'
+                : (label.isEmpty ? '全部书刊' : label),
+            note: '共 ${state.total} 本',
           ),
+          const SizedBox(height: AppSpace.s16),
+        ],
+        Stack(
+          children: [
+            EbookCoverGrid(books: state.books, onOpen: onOpen),
+            // 换筛选时先留着旧的书，等新结果回来再换。
+            if (state.loading)
+              const Positioned.fill(
+                child: AppLoadingOverlay(scrimColor: Color(0xB3FFFFFF)),
+              ),
+          ],
         ),
-        AppSliverOverlay(
-          sliver: SliverAppTileGrid(
-            columns: wide ? 5 : 4,
-            gap: gap,
-            itemCount: books.length,
-            itemBuilder: (context, i) =>
-                EbookTile(book: books[i], onTap: () => onOpen(books[i])),
-          ),
-          // 换筛选时先留着旧的书，等新结果回来再换。
-          overlay: state.loading
-              ? const AppLoadingOverlay(scrimColor: Color(0xB3FFFFFF))
-              : null,
-        ),
-        SliverToBoxAdapter(child: _ListEnd(state: state)),
+        _ListEnd(state: state),
       ],
     );
   }
@@ -151,16 +145,11 @@ class _ListEnd extends StatelessWidget {
       );
     }
     if (state.hasMore) {
-      return const SizedBox(height: AppSpace.s24);
+      return const SizedBox(height: AppSpace.s16);
     }
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpace.s32),
-      child: Center(
-        child: Text(
-          '已显示全部 ${state.books.length} 本',
-          style: AppText.caption12,
-        ),
-      ),
+      padding: const EdgeInsets.only(top: AppSpace.s24),
+      child: Center(child: Text('已经到底了', style: AppText.caption12)),
     );
   }
 }

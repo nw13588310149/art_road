@@ -10,6 +10,8 @@ import 'package:the_road_of_art_flutter/core/storage/app_storage.dart';
 import 'package:the_road_of_art_flutter/core/theme/app_theme.dart';
 import 'package:the_road_of_art_flutter/core/ui/ui.dart';
 import 'package:the_road_of_art_flutter/features/creative_hub/ui/learning_topics_page.dart';
+import 'package:the_road_of_art_flutter/features/creative_hub/ui/topics/topic_row.dart';
+import 'package:the_road_of_art_flutter/features/shell/ui/shell_layout.dart';
 
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 12; i++) {
@@ -40,6 +42,16 @@ Future<void> mountTopics(WidgetTester tester, DemoAccount account) async {
 Finder primaryButton(String label) =>
     find.ancestor(of: find.text(label), matching: find.byType(AppButton));
 
+/// 列表里的文字（头图焦点卡也会出现推荐的那一份）。
+Finder inList(String text) =>
+    find.descendant(of: find.byType(TopicRow), matching: find.text(text));
+
+/// 卡片标题行的视图页签（数字卡的名称和它同名）。
+Finder viewTab(String label) => find.descendant(
+  of: find.byType(AppViewTabs<String>),
+  matching: find.text(label),
+);
+
 void main() {
   setUpAll(registerDemoFixtures);
 
@@ -66,16 +78,18 @@ void main() {
     await mountTopics(tester, DemoAccounts.student);
     await tester.tap(find.text('色彩').first);
     await settle(tester);
-    expect(find.text('一组静物，建立统一的色调'), findsOneWidget);
-    expect(find.text('把明暗交界线画进体积里'), findsNothing);
+    expect(inList('一组静物，建立统一的色调'), findsOneWidget);
+    expect(inList('把明暗交界线画进体积里'), findsNothing);
 
-    await tester.tap(find.text('我的收藏'));
+    await tester.tap(viewTab('我的收藏'));
     await settle(tester);
     expect(find.text('还没有收藏的课件'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('去看全部课件'));
     await tester.tap(find.text('去看全部课件'));
     await settle(tester);
-    await tester.tap(find.text('一组静物，建立统一的色调'));
+    await tester.ensureVisible(inList('一组静物，建立统一的色调'));
+    await tester.tap(inList('一组静物，建立统一的色调'));
     await settle(tester);
     expect(find.text('阅读资料'), findsOneWidget);
     expect(find.text('开始阅读'), findsOneWidget);
@@ -86,9 +100,9 @@ void main() {
 
     await tester.tap(find.byTooltip('返回'));
     await settle(tester);
-    await tester.tap(find.text('我的收藏'));
+    await tester.tap(viewTab('我的收藏'));
     await settle(tester);
-    expect(find.text('一组静物，建立统一的色调'), findsOneWidget);
+    expect(inList('一组静物，建立统一的色调'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -151,6 +165,26 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('放弃'));
     await settle(tester);
-    expect(find.text('全部课件'), findsOneWidget);
+    expect(viewTab('全部课件'), findsOneWidget);
+  });
+
+  testWidgets('list page sits on the shell background; detail keeps a white '
+      'surface', (tester) async {
+    await mountTopics(tester, DemoAccounts.student);
+    expect(find.byType(AppDataHero), findsOneWidget);
+    expect(find.byType(AppDataTiles), findsOneWidget);
+    expect(find.byType(ShellPageSurface), findsNothing);
+
+    // 数字卡切换视图，和页签是同一个状态。
+    await tester.tap(find.text('我的发布').first);
+    await settle(tester);
+    expect(inList('把明暗交界线画进体积里'), findsOneWidget);
+    expect(inList('一组静物，建立统一的色调'), findsNothing);
+
+    await tester.ensureVisible(inList('把明暗交界线画进体积里'));
+    await tester.tap(inList('把明暗交界线画进体积里'));
+    await settle(tester);
+    expect(find.byType(AppDataHero), findsNothing);
+    expect(find.byType(ShellPageSurface), findsOneWidget);
   });
 }
