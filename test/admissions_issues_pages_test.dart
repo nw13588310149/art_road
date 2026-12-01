@@ -219,7 +219,8 @@ void main() {
       await _mount(tester, DemoAccounts.student, const LearningIssuesPage());
       expect(find.text('老师提出的问题'), findsOneWidget);
       expect(find.text('怎么解决'), findsOneWidget);
-      await tester.tap(find.text('明暗交界线不够稳定'));
+      // 头图焦点卡和列表都会写问题标题，点列表这一行。
+      await tester.tap(find.textContaining('明暗交界线不够稳定').last);
       await _settle(tester);
       expect(find.text('老师看到的表现'), findsOneWidget);
       expect(find.text('标记为已解决'), findsNothing);
