@@ -110,11 +110,14 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
     if (mounted) AppToast.showSuccess(context, '作品链接已复制');
   }
 
+  bool get _commerce => ref.watch(inAppCommerceEnabledProvider);
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(commerceProvider);
     final controller = ref.read(commerceProvider.notifier);
     final role = ref.watch(shellControllerProvider.select((s) => s.user.role));
+    final commerce = _commerce;
     if (_view == 'editor') {
       return MarketplaceEditor(initial: _editing, onClose: _back);
     }
@@ -169,7 +172,7 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
                   ? null
                   : () => setState(() => _view = 'discover'),
               actions: [
-                if (_view == 'discover') ...[
+                if (commerce && _view == 'discover') ...[
                   AppButton(
                     label: '我的订单',
                     variant: AppButtonVariant.secondary,
@@ -192,7 +195,7 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
                       builder: (_) => const MarketAddressBook(),
                     ),
                   ),
-                if (_view != 'orders')
+                if (commerce && _view != 'orders')
                   AppButton(
                     label: '发布作品',
                     icon: Icons.add,
@@ -293,19 +296,21 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
                     selected: state.savedOnly,
                     onTap: () => controller.filter(savedOnly: !state.savedOnly),
                   ),
-                  const SizedBox(width: 12),
-                  SizedBox(
-                    width: 130,
-                    child: AppSelect<String>(
-                      value: state.sort,
-                      options: const [
-                        AppSelectOption(value: 'newest', label: '最近发布'),
-                        AppSelectOption(value: 'priceAsc', label: '价格从低到高'),
-                        AppSelectOption(value: 'priceDesc', label: '价格从高到低'),
-                      ],
-                      onChanged: (v) => controller.filter(sort: v),
+                  if (commerce) ...[
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 130,
+                      child: AppSelect<String>(
+                        value: state.sort,
+                        options: const [
+                          AppSelectOption(value: 'newest', label: '最近发布'),
+                          AppSelectOption(value: 'priceAsc', label: '价格从低到高'),
+                          AppSelectOption(value: 'priceDesc', label: '价格从高到低'),
+                        ],
+                        onChanged: (v) => controller.filter(sort: v),
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
               Row(
@@ -322,8 +327,10 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
                       variant: AppButtonVariant.secondary,
                       onTap: () => setState(() => _view = 'moderation'),
                     ),
-                  const SizedBox(width: 12),
-                  Text('演示交易 · 无真实资金流转', style: AppText.caption12),
+                  if (commerce) ...[
+                    const SizedBox(width: 12),
+                    Text('演示交易 · 无真实资金流转', style: AppText.caption12),
+                  ],
                 ],
               ),
               Expanded(
@@ -401,8 +408,10 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(w.priceLabel, style: AppText.number(size: 16)),
+                  if (_commerce) ...[
+                    const SizedBox(width: 8),
+                    Text(w.priceLabel, style: AppText.number(size: 16)),
+                  ],
                 ],
               ),
               Row(
@@ -435,6 +444,7 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
   );
   Widget _detail(MarketListing w) {
     final state = ref.watch(commerceProvider);
+    final commerce = _commerce;
     final pending = state.orders
         .where(
           (o) =>
@@ -524,21 +534,24 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
                             if (w.kind == MarketKind.digital) ...[
                               Text(w.license.label, style: AppText.title16),
                               Text(w.terms, style: AppText.body14),
-                              Text(
-                                '付款后交付 ${w.deliveryCount} 份文件 · 非独占授权',
-                                style: AppText.body13,
-                              ),
+                              if (commerce)
+                                Text(
+                                  '付款后交付 ${w.deliveryCount} 份文件 · 非独占授权',
+                                  style: AppText.body13,
+                                ),
                             ] else if (w.kind == MarketKind.physical) ...[
                               Text('作品规格', style: AppText.title16),
                               Text(w.specification, style: AppText.body14),
-                              Text(
-                                '库存 ${w.stock} 件 · 运费 ${marketMoney(w.shippingCents)}\n付款后 ${w.dispatchDays} 天内发货',
-                                style: AppText.body13,
-                              ),
-                              Text(
-                                '购买实物不包含著作权转让或商业使用授权。',
-                                style: AppText.body13,
-                              ),
+                              if (commerce) ...[
+                                Text(
+                                  '库存 ${w.stock} 件 · 运费 ${marketMoney(w.shippingCents)}\n付款后 ${w.dispatchDays} 天内发货',
+                                  style: AppText.body13,
+                                ),
+                                Text(
+                                  '购买实物不包含著作权转让或商业使用授权。',
+                                  style: AppText.body13,
+                                ),
+                              ],
                             ] else
                               Text('用于创作交流，作者保留作品相关权利。', style: AppText.body14),
                             if (w.rightsNote.isNotEmpty)
@@ -546,40 +559,42 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
                                 '作者权属说明：${w.rightsNote}',
                                 style: AppText.body13,
                               ),
-                            Text(
-                              w.priceLabel,
-                              style: AppText.displayNumber(size: 32),
-                            ),
-                            if (w.mine)
-                              AppButton(
-                                label: '管理这件作品',
-                                onTap: () => setState(() {
-                                  _view = 'seller';
-                                  _sellerTab = 'listings';
-                                }),
-                              )
-                            else if (pending != null)
-                              AppButton(
-                                label: '继续付款',
-                                onTap: () => _openOrder(pending.id),
-                              )
-                            else if (w.kind == MarketKind.digital &&
-                                purchased != null)
-                              AppButton(
-                                label: '查看已购订单',
-                                onTap: () => _openOrder(purchased.id),
-                              )
-                            else if (w.forSale)
-                              AppButton(
-                                label: w.kind == MarketKind.physical
-                                    ? w.stock > 0
-                                          ? '购买实物作品'
-                                          : '暂时售罄'
-                                    : '购买使用许可',
-                                onTap: w.purchasable && !state.busy
-                                    ? () => _checkout(w)
-                                    : null,
+                            if (commerce) ...[
+                              Text(
+                                w.priceLabel,
+                                style: AppText.displayNumber(size: 32),
                               ),
+                              if (w.mine)
+                                AppButton(
+                                  label: '管理这件作品',
+                                  onTap: () => setState(() {
+                                    _view = 'seller';
+                                    _sellerTab = 'listings';
+                                  }),
+                                )
+                              else if (pending != null)
+                                AppButton(
+                                  label: '继续付款',
+                                  onTap: () => _openOrder(pending.id),
+                                )
+                              else if (w.kind == MarketKind.digital &&
+                                  purchased != null)
+                                AppButton(
+                                  label: '查看已购订单',
+                                  onTap: () => _openOrder(purchased.id),
+                                )
+                              else if (w.forSale)
+                                AppButton(
+                                  label: w.kind == MarketKind.physical
+                                      ? w.stock > 0
+                                            ? '购买实物作品'
+                                            : '暂时售罄'
+                                      : '购买使用许可',
+                                  onTap: w.purchasable && !state.busy
+                                      ? () => _checkout(w)
+                                      : null,
+                                ),
+                            ],
                             if (w.status == MarketPublication.published)
                               AppButton(
                                 label: w.favorite ? '已收藏' : '收藏作品',
@@ -589,7 +604,7 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
                                     : Icons.favorite_border,
                                 onTap: state.busy ? null : () => _favorite(w),
                               ),
-                            if (w.forSale)
+                            if (commerce && w.forSale)
                               Text('演示交易 · 不收取真实款项', style: AppText.caption12),
                             if (!w.mine &&
                                 w.status == MarketPublication.published)

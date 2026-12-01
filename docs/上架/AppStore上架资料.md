@@ -122,9 +122,24 @@ App Store Connect：「美育集」，Apple ID 6841427172，Bundle ID `com.uniap
 
 **联系信息**：待填写（姓名、电话、邮箱）
 
+## 价格与截图（已在后台设置）
+
+- 价格：免费；销售范围：仅中国大陆。
+- iPad 13 英寸截图 9 张（2752×2064 横屏，24 位 PNG，无透明通道），已上传：今日学习、老师点评作品、学生看定点点评、月考讲评、学情、素材详情、明度检查、电子书刊、今日工作。
+- 重新生成：
+
+```powershell
+flutter test --no-pub tool/qa/page_preview_test.dart `
+  "--dart-define=SHOTS=today,study,gallery-detail,tool-value,artwork-detail,ebooks" `
+  "--dart-define=ROLES=student" "--dart-define=SIZES=1376x1032" `
+  "--dart-define=LABEL=appstore" "--dart-define=COMMERCE=off"
+```
+
+  老师的三张把 `SHOTS` 换成 `today,artwork-review,critique-workspace`、`ROLES` 换成 `teacher`。`COMMERCE=off` 按 iOS 版渲染（不显示算力和集市交易）。预览工具会在 PNG 里留透明通道，上传前要转成 24 位 PNG（后台只收 png）。
+
 ## 提交前仍需处理
 
-- 集市的「出售数字使用许可」与顶栏「算力 · 充值」：App 内销售数字内容或虚拟额度必须走 Apple 内购（审核指南 3.1.1），且演示交易不能出现在正式版里（2.1）。需要在正式构建中隐藏，或改接内购。
+- 已处理：iOS 版通过 `inAppCommerceEnabledProvider` 隐藏顶栏算力胶囊，以及集市的价格、购买、订单、发布和创作者工作台，集市在 iOS 上只能浏览、收藏和举报（审核指南 3.1.1）。小美同学算力不足时仍会打开「我的算力」抽屉，里面只有兑换码，没有付款。
+- 审核开关 checkStatus（待办，等后端准备好再改）：审核期间会隐藏会员和兑换内容（可能违反 2.3.1，不能隐藏功能），「注销账号」也只在审核期间出现，而且不调用真实接口（违反 5.1.1(v)，必须能在 App 内真正注销）。审核备注里写的注销入口目前不成立。需要后端补注销接口，App 去掉审核开关带来的差异，并改成常驻、真实的注销入口。
 - 中国大陆：App 备案号、AIGC 服务声明与备案信息、安全评估报告。
-- 截图：iPad 13 英寸（2752×2064 横屏）至少 1 张，建议 5–10 张。
 - 构建：Codemagic 改用 `com.uniapp.meiyuji` 的分发证书与描述文件，上传到 App Store Connect；个推后台需为新 Bundle ID 配置 APNs 推送证书或密钥。

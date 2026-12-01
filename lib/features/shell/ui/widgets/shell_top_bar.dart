@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/router/app_navigator.dart';
 import '../../../../app/router/route_paths.dart';
 import '../../../../core/constants/app_assets.dart';
+import '../../../../core/providers/app_providers.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/network/media_url.dart';
 import '../../../../core/widgets/app_wheel_picker_sheet.dart';
@@ -73,8 +74,17 @@ class ShellTopBar extends StatelessWidget {
                 ),
               ),
               SizedBox(width: gap),
-              WalletTopBarPill(compact: constraints.maxWidth < 560),
-              SizedBox(width: gap),
+              Consumer(
+                builder: (context, ref, _) =>
+                    ref.watch(inAppCommerceEnabledProvider)
+                    ? Padding(
+                        padding: EdgeInsets.only(right: gap),
+                        child: WalletTopBarPill(
+                          compact: constraints.maxWidth < 560,
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
               AppIconButton.asset(
                 asset: AppAssets.shellV2Help,
                 semanticLabel: '帮助',

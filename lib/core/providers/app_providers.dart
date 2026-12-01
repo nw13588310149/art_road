@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../constants/app_constants.dart';
@@ -22,6 +23,12 @@ final demoSessionProvider = Provider<bool>((ref) {
   ref.onDispose(() => session.removeListener(ref.invalidateSelf));
   return storage.isDemoSession;
 });
+
+/// 是否展示应用内的交易入口：顶栏算力胶囊、集市的价格、购买、订单与发布。
+/// iOS 上数字内容只能走苹果内购（App Store 审核准则 3.1.1），接入之前一律关闭。
+final inAppCommerceEnabledProvider = Provider<bool>(
+  (ref) => kIsWeb || defaultTargetPlatform != TargetPlatform.iOS,
+);
 
 final apiClientProvider = Provider<ApiClient>((ref) {
   final storage = ref.watch(appStorageProvider);
