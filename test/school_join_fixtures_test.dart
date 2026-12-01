@@ -53,7 +53,7 @@ void main() {
     }
   });
 
-  test('加入学校：编码格式和编码不对给出提示，填对后多一条已通过记录', () async {
+  test('加入学校：编码格式和编码不对给出提示，填对后多一条待审批记录', () async {
     const path = '/app/school/v2/user/schoolJoin';
     final teacher = DemoAccounts.teacher;
     expect(
@@ -71,7 +71,8 @@ void main() {
     final joins =
         await _call('/app/school/v2/user/schoolJoinList', teacher) as List;
     expect(joins, hasLength(2));
-    expect((joins.first as Map)['status'], 1);
+    expect((joins.first as Map)['status'], 0);
+    expect((joins.last as Map)['status'], 1);
     final other =
         await _call('/app/school/v2/user/schoolJoinList', DemoAccounts.student)
             as List;

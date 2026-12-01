@@ -10,6 +10,7 @@ import '../../../core/widgets/image_gallery_viewer.dart';
 import '../../../core/widgets/scaled_dialog.dart';
 import '../../shell/ui/shell_layout.dart';
 import '../data/admin_repository.dart';
+import 'admin_staff_role_drawer.dart';
 import 'widgets/smart_campus_filter_bar.dart';
 import 'widgets/smart_campus_page_banner.dart';
 import 'widgets/smart_campus_person_card.dart';
@@ -306,6 +307,9 @@ String _teacherRoleLabel(String token) {
       return '宿管';
     case 'headmaster':
       return '校长';
+    case 'admissions_teacher':
+    case 'admissionsteacher':
+      return '招生老师';
     default:
       final raw = token.trim();
       return raw.isEmpty ? '' : raw;
@@ -396,6 +400,9 @@ List<_ClassFilterOption> _buildClassFilterOptions(List<dynamic> list) {
 }
 
 const _kAllClasses = '全部班级';
+
+/// 教师档案弹窗关闭后要打开任职设置。
+const _kOpenStaffRoles = 'staffRoles';
 const _kFallbackClassOptions = <_ClassFilterOption>[_ClassFilterOption.all];
 
 // ============================================================================
@@ -539,11 +546,20 @@ class _AdminTeacherManagementViewState
 
   List<_Teacher> get _filtered => _teachers;
 
-  void _openProfile(_Teacher t) {
-    showScaledDialog<void>(
+  Future<void> _openProfile(_Teacher t) async {
+    final action = await showScaledDialog<String>(
       context: context,
       builder: (ctx) => _TeacherProfileDialog(teacher: t),
     );
+    if (!mounted || action != _kOpenStaffRoles || t.userId.isEmpty) return;
+    final saved = await showStaffRoleDrawer(
+      context,
+      teacherId: t.userId,
+      name: t.name,
+    );
+    if (!mounted || saved != true) return;
+    _loadSum();
+    _loadTeachers();
   }
 
   @override
@@ -894,6 +910,14 @@ class _TeacherProfileDialogState extends ConsumerState<_TeacherProfileDialog> {
       titlePaddingTop: 28,
       width: 428,
       headerAsset: null,
+      actionBar: widget.teacher.userId.isEmpty
+          ? null
+          : AppDialogActionBar(
+              cancelLabel: '关闭',
+              confirmLabel: '任职设置',
+              onCancel: () => Navigator.of(context).pop(),
+              onConfirm: () => Navigator.of(context).pop(_kOpenStaffRoles),
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

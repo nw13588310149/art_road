@@ -366,6 +366,11 @@ export const ROLES = [
     chip: '学生 · 林小雨',
     steps: [
       homeStep,
+      // 个人中心的实名入口：未实名时可以打开表单，表单有两个输入框和提交按钮。
+      { id: 'personal-real-name', route: '/personal-center', actions: [
+        { check: /^未认证$/ }, { click: /^实名认证/, after: 800 },
+        { check: '身份证号' }, { check: /^提交认证$/, role: 'button' },
+      ] },
       {
         id: 'home-schedule', route: '/', actions: [
           skipGuide, { click: todayChip, after: 1500 },
@@ -942,6 +947,11 @@ export const ROLES = [
       { id: 'campus', route: '/smart-campus', settle: 1800 },
       campusAction('students', '学生管理'),
       campusAction('teachers', '教师管理'),
+      // 教师档案 → 任职设置：机构端带来的角色置灰并写明原因。
+      campusSub('staff-roles', '教师管理', [
+        { click: /^李静/, after: 1200 }, { click: /^任职设置$/, after: 1200 },
+        { check: '请在机构端修改' }, { check: /^保存$/, role: 'button' },
+      ]),
       campusAction('classes', '班级管理'),
       campusAction('schedule', '排课与课表'),
       scheduleNextWeek('排课与课表'),
@@ -952,6 +962,11 @@ export const ROLES = [
       campusAction('group-chat', '群聊'),
       campusAction('mailbox', '校长信箱'),
       campusAction('circle-governance', '校圈治理'),
+      // 加入申请：待审批里有手机号打码的申请，卡片上有「通过 / 拒绝」。
+      campusSub('join-requests', '加入申请', [
+        { check: /^待审批（\d+）$/ }, { check: '139****0021' },
+        { check: /^通过$/, role: 'button' }, { check: /^拒绝$/, role: 'button' },
+      ]),
     ],
   },
   {

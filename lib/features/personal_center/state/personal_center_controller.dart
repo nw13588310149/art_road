@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/upload_result.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/storage/app_storage.dart';
+import '../../../core/validation/real_name_rules.dart';
+import '../../shell/state/school_binding_controller.dart';
 import '../../shell/state/shell_controller.dart';
 import '../data/personal_center_repository.dart';
 import 'personal_center_state.dart';
@@ -246,6 +248,37 @@ class PersonalCenterController extends StateNotifier<PersonalCenterState> {
     }
     state = state.copyWith(provinces: names);
     return (provinces: names, error: null);
+  }
+
+  /// 学生实名。成功时 [message] 是接口给的提示，随后重新拉资料和学校列表；
+  /// 失败时是接口原话（含 429 / 503）。身份证号只经手这一次请求。
+  Future<({bool ok, String message})> submitRealName({
+    required String name,
+    required String idCard,
+  }) async {
+    final r = await _repository.realName(
+      name: normalizeRealName(name),
+      idCard: normalizeIdCard(idCard),
+    );
+    if (r.code != 0) {
+      return (ok: false, message: r.displayMsg);
+    }
+    final data = r.data is Map ? r.data as Map : const <String, dynamic>{};
+    final tip = '${data['tip'] ?? ''}'.trim();
+    await refreshUserOnly();
+    if (data['realNameVerified'] == true &&
+        state.user['realNameVerified'] != true) {
+      state = state.copyWith(
+        user: <String, dynamic>{...state.user, 'realNameVerified': true},
+      );
+    }
+    if (_ref.exists(shellControllerProvider)) {
+      await _ref.read(shellControllerProvider.notifier).refreshUserAndSchool();
+    }
+    if (_ref.exists(schoolBindingControllerProvider)) {
+      _ref.read(schoolBindingControllerProvider.notifier).refresh();
+    }
+    return (ok: true, message: tip.isEmpty ? '实名已完成' : tip);
   }
 
   /// 修改密码，成功返回 null，失败返回错误信息。

@@ -1,6 +1,7 @@
 import '../data/demo_artwork_data.dart';
 import '../data/demo_artwork_store.dart';
 import '../data/demo_campus_data.dart';
+import '../data/demo_join_requests.dart';
 import '../data/demo_marking_data.dart';
 import '../demo_accounts.dart';
 import '../demo_backend.dart';
@@ -8,6 +9,7 @@ import '../demo_clock.dart';
 import '../demo_store.dart';
 import '../media/demo_media.dart';
 import 'content_common.dart';
+import 'platform_core_real_name.dart';
 
 /// 账号所在校区：学生取阅卷演示数据里的校区，教职工取名册里的校区。
 String demoCampusOf(DemoAccount account) {
@@ -53,6 +55,7 @@ Map<String, dynamic> demoUserInfo(DemoAccount account) {
     'vipExpireDate': profile['vipExpireDate'] ?? '2027-12-31 23:59:59',
     'wallet': '0.00',
     'points': 100,
+    'realNameVerified': demoRealNameVerified(account),
   };
   if (account.isGroupLeader) {
     info['groupLeader'] = <String, dynamic>{
@@ -302,43 +305,13 @@ List<Map<String, dynamic>> _seedNotices(DemoAccount account) {
   return notices;
 }
 
-String _schoolJoinKey(DemoAccount account) => 'school_join:${account.userId}';
-
 /// 加入学校的申请记录：`status` 0 待审核 / 1 已通过 / 2 未通过。
-Map<String, dynamic> _schoolJoinRecord(
-  DemoAccount account, {
-  required String id,
-  required String createTime,
-  required String auditTime,
-}) => <String, dynamic>{
-  'id': id,
-  'userId': account.userId,
-  'realname': account.name,
-  'mobile': account.mobile,
-  'role': account.roleKey,
-  'schoolId': DemoCampusData.schoolId,
-  'schoolName': DemoCampusData.schoolName,
-  'schoolCode': demoSchoolCode,
-  'campus': demoCampusOf(account),
-  'status': 1,
-  'rejectReason': '',
-  'createTime': createTime,
-  'auditTime': auditTime,
-};
-
-List<Map<String, dynamic>> _schoolJoins(DemoAccount account) {
-  return DemoStore.list(_schoolJoinKey(account), () {
-    final applied = DemoClock.ago(const Duration(days: 92));
-    return [
-      _schoolJoinRecord(
-        account,
-        id: 'join-${account.userId}',
-        createTime: ContentDemo.dateTime(applied),
-        auditTime: ContentDemo.dateTime(applied.add(const Duration(hours: 2))),
-      ),
-    ];
-  });
-}
+List<Map<String, dynamic>> _schoolJoins(DemoAccount account) =>
+    DemoJoinRequests.ofAccount(
+      account,
+      schoolCode: demoSchoolCode,
+      campus: demoCampusOf(account),
+    );
 
 void registerPlatformCoreFixtures(DemoRouter r) {
   // ── 账号 ────────────────────────────────────────────────────────────
@@ -401,9 +374,10 @@ void registerPlatformCoreFixtures(DemoRouter r) {
   // ── 学校 ────────────────────────────────────────────────────────────
   r.any('/app/school/v2/user/schoolList', (req) => [demoSchool()]);
   // 加入学校：八个演示账号都已在示范画室，申请记录是一条已通过的。
-  // 填对画室编码再提交时补一条已通过的记录；编码不对按业务错误提示。
+  // 填对画室编码再提交时补一条待审批的申请，出现在管理端「加入申请」里，
+  // 审批结果回到这里；编码不对按业务错误提示。
   r.any('/app/school/v2/user/schoolJoinList', (req) {
-    return _schoolJoins(req.account).reversed.toList();
+    return _schoolJoins(req.account);
   });
   r.post('/app/school/v2/user/schoolJoin', (req) {
     final code = req.str('schoolCode');
@@ -413,17 +387,7 @@ void registerPlatformCoreFixtures(DemoRouter r) {
     if (code != demoSchoolCode) {
       throw const DemoApiException('没有找到这个画室编码，请向画室老师确认');
     }
-    final joins = _schoolJoins(req.account);
-    final at = ContentDemo.dateTime(DemoClock.now());
-    joins.add(
-      _schoolJoinRecord(
-        req.account,
-        id: DemoStore.nextId('join-'),
-        createTime: at,
-        auditTime: at,
-      ),
-    );
-    DemoStore.save(_schoolJoinKey(req.account));
+    DemoJoinRequests.submit(req.account);
     return true;
   });
   // 科目 id 与课表、考试、作品演示数据一致（素描 38 / 色彩 39 / 速写 40）。

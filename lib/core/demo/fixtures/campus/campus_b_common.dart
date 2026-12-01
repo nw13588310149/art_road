@@ -6,6 +6,7 @@ import 'dart:convert';
 
 import '../../data/demo_campus_data.dart';
 import '../../data/demo_marking_data.dart';
+import '../../data/demo_staff_roles.dart';
 import '../../demo_accounts.dart';
 import '../../demo_backend.dart';
 import '../../demo_clock.dart';
@@ -624,6 +625,18 @@ CbScope cbScope(DemoRequest req) {
 
 /// 教职工身份 CSV（与 `teacherRole.roles` 一致），班主任身份按班级实时判断。
 String cbStaffRoles(DemoCampusStaff s) {
+  if (DemoStaffRoleStore.isEdited(s.userId)) {
+    final saved = DemoStaffRoleStore.of(s);
+    return [
+      if (saved.has('principal')) 'headmaster',
+      if (saved.has('admin')) 'manager',
+      if (cbClasses().any((c) => cbStr(c['headTeacherId']) == s.userId))
+        'head_teacher',
+      if (saved.has('teacher')) 'course_teacher',
+      if (saved.has('dormManager')) 'dormitory',
+      if (saved.has('admissionsTeacher')) 'admissions_teacher',
+    ].join(',');
+  }
   final tokens = <String>[];
   if (s.roles.contains('principal')) {
     tokens.add('headmaster');

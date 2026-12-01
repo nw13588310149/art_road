@@ -952,6 +952,71 @@ final _shots = <_Shot>[
     steps: ['群聊', 'scroll:-450@700,350', 'scroll:0@616,432', 'wait:600'],
   ),
   const _Shot('ref-ai', '/personal-Ai'),
+  // 智慧校园管理端（保留页面）：入口网格、教师管理、教师档案。
+  const _Shot('campus-admin', '/smart-campus', roles: ['admin', 'principal']),
+  const _Shot(
+    'campus-teachers',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=教师管理'],
+  ),
+  const _Shot(
+    'campus-teacher-profile',
+    '/smart-campus',
+    roles: ['admin', 'principal'],
+    steps: ['=教师管理', '=李静'],
+  ),
+  // 教师档案里的「任职设置」：机构端带来的任课老师置灰；宿管马红梅有两栋楼。
+  const _Shot(
+    'campus-staff-roles',
+    '/smart-campus',
+    roles: ['admin', 'principal'],
+    steps: ['=教师管理', '=李静', '=任职设置'],
+  ),
+  const _Shot(
+    'campus-staff-roles-dorm',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=教师管理', '=马红梅', '=任职设置'],
+  ),
+  // 管理端「加入申请」：待审批列表、通过（可选分班）、拒绝（必填原因）。
+  const _Shot(
+    'campus-join-requests',
+    '/smart-campus',
+    roles: ['admin', 'principal'],
+    steps: ['=加入申请'],
+  ),
+  const _Shot(
+    'campus-join-approve',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=加入申请', '=通过'],
+  ),
+  const _Shot(
+    'campus-join-reject',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=加入申请', '=拒绝'],
+  ),
+  const _Shot(
+    'campus-join-approved',
+    '/smart-campus',
+    roles: ['admin'],
+    steps: ['=加入申请', 'label:已通过（9）'],
+  ),
+  // 个人中心（保留页面）。
+  const _Shot(
+    'personal-center',
+    '/personal-center',
+    roles: ['student', 'teacher'],
+  ),
+  // 学生未实名时的实名表单；提交空表单看本地校验。
+  const _Shot('personal-real-name', '/personal-center', steps: ['=实名认证']),
+  const _Shot(
+    'personal-real-name-errors',
+    '/personal-center',
+    steps: ['=实名认证', '=提交认证'],
+  ),
 
   // 组件库演示页，最上面一节是新页面的组件
   const _Shot('kit', '/design-system'),

@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/admin_home_data.dart';
 import '../data/admin_repository.dart';
+import '../data/join_request_data.dart';
+import '../data/manager_org_repository.dart';
 import '../data/principal_inbox_data.dart';
 import '../data/principal_mailbox_repository.dart';
 import '../data/teacher_notice_data.dart';
@@ -15,6 +17,7 @@ final adminHomeControllerProvider =
         principalMailboxRepository: ref.watch(
           principalMailboxRepositoryProvider,
         ),
+        managerOrgRepository: ref.watch(managerOrgRepositoryProvider),
       ),
     );
 
@@ -22,12 +25,15 @@ class AdminHomeController extends StateNotifier<AdminHomeState> {
   AdminHomeController({
     required AdminRepository repository,
     required PrincipalMailboxRepository principalMailboxRepository,
+    required ManagerOrgRepository managerOrgRepository,
   }) : _repository = repository,
        _principalMailboxRepository = principalMailboxRepository,
+       _managerOrgRepository = managerOrgRepository,
        super(const AdminHomeState());
 
   final AdminRepository _repository;
   final PrincipalMailboxRepository _principalMailboxRepository;
+  final ManagerOrgRepository _managerOrgRepository;
   SmartCampusRole _role = SmartCampusRole.admin;
   int _refreshGeneration = 0;
 
@@ -61,6 +67,7 @@ class AdminHomeController extends StateNotifier<AdminHomeState> {
       _repository.noticeManageList(current: 1, size: 20, status: 1),
       _repository.workReminders(),
       _repository.schoolUserFaceSum(),
+      _managerOrgRepository.joinRequestList(size: 1),
     ]);
     final principalMailboxResponse = activeRole == SmartCampusRole.principal
         ? _principalMailboxRepository.headmasterPrincipalMailboxList(
@@ -80,6 +87,7 @@ class AdminHomeController extends StateNotifier<AdminHomeState> {
     final noticeResponse = responses[2];
     final workRemindersResponse = responses[3];
     final faceSumResponse = responses[4];
+    final joinRequestResponse = responses[5];
 
     final summary = summaryResponse.isSuccess
         ? AdminHomeSummary.fromJson(summaryResponse.data)
@@ -87,6 +95,9 @@ class AdminHomeController extends StateNotifier<AdminHomeState> {
     final faceAudit = faceSumResponse.isSuccess
         ? parseAdminFaceSumPendingCount(faceSumResponse.data)
         : state.actionBadgeCounts.faceAudit;
+    final joinRequestPending = joinRequestResponse.isSuccess
+        ? JoinRequestPage.parse(joinRequestResponse.data).pendingCount
+        : state.actionBadgeCounts.joinRequestPending;
     final principalMailboxPending = activeRole == SmartCampusRole.principal
         ? mailboxResponse?.isSuccess == true
               ? parsePrincipalInboxPendingCount(mailboxResponse?.data)
@@ -113,6 +124,7 @@ class AdminHomeController extends StateNotifier<AdminHomeState> {
         summary: summary,
         faceAudit: faceAudit,
         principalMailboxPending: principalMailboxPending,
+        joinRequestPending: joinRequestPending,
       ),
       summaryError: summaryResponse.isSuccess ? '' : summaryResponse.displayMsg,
       loginChartError: loginChartResponse.isSuccess

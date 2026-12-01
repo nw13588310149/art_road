@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/router/route_paths.dart';
 import '../../../core/constants/app_assets.dart';
+import '../../../core/ui/app_colors.dart';
 import '../../../core/ui/image_ask_marker.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/scaled_dialog.dart';
@@ -16,6 +17,7 @@ import '../../shell/state/shell_controller.dart';
 import '../data/qr_image_saver.dart';
 import '../state/personal_center_controller.dart';
 import '../state/personal_center_state.dart';
+import 'real_name_dialog.dart';
 import 'package:the_road_of_art_flutter/core/theme/app_font.dart';
 
 /// 与 1.0 `pages/PersonalCenter/index.vue` 中 `APP_PROMO_URL` 一致。
@@ -70,6 +72,8 @@ class _PersonalCenterPageState extends ConsumerState<PersonalCenterPage> {
           const SizedBox(height: 16),
           Expanded(
             child: _ActionListCard(
+              realName: _realNameStatus(state.user),
+              onRealName: () => _onRealName(context, controller),
               checkStatusEnabled: state.checkStatusEnabled,
               onNotes: () => Navigator.pushNamed(context, RoutePaths.myNotes),
               onCollection: () =>
@@ -111,6 +115,19 @@ class _PersonalCenterPageState extends ConsumerState<PersonalCenterPage> {
         imageUrl: result.url!,
       ),
     );
+  }
+
+  Future<void> _onRealName(
+    BuildContext context,
+    PersonalCenterController controller,
+  ) async {
+    final tip = await showRealNameDialog(
+      context,
+      onSubmit: (name, idCard) =>
+          controller.submitRealName(name: name, idCard: idCard),
+    );
+    if (!context.mounted || tip == null) return;
+    AppToast.showSuccess(context, tip);
   }
 
   void _onRecommend(BuildContext context) {
@@ -159,6 +176,18 @@ class _PersonalCenterPageState extends ConsumerState<PersonalCenterPage> {
       AppToast.showSuccess(context, '兑换成功');
     }
   }
+}
+
+/// 个人中心的实名入口：只给学生，按 `myInfo.user.realNameVerified` 显示。
+enum _RealNameStatus { hidden, pending, verified }
+
+_RealNameStatus _realNameStatus(Map<String, dynamic> user) {
+  if (user['role']?.toString().trim().toLowerCase() != 'student') {
+    return _RealNameStatus.hidden;
+  }
+  return user['realNameVerified'] == true
+      ? _RealNameStatus.verified
+      : _RealNameStatus.pending;
 }
 
 /// 头像下方身份徽标文案：按 [role] 映射，未知 role 不展示。
@@ -790,6 +819,8 @@ class _WalletColumn extends StatelessWidget {
 
 class _ActionListCard extends StatelessWidget {
   const _ActionListCard({
+    required this.realName,
+    required this.onRealName,
     required this.checkStatusEnabled,
     required this.onNotes,
     required this.onCollection,
@@ -800,6 +831,8 @@ class _ActionListCard extends StatelessWidget {
     this.onRedeem,
   });
 
+  final _RealNameStatus realName;
+  final VoidCallback onRealName;
   final bool checkStatusEnabled;
 
   /// 我的笔记、我的收藏不占侧栏，从这里进入。
@@ -823,6 +856,22 @@ class _ActionListCard extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (realName != _RealNameStatus.hidden)
+                _ActionTile(
+                  iconAsset: AppAssets.leftNavInfo,
+                  iconColor: _actionIconColor,
+                  label: '实名认证',
+                  trailingText: realName == _RealNameStatus.verified
+                      ? '已认证'
+                      : '未认证',
+                  trailingColor: realName == _RealNameStatus.verified
+                      ? AppColors.success
+                      : AppColors.textTertiary,
+                  onTap: realName == _RealNameStatus.verified
+                      ? null
+                      : onRealName,
+                  showDivider: true,
+                ),
               _ActionTile(
                 iconAsset: AppAssets.leftNavBiji,
                 iconColor: _actionIconColor,
@@ -887,6 +936,8 @@ class _ActionTile extends StatelessWidget {
     required this.onTap,
     required this.showDivider,
     this.iconColor,
+    this.trailingText,
+    this.trailingColor,
   });
 
   final String iconAsset;
@@ -894,8 +945,14 @@ class _ActionTile extends StatelessWidget {
   /// 单色线性图标的着色；为空时按图片原色显示。
   final Color? iconColor;
   final String label;
-  final VoidCallback onTap;
+
+  /// 为空时不可点，也不显示箭头（例如已完成的实名认证）。
+  final VoidCallback? onTap;
   final bool showDivider;
+
+  /// 箭头左侧的状态文字。
+  final String? trailingText;
+  final Color? trailingColor;
 
   @override
   Widget build(BuildContext context) {
@@ -930,12 +987,26 @@ class _ActionTile extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Image.asset(
-                    AppAssets.listChevron,
-                    width: 24,
-                    height: 24,
-                    fit: BoxFit.contain,
-                  ),
+                  if (trailingText case final text?) ...[
+                    Text(
+                      text,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 20 / 13,
+                        color: trailingColor ?? AppColors.textTertiary,
+                        fontFamily: 'PingFang SC',
+                        fontWeight: AppFont.w400,
+                      ),
+                    ),
+                    if (onTap != null) const SizedBox(width: 4),
+                  ],
+                  if (onTap != null)
+                    Image.asset(
+                      AppAssets.listChevron,
+                      width: 24,
+                      height: 24,
+                      fit: BoxFit.contain,
+                    ),
                 ],
               ),
             ),
