@@ -220,14 +220,9 @@ flutter:
     # 字重映射严格按 Figma 设计稿：Regular = w400，Medium = w500，Semibold = w600。
     # PingFang 原版无 Bold/Heavy 字重，最重即 Semibold；上层代码不要写 w700+，
     # 否则会缺少匹配文件，渲染回退到系统中文字体，视觉不可控。
+    # 只打包 w400–w600：界面没有用到更细的字重（每个约 12.5 MB），请求 w100–w300 时取最近的 Regular。
     - family: PingFang SC
       fonts:
-        - asset: assets/fonts/ttf/PingFangSC-Ultralight.otf
-          weight: 100
-        - asset: assets/fonts/ttf/PingFangSC-Thin.otf
-          weight: 200
-        - asset: assets/fonts/ttf/PingFangSC-Light.otf
-          weight: 300
         - asset: assets/fonts/ttf/PingFangSC-Regular.otf
           weight: 400
         - asset: assets/fonts/ttf/PingFangSC-Medium.otf

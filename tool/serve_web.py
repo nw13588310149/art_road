@@ -33,6 +33,10 @@ HOP_BY_HOP = {
     "content-length",
     "host",
 }
+# Flutter 网页产物不带内容哈希，只有渲染引擎和字体这类大而几乎不变的文件长期缓存；
+# 其余仍是 no-cache（走 Last-Modified 协商，没变时 304）。
+LONG_CACHE_PREFIXES = ("/canvaskit/", "/assets/fonts/", "/assets/assets/fonts/")
+LONG_CACHE = "public, max-age=604800"
 
 
 def should_proxy(path: str) -> bool:
@@ -48,7 +52,9 @@ class PreviewHandler(SimpleHTTPRequestHandler):
 
     def end_headers(self) -> None:
         if not should_proxy(self.path):
-            self.send_header("Cache-Control", "no-cache")
+            target = urlsplit(self.path).path
+            long_cache = target.startswith(LONG_CACHE_PREFIXES)
+            self.send_header("Cache-Control", LONG_CACHE if long_cache else "no-cache")
         super().end_headers()
 
     def do_GET(self) -> None:  # noqa: N802

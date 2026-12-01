@@ -21,8 +21,8 @@ import 'package:flutter/material.dart';
 ///
 /// ## 边界
 /// - 已经是 [FontWeight.w900] 时不再上浮。
-/// - 项目仅打包 PingFang SC 的 w100 ~ w600 OTF，调用点不要写 w700+，
-///   否则即便补偿后也无对应字面，会回退到系统字体。
+/// - 项目仅打包 PingFang SC 的 w400 ~ w600 OTF，调用点不要写 w700+，
+///   否则即便补偿后也无对应字面，会回退到系统字体；w300 及更细取 Regular。
 class AppFont {
   AppFont._();
 
