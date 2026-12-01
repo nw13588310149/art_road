@@ -24,7 +24,6 @@ import 'widgets/shell_top_bar.dart';
 
 const _routesWithOwnSurface = {
   RoutePaths.home,
-  RoutePaths.today,
   RoutePaths.school,
   RoutePaths.smartCampus,
   RoutePaths.circle,
