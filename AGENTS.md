@@ -34,10 +34,10 @@
     - `buildQuickActions(role)` returns the same nine entries in the same order (学情、工具、作业、题库、作品墙、集市、群聊、资讯、校圈). Only dorm managers swap 学情 / 作业 for 校长信箱 / 查寝.
     - The right column shows the personal timetable for students and teaching staff, the school-wide timetable for admins and principals (`homeRoleSeesSchoolTimetable`), and the duty times for dorm managers.
   - 今日 (`/today`) is the guided daily board: what to do today, what is next and what is left. Every role shares one layout and only the content changes:
-    - a brand-gradient hero with the greeting, a progress ring and one 「下一步」 card;
-    - four highlight tiles;
+    - a page header with the date and greeting, refresh and 「添加安排」 (no gradient hero, per `docs/新页面设计语言.md`);
+    - the 「下一步」 block (「先做这件」 when overdue) with the page's only primary button; that step is not repeated in the checklist;
     - a morning-to-night timeline checklist (优先处理 / 上午 / 下午 / 晚上 / 今天内完成) with a 「现在」 marker, tick, snooze, skip and personal steps, and a how-to drawer per step;
-    - chart cards on the right, people to follow up and shortcut tiles.
+    - a side column with the progress ring, the four highlight numbers as rows, the charts, people to follow up and shortcuts.
   - Analytics and reports stay in 学情. The principal's 全校学情 opens `PrincipalOverview` (metrics, trend, report entries).
 - Shared shell areas such as the left navigation and top bar stay reusable and stable.
 - Left nav keeps 首页、今日、小美同学、学情（教职）、电子书刊、校园资料（学校开启时）、优秀课件、素材中心、我的云盘、视频中心、智慧校园、个人中心, plus a fixed footer 「意见反馈」.

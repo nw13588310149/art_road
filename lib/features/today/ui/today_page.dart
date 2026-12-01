@@ -1,38 +1,42 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/ui.dart';
 import '../../shell/state/shell_controller.dart';
+import '../../shell/state/shell_state.dart';
 import '../data/today_models.dart';
 import '../state/today_controller.dart';
 import 'today_actions.dart';
-import 'today_style.dart';
+import 'today_clock.dart';
 import 'widgets/today_charts.dart';
 import 'widgets/today_checklist.dart';
-import 'widgets/today_hero.dart';
-import 'widgets/today_highlights.dart';
+import 'widgets/today_focus.dart';
+import 'widgets/today_people.dart';
+import 'widgets/today_side.dart';
 import 'widgets/today_step_sheet.dart';
 
 /// 今日（`/today`）：学生「今日学习」，教职「今日工作」。
 ///
-/// 一屏回答三个问题：今天做到哪了、下一步做什么、还有哪些没做。
-/// - 头图：问候、进度环与下一步；
-/// - 数字卡：这个身份今天最该知道的四个数；
-/// - 左栏：从早到晚的时间线清单（可打勾、推迟、今天不做、添加自己的安排），
-///   以及需要跟进的人；
-/// - 右栏：这个身份当天要看的图表；底部是快捷入口。
+/// 一屏回答三个问题：下一步做什么、还有哪些没做、今天做到哪了。外壳给的白色底板上
+/// 分两栏，不用卡片：
+/// - 主栏：「下一步」（这一屏唯一的主按钮），下面是从早到晚的时间线清单，再往下是
+///   需要跟进的人和快捷入口；
+/// - 侧栏：今日进度、这个身份最该知道的几个数，以及当天要看的图表。
 ///
-/// 内容全部来自 `/app/today/board`，页面不自己拼数据。
+/// 内容全部来自 `/app/today/board`，页面不自己拼数据。每一块各自订阅自己用到的那
+/// 一部分，打勾、走时只重建受影响的那一块。
 class TodayPage extends ConsumerStatefulWidget {
-  const TodayPage({super.key});
+  const TodayPage({this.now, super.key});
+
+  /// 取当前时间；测试里传固定的时刻。
+  final DateTime Function()? now;
 
   @override
   ConsumerState<TodayPage> createState() => _TodayPageState();
 }
 
 class _TodayPageState extends ConsumerState<TodayPage> {
-  static const double _gap = AppSpace.s16;
-
   TodayController get _controller => ref.read(todayControllerProvider.notifier);
 
   @override
@@ -144,7 +148,7 @@ class _TodayPageState extends ConsumerState<TodayPage> {
     );
   }
 
-  /// 图表、常用入口和跟进列表里的动作。
+  /// 图表、数字、快捷入口和跟进列表里的动作。
   Future<void> _open(TodayAction action) async {
     if (action.type == 'practiceLog') {
       final minutes = await showTodayPracticeDialog(context);
@@ -167,123 +171,216 @@ class _TodayPageState extends ConsumerState<TodayPage> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(todayControllerProvider);
+    // 页面本身只在「有没有看板、首次加载有没有失败」变化时重建。
+    final status = ref.watch(
+      todayControllerProvider.select(
+        (s) => (
+          ready: s.board != null,
+          error: s.board == null ? s.errorMessage : '',
+        ),
+      ),
+    );
+    return TodayClock(
+      now: widget.now,
+      child: AppPageBody(
+        builder: (context, wide) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _Header(onAdd: _add, enabled: status.ready),
+            const SizedBox(height: AppSpace.s24),
+            if (!status.ready)
+              status.error.isNotEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 48),
+                      child: AppErrorState(
+                        title: '今日内容加载失败',
+                        description: status.error,
+                        onRetry: _controller.refresh,
+                      ),
+                    )
+                  : _TodaySkeleton(wide: wide)
+            else ...[
+              const _StaleNotice(),
+              _Columns(
+                wide: wide,
+                main: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TodayFocus(onAct: _act, onShow: _show, onToggle: _toggle),
+                    const SizedBox(height: AppSpace.s24),
+                    const AppRule(),
+                    const SizedBox(height: AppSpace.s16),
+                    TodayChecklist(
+                      onToggle: _toggle,
+                      onAct: _act,
+                      onShow: _show,
+                      onDismissTip: _controller.dismissTip,
+                    ),
+                    TodayPeopleSection(onOpen: _open, onFollow: _follow),
+                    TodayShortcuts(onOpen: _open),
+                  ],
+                ),
+                side: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const TodayProgressSummary(),
+                    const SizedBox(height: AppSpace.s16),
+                    TodayHighlights(onOpen: _open),
+                    TodayCharts(onOpen: _open),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 页头：名称（和导航里的叫法一致）、日期和问候；右边是刷新和「添加安排」。
+///
+/// 日期和问候跟着时钟走，只有换了说法（早上好 → 中午好、过了零点）才重建。
+class _Header extends ConsumerStatefulWidget {
+  const _Header({required this.onAdd, required this.enabled});
+
+  final VoidCallback onAdd;
+  final bool enabled;
+
+  @override
+  ConsumerState<_Header> createState() => _HeaderState();
+}
+
+class _HeaderState extends ConsumerState<_Header> {
+  ValueListenable<DateTime>? _clock;
+  String _when = '';
+
+  static String _compose(DateTime now) =>
+      '${todayDateLabel(now)} · ${todayGreeting(now)}';
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final clock = TodayClock.of(context);
+    if (!identical(clock, _clock)) {
+      _clock?.removeListener(_onTick);
+      _clock = clock..addListener(_onTick);
+      _when = _compose(clock.value);
+    }
+  }
+
+  void _onTick() {
+    final next = _compose(_clock!.value);
+    if (next != _when) setState(() => _when = next);
+  }
+
+  @override
+  void dispose() {
+    _clock?.removeListener(_onTick);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final role = ref.watch(todayRoleProvider);
     final name = ref.watch(
       shellControllerProvider.select((s) => s.user.displayName),
     );
-    final board = state.board;
-    final now = DateTime.now();
+    final loading = ref.watch(todayControllerProvider.select((s) => s.loading));
+    return AppTitleBar(
+      title: todayNavLabel(role),
+      caption: name.isEmpty ? _when : '$_when，$name',
+      actions: [
+        AppIconAction(
+          icon: Icons.refresh_rounded,
+          semanticLabel: '刷新今日内容',
+          onTap: loading
+              ? null
+              : ref.read(todayControllerProvider.notifier).refresh,
+        ),
+        Transform.translate(
+          offset: const Offset(AppSpace.s12, 0),
+          child: AppPlainButton(
+            label: '添加安排',
+            icon: Icons.add_rounded,
+            enabled: widget.enabled,
+            onTap: widget.onAdd,
+          ),
+        ),
+      ],
+    );
+  }
+}
 
-    if (board == null) {
-      return SingleChildScrollView(
-        physics: const ClampingScrollPhysics(),
-        child: state.errorMessage.isNotEmpty
-            ? AppCard(
-                child: SizedBox(
-                  height: 320,
-                  child: AppErrorState(
-                    title: '今日内容加载失败',
-                    description: state.errorMessage,
-                    onRetry: _controller.refresh,
-                  ),
-                ),
-              )
-            : const _TodaySkeleton(),
-      );
-    }
+/// 刷新失败但还有上一次的看板时，提示一行。
+class _StaleNotice extends ConsumerWidget {
+  const _StaleNotice();
 
-    final people = board.people;
-
-    return SingleChildScrollView(
-      physics: const ClampingScrollPhysics(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final error = ref.watch(
+      todayControllerProvider.select((s) => s.errorMessage),
+    );
+    if (error.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.s16),
+      child: Row(
         children: [
-          TodayHero(
-            board: board,
-            greeting: '${todayGreeting(now)}，$name',
-            dateLabel: todayDateLabel(now),
-            refreshing: state.loading,
-            onRefresh: _controller.refresh,
-            onAct: _act,
-            onShow: _show,
+          const Icon(
+            Icons.info_outline_rounded,
+            size: 16,
+            color: AppColors.textSecondary,
           ),
-          if (state.errorMessage.isNotEmpty) ...[
-            const SizedBox(height: _gap),
-            AppNotice(
-              message: '刷新没有成功，下面是上一次的内容。',
-              tone: AppTone.warning,
-              action: AppButton(
-                label: '重试',
-                variant: AppButtonVariant.text,
-                size: AppButtonSize.sm,
-                onTap: _controller.refresh,
-              ),
-            ),
-          ],
-          if (board.highlights.isNotEmpty) ...[
-            const SizedBox(height: _gap),
-            TodayHighlights(items: board.highlights, onOpen: _open),
-          ],
-          const SizedBox(height: _gap),
-          LayoutBuilder(
-            builder: (context, box) {
-              final sideWidth = box.maxWidth >= 900 ? 340.0 : 300.0;
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TodayChecklist(
-                          board: board,
-                          filter: state.filter,
-                          busy: state.busy,
-                          now: now,
-                          onFilter: _controller.setFilter,
-                          onAdd: _add,
-                          onToggle: _toggle,
-                          onAct: _act,
-                          onShow: _show,
-                          onDismissTip: _controller.dismissTip,
-                        ),
-                        if (people != null) ...[
-                          const SizedBox(height: _gap),
-                          TodayPeopleCard(
-                            people: people,
-                            busy: state.busy,
-                            onOpen: _open,
-                            onFollow: _follow,
-                          ),
-                        ],
-                        if (board.shortcuts.isNotEmpty) ...[
-                          const SizedBox(height: _gap),
-                          _Shortcuts(shortcuts: board.shortcuts, onOpen: _open),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: _gap),
-                  SizedBox(
-                    width: sideWidth,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < board.charts.length; i++) ...[
-                          if (i > 0) const SizedBox(height: _gap),
-                          TodayChartCard(chart: board.charts[i], onOpen: _open),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            },
+          const SizedBox(width: AppSpace.s8),
+          Expanded(child: Text('刷新没有成功，下面是上一次的内容。', style: AppText.body13)),
+          AppPlainButton(
+            label: '重试',
+            onTap: ref.read(todayControllerProvider.notifier).refresh,
           ),
-          const SizedBox(height: _gap),
         ],
       ),
+    );
+  }
+}
+
+/// 主栏加侧栏；主栏不足 480 时上下排。
+class _Columns extends StatelessWidget {
+  const _Columns({required this.wide, required this.main, required this.side});
+
+  final bool wide;
+  final Widget main;
+  final Widget side;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final gap = AppPageBody.columnGap(wide);
+        final width = AppPageBody.sideWidth(wide);
+        if (box.maxWidth - gap - width < 480) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              main,
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
+                child: AppRule(),
+              ),
+              side,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: main),
+            SizedBox(width: gap),
+            SizedBox(width: width, child: side),
+          ],
+        );
+      },
     );
   }
 }
@@ -304,131 +401,56 @@ const _weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '
 String todayDateLabel(DateTime now) =>
     '${now.month}月${now.day}日 ${_weekdays[now.weekday - 1]}';
 
-/// 快捷入口：这个身份常去的几个地方，一排带颜色的图标。
-class _Shortcuts extends StatelessWidget {
-  const _Shortcuts({required this.shortcuts, required this.onOpen});
-
-  final List<TodayShortcut> shortcuts;
-  final ValueChanged<TodayAction> onOpen;
-
-  static const _tints = [
-    TodayTint.purple,
-    TodayTint.teal,
-    TodayTint.pink,
-    TodayTint.blue,
-    TodayTint.amber,
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      title: '快捷入口',
-      child: LayoutBuilder(
-        builder: (context, box) {
-          // 一行三个，窄的时候两个；每个入口占满自己那一格。
-          final columns = box.maxWidth >= 480 ? 3 : 2;
-          const gap = AppSpace.s8;
-          final width = (box.maxWidth - gap * (columns - 1)) / columns;
-          return Wrap(
-            spacing: gap,
-            runSpacing: gap,
-            children: [
-              for (var i = 0; i < shortcuts.length; i++)
-                SizedBox(
-                  width: width,
-                  child: AppPressable(
-                    onTap: () => onOpen(shortcuts[i].action),
-                    child: Container(
-                      padding: const EdgeInsets.all(AppSpace.s8),
-                      decoration: const BoxDecoration(
-                        color: AppColors.surfaceSubtle,
-                        borderRadius: AppRadius.br12,
-                      ),
-                      child: Row(
-                        children: [
-                          TodayIconChip(
-                            icon: todayIcon(shortcuts[i].icon),
-                            tint: _tints[i % _tints.length],
-                            size: 36,
-                          ),
-                          const SizedBox(width: AppSpace.s8),
-                          Expanded(
-                            child: Text(
-                              shortcuts[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppText.body14Strong,
-                            ),
-                          ),
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            size: 16,
-                            color: AppColors.textPlaceholder,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// 首次加载的占位：和正式版式同样的结构。
+/// 首次加载的占位：和正式版式同样的两栏。
 class _TodaySkeleton extends StatelessWidget {
-  const _TodaySkeleton();
+  const _TodaySkeleton({required this.wide});
+
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
-    Widget card(int rows) => AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+    return _Columns(
+      wide: wide,
+      main: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const AppSkeleton(width: 96, height: 20),
-          for (var i = 0; i < rows; i++) ...[
+          const AppSkeleton(width: 64, height: 14),
+          const SizedBox(height: AppSpace.s12),
+          const AppSkeleton(width: 240, height: 28),
+          const SizedBox(height: AppSpace.s12),
+          const AppSkeleton(width: 320, height: 16),
+          const SizedBox(height: AppSpace.s16),
+          const AppSkeleton(width: 120, height: 44),
+          const SizedBox(height: AppSpace.s24),
+          const AppRule(),
+          for (var i = 0; i < 4; i++) ...[
             const SizedBox(height: AppSpace.s16),
             const Row(
               children: [
-                AppSkeleton(width: 28, height: 28, radius: 14),
-                SizedBox(width: AppSpace.s12),
+                AppSkeleton(width: 36, height: 14),
+                SizedBox(width: 52),
                 Expanded(child: AppSkeletonText(lines: 2)),
               ],
             ),
           ],
         ],
       ),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const AppSkeleton(height: 168, radius: AppRadius.card),
-        const SizedBox(height: AppSpace.s16),
-        const Row(
-          children: [
-            Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
-            SizedBox(width: AppSpace.s12),
-            Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
-            SizedBox(width: AppSpace.s12),
-            Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
-            SizedBox(width: AppSpace.s12),
-            Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s16),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: card(5)),
-            const SizedBox(width: AppSpace.s16),
-            SizedBox(width: 340, child: card(3)),
-          ],
-        ),
-      ],
+      side: const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSkeleton(width: 56, height: 14),
+          SizedBox(height: AppSpace.s12),
+          Row(
+            children: [
+              AppSkeleton(width: 56, height: 56, radius: 28),
+              SizedBox(width: AppSpace.s16),
+              AppSkeleton(width: 80, height: 32),
+            ],
+          ),
+          SizedBox(height: AppSpace.s24),
+          AppSkeletonText(lines: 4),
+        ],
+      ),
     );
   }
 }
