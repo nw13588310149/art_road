@@ -31,6 +31,19 @@ const _routesWithOwnSurface = {
   RoutePaths.helpGuide,
   RoutePaths.personalCenter,
   RoutePaths.mock,
+  // 新页面数据页：自铺 AppColors.page，不再套白色 ShellPageSurface。
+  RoutePaths.ebooks,
+  RoutePaths.gallery,
+  RoutePaths.microLessons,
+  RoutePaths.marketplace,
+  RoutePaths.studyCenter,
+  RoutePaths.artworks,
+  RoutePaths.excellentArtworks,
+  RoutePaths.leadReviews,
+  RoutePaths.artToolbox,
+  RoutePaths.admissions,
+  RoutePaths.learningIssues,
+  RoutePaths.teachingOverview,
 };
 
 class ShellScaffold extends ConsumerStatefulWidget {
