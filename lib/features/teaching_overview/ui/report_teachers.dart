@@ -9,7 +9,7 @@ import '../data/teaching_report_models.dart';
 import '../state/teaching_report_stats.dart';
 import 'report_parts.dart';
 
-/// 老师履职 / 本组老师的科目筛选，放在页头下面。
+/// 老师履职 / 本组老师的科目筛选，放在履职表卡片顶上，下面留 12。
 class TeacherSubjectFilter extends ConsumerWidget {
   const TeacherSubjectFilter({required this.request, super.key});
 
@@ -24,15 +24,18 @@ class TeacherSubjectFilter extends ConsumerWidget {
     final subject = ref.watch(
       teacherTableQueryProvider(request).select((query) => query.subject),
     );
-    return AppFilterBar<String>(
-      items: [
-        const AppFilterItem(value: '', label: '全部科目'),
-        for (final name in subjects) AppFilterItem(value: name, label: name),
-      ],
-      value: subject,
-      onChanged: ref
-          .read(teacherTableQueryProvider(request).notifier)
-          .setSubject,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.s12),
+      child: AppFilterBar<String>(
+        items: [
+          const AppFilterItem(value: '', label: '全部科目'),
+          for (final name in subjects) AppFilterItem(value: name, label: name),
+        ],
+        value: subject,
+        onChanged: ref
+            .read(teacherTableQueryProvider(request).notifier)
+            .setSubject,
+      ),
     );
   }
 }
@@ -118,11 +121,7 @@ class TeacherTableSliver extends ConsumerWidget {
             ),
           ),
         ),
-        Text(
-          '点评及时率与签到为近 7 天；作品任务、批改率与点评质量为近 30 天；成绩变化对比最近两次模考。',
-          style: AppText.caption12,
-        ),
-        const SizedBox(height: AppSpace.s12),
+        const SizedBox(height: AppSpace.s8),
       ],
     );
     if (table.rows.isEmpty) {
@@ -203,8 +202,8 @@ class _TeacherName extends StatelessWidget {
   }
 }
 
-/// 老师档案 / 我的履职：主栏是三个关键数、近 7 天点评及时率和点评样本，侧栏是其余指标、
-/// 点评质量和课堂签到。
+/// 老师档案 / 我的履职：关键数在头图和数字卡里；这里主栏是近 7 天点评及时率和点评样本，
+/// 侧栏是其余指标、点评写法和课堂签到。
 class TeacherProfileView extends StatelessWidget {
   const TeacherProfileView({
     required this.profile,
@@ -220,37 +219,11 @@ class TeacherProfileView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = profile;
-    final due = p.metric('dueThisWeek');
-    final onTime = p.metric('onTimeThisWeek');
     return ReportColumns(
       wide: wide,
       main: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ReportMetricStrip(
-            items: [
-              ReportMetric(
-                label: '点评及时率',
-                value: reportValue(p.metric('timely'), '%'),
-                caption: due is num && due > 0
-                    ? '近 7 天 · 按时 ${reportNumber(onTime)} / ${reportNumber(due)} 份'
-                    : '近 7 天',
-              ),
-              ReportMetric(
-                label: '签到准时率',
-                value: reportValue(p.metric('punctual'), '%'),
-                caption: '近 7 天',
-              ),
-              ReportMetric(
-                label: '批改率',
-                value: reportValue(p.metric('taskReviewRate'), '%'),
-                caption: '近 30 天布置的作品任务',
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s12),
-          Text('只统计本人的点评记录，缺少样本时显示「—」。', style: AppText.caption12),
-          const ReportSectionGap(),
           ReportLineSection(
             title: '点评及时率',
             note: '近 7 天 · 没有到期作品的一天不画点',
@@ -290,22 +263,13 @@ class TeacherProfileView extends StatelessWidget {
           const SizedBox(height: AppSpace.s4),
           const AppRule(),
           for (final (label, key, unit, caption) in [
-            (
-              '点评质量',
-              'quality',
-              '星',
-              '组长质量评价 ${reportNumber(p.metric('qualitySampleCount') ?? 0)} 条',
-            ),
             ('作品任务', 'taskCount', '个', '近 30 天布置'),
-            ('成绩变化', 'scoreChange', '分', '最近两次模考的本科均分'),
             ('调分率', 'adjustRate', '%', '组长复核时调整分数的比例'),
           ]) ...[
             AppStatRow(
               label: label,
               caption: caption,
-              value: key == 'scoreChange'
-                  ? reportChange(p.metric(key))
-                  : reportNumber(p.metric(key)),
+              value: reportNumber(p.metric(key)),
               unit: p.metric(key) == null ? '' : unit,
             ),
             const AppRule(),

@@ -3,34 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/art/art_subject.dart';
 import '../../../core/ui/ui.dart';
 import '../data/teaching_overview_repository.dart';
-import '../data/teaching_report_models.dart';
 import 'report_parts.dart';
-
-/// 今日到校与在岗的两个数：学生已签到 / 应到，老师已签课 / 有课老师。
-class AttendanceSummary extends StatelessWidget {
-  const AttendanceSummary({required this.attendance, super.key});
-
-  final TeachingAttendance attendance;
-
-  @override
-  Widget build(BuildContext context) {
-    final a = attendance;
-    return ReportMetricStrip(
-      items: [
-        ReportMetric(
-          label: '学生到校',
-          value: '${a.studentPresent} / ${a.studentExpected}',
-          caption: '已签到 / 应到',
-        ),
-        ReportMetric(
-          label: '老师在岗',
-          value: '${a.teacherPresent} / ${a.teacherExpected}',
-          caption: '已签课 / 有课老师',
-        ),
-      ],
-    );
-  }
-}
 
 /// 今天有课、还没签课的老师，一行一位，点一行打开老师档案。
 class AbsentTeacherList extends StatelessWidget {
