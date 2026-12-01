@@ -7,6 +7,7 @@ library;
 
 import '../demo_store.dart';
 import 'demo_campus_data.dart';
+import 'demo_dorm_store.dart';
 
 /// 后端认识的教职角色，按 校长、管理员、任课老师、宿管、招生老师 排序。
 const demoStaffRoleOrder = <String>[
@@ -34,11 +35,18 @@ const demoStaffSubjects = <({int id, String name})>[
   (id: 42, name: '文化课'),
 ];
 
-/// 本校宿舍楼，id 与查寝接口的 `buildingId` 一致。
-const demoDormBuildings = <({String id, String name})>[
-  (id: '61', name: '女生公寓1号楼'),
-  (id: '62', name: '男生公寓2号楼'),
-];
+/// 本校宿舍楼，id 与查寝接口的 `buildingId` 一致；管理端「宿舍管理」可增删。
+List<({String id, String name})> get demoDormBuildings {
+  final rows = [...DemoDormStore.buildings()]
+    ..sort((a, b) {
+      final sort = demoDormBuildingSort(a).compareTo(demoDormBuildingSort(b));
+      return sort != 0 ? sort : '${a['name']}'.compareTo('${b['name']}');
+    });
+  return [for (final b in rows) (id: '${b['id']}', name: '${b['name']}')];
+}
+
+int demoDormBuildingSort(Map<String, dynamic> building) =>
+    (building['sort'] as num?)?.toInt() ?? 0;
 
 class DemoStaffRoles {
   const DemoStaffRoles({
@@ -109,9 +117,29 @@ abstract final class DemoStaffRoleStore {
       ],
       dormBuildingIds: [
         if (s.roles.contains('dormManager'))
-          for (final building in demoDormBuildings) building.id,
+          for (final id in DemoDormStore.seedBuildingIds)
+            if (DemoDormStore.building(id) != null) id,
       ],
     );
+  }
+
+  /// 删楼时把它从每位宿管的楼栋里拿掉（种子里的由 [seedOf] 按现存楼栋过滤）。
+  static void dropBuilding(String id) {
+    final overrides = _overrides();
+    var changed = false;
+    for (final entry in overrides.entries) {
+      final value = entry.value;
+      if (value is! Map) continue;
+      final ids = value['dormBuildingIds'];
+      if (ids is List && ids.any((b) => '$b' == id)) {
+        value['dormBuildingIds'] = [
+          for (final b in ids)
+            if ('$b' != id) '$b',
+        ];
+        changed = true;
+      }
+    }
+    if (changed) DemoStore.save(_key);
   }
 
   /// 在管理端保存过任职的教职。

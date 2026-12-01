@@ -4,6 +4,7 @@
 /// 作品点评、智慧校园各视角看到的是同一批学生。
 library;
 
+import 'demo_dorm_store.dart';
 import 'demo_marking_data.dart';
 
 class DemoCampusClass {
@@ -114,6 +115,7 @@ class DemoTimetableSlot {
 
 class DemoDormBed {
   const DemoDormBed({
+    required this.buildingId,
     required this.building,
     required this.floor,
     required this.room,
@@ -121,6 +123,7 @@ class DemoDormBed {
     required this.personIndex,
   });
 
+  final String buildingId;
   final String building;
   final String floor;
   final String room;
@@ -393,12 +396,14 @@ abstract final class DemoCampusData {
     return null;
   }
 
-  /// 宿舍：女生住女生公寓 1 号楼，男生住男生公寓 2 号楼，每间 4 床。
-  static final List<DemoDormBed> beds = _buildBeds();
+  /// 现在有人住的床位，来自 [DemoDormStore]（管理端「宿舍管理」可改）。
+  static List<DemoDormBed> get beds => DemoDormStore.occupiedBeds();
 
-  static List<DemoDormBed> _buildBeds() {
+  /// 初始分配：女生住女生公寓 1 号楼，男生住男生公寓 2 号楼，每间 4 床。
+  static List<DemoDormBed> seedBeds() {
     final result = <DemoDormBed>[];
     for (final gender in const ['女', '男']) {
+      final buildingId = gender == '女' ? '61' : '62';
       final building = gender == '女' ? '女生公寓1号楼' : '男生公寓2号楼';
       final people = DemoMarkingData.instance.persons
           .where((p) => p.gender == gender)
@@ -409,6 +414,7 @@ abstract final class DemoCampusData {
         final roomNo = '$floorNo${(roomIndex % 5 + 1).toString().padLeft(2, '0')}';
         result.add(
           DemoDormBed(
+            buildingId: buildingId,
             building: building,
             floor: '$floorNo层',
             room: roomNo,

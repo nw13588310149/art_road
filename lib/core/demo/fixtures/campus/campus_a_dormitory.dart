@@ -66,14 +66,10 @@ abstract final class CampusADorm {
 
   // ── 楼栋 / 房间 ──────────────────────────────────────────────────────
 
-  static String buildingIdOf(String building) =>
-      building.contains('女') ? '61' : '62';
-
   static String floorIdOf(DemoDormBed bed) =>
-      '${buildingIdOf(bed.building)}${CampusA.two(int.tryParse(bed.floor.replaceAll('层', '')) ?? 1)}';
+      '${bed.buildingId}${CampusA.two(int.tryParse(bed.floor.replaceAll('层', '')) ?? 1)}';
 
-  static String roomIdOf(DemoDormBed bed) =>
-      '${buildingIdOf(bed.building)}${bed.room}';
+  static String roomIdOf(DemoDormBed bed) => '${bed.buildingId}${bed.room}';
 
   static DemoDormBed? bedOf(int personIndex) =>
       DemoCampusData.bedOf(personIndex);
@@ -84,7 +80,7 @@ abstract final class CampusADorm {
     String? roomId,
   }) => [
     for (final bed in DemoCampusData.beds)
-      if ((buildingId == null || buildingIdOf(bed.building) == buildingId) &&
+      if ((buildingId == null || bed.buildingId == buildingId) &&
           (floorId == null || floorIdOf(bed) == floorId) &&
           (roomId == null || roomIdOf(bed) == roomId))
         bed,
@@ -92,7 +88,7 @@ abstract final class CampusADorm {
 
   static Map<String, dynamic> _placeFields(DemoDormBed bed) =>
       <String, dynamic>{
-        'buildingId': buildingIdOf(bed.building),
+        'buildingId': bed.buildingId,
         'buildingName': bed.building,
         'floorId': floorIdOf(bed),
         'floorName': bed.floor,
@@ -467,9 +463,7 @@ abstract final class CampusADorm {
         if ((set == null || set.contains((m['personIndex'] as num).toInt())) &&
             (status == null || m['status'] == status) &&
             (buildingId == null ||
-                buildingIdOf(
-                      bedOf((m['personIndex'] as num).toInt())?.building ?? '',
-                    ) ==
+                bedOf((m['personIndex'] as num).toInt())?.buildingId ==
                     buildingId))
           makeupRow(m),
     ]..sort(CampusA.compareTimeDesc);
@@ -591,7 +585,7 @@ abstract final class CampusADorm {
   static List<Map<String, dynamic>> _buildings() {
     final map = <String, Map<String, dynamic>>{};
     for (final bed in DemoCampusData.beds) {
-      final id = buildingIdOf(bed.building);
+      final id = bed.buildingId;
       final entry = map.putIfAbsent(
         id,
         () => <String, dynamic>{

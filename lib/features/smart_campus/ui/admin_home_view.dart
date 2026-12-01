@@ -65,6 +65,7 @@ class AdminHomeView extends ConsumerStatefulWidget {
     this.onOpenNotificationManagement,
     this.onOpenSignManagement,
     this.onOpenJoinRequests,
+    this.onOpenDormManagement,
   });
 
   final String shellDisplayName;
@@ -117,6 +118,9 @@ class AdminHomeView extends ConsumerStatefulWidget {
 
   /// 「加入申请」管理端独立入口：进入 [AdminJoinRequestView]。
   final VoidCallback? onOpenJoinRequests;
+
+  /// 「宿舍管理」管理端独立入口：进入 [AdminDormManagementView]。
+  final VoidCallback? onOpenDormManagement;
 
   @override
   ConsumerState<AdminHomeView> createState() => _AdminHomeViewState();
@@ -227,6 +231,7 @@ class _AdminHomeViewState extends ConsumerState<AdminHomeView> {
           onOpenNotificationManagement: widget.onOpenNotificationManagement,
           onOpenSignManagement: widget.onOpenSignManagement,
           onOpenJoinRequests: widget.onOpenJoinRequests,
+          onOpenDormManagement: widget.onOpenDormManagement,
         ),
         SizedBox(height: ui(16)),
         const _SectionTitle(title: '数据看板', trailing: '截至昨天的近 7 日学校使用人数'),
@@ -426,6 +431,7 @@ const _quickActions = <_QuickAction>[
   _QuickAction('学生管理', 'assets/images/new/智慧校园/管理员/学生管理.png'),
   _QuickAction('教师管理', 'assets/images/new/智慧校园/管理员/教师管理.png'),
   _QuickAction('班级管理', 'assets/images/new/智慧校园/管理员/班级编辑.png'),
+  _QuickAction('宿舍管理', 'assets/images/new/智慧校园/管理员/宿管请假审批.png'),
   _QuickAction('排课与课表', 'assets/images/new/智慧校园/管理员/排课与课表.png'),
   _QuickAction('签课管理', 'assets/images/new/智慧校园/管理员/排课与课表.png'),
   _QuickAction('教师请假审批', 'assets/images/new/智慧校园/管理员/宿管请假审批.png'),
@@ -466,7 +472,8 @@ const _fourEndsContent = <String, ({String title, String body})>{
   '宿管端': (title: '核心场景', body: '查寝排班、晨晚查寝、查寝动态、补卡审核、请假审批、宿舍异常处理、宿舍人脸库、通知发布'),
 };
 
-const _managerEndContent = '学籍 / 排课与课表 / 人脸库 / 校圈治理 / 通知管理 / 校长信箱 / 校园数据看板';
+const _managerEndContent =
+    '学籍 / 宿舍管理 / 排课与课表 / 人脸库 / 校圈治理 / 通知管理 / 校长信箱 / 校园数据看板';
 
 // ============================================================================
 // Section title
@@ -532,6 +539,7 @@ class _QuickActionsCard extends StatelessWidget {
     this.onOpenNotificationManagement,
     this.onOpenSignManagement,
     this.onOpenJoinRequests,
+    this.onOpenDormManagement,
   });
 
   final SmartCampusRole selectedRole;
@@ -548,6 +556,7 @@ class _QuickActionsCard extends StatelessWidget {
   final VoidCallback? onOpenNotificationManagement;
   final VoidCallback? onOpenSignManagement;
   final VoidCallback? onOpenJoinRequests;
+  final VoidCallback? onOpenDormManagement;
 
   VoidCallback? _resolveTap(String label) {
     switch (label) {
@@ -563,6 +572,8 @@ class _QuickActionsCard extends StatelessWidget {
         return onOpenTeacherManagement;
       case '班级管理':
         return onOpenClassManagement;
+      case '宿舍管理':
+        return onOpenDormManagement;
       case '排课与课表':
         return onOpenScheduleManagement;
       case '签课管理':
@@ -969,7 +980,7 @@ class _FourEndsCardState extends State<_FourEndsCard> {
               ],
             ),
           ),
-          SizedBox(height: ui(20)),
+          SizedBox(height: ui(16)),
           Text(
             content.title,
             style: TextStyle(
@@ -980,15 +991,19 @@ class _FourEndsCardState extends State<_FourEndsCard> {
             ),
           ),
           SizedBox(height: ui(8)),
-          Text(
-            content.body,
-            style: TextStyle(
-              fontSize: ui(12),
-              height: 1.66,
-              color: AppColors.ink,
+          Expanded(
+            child: Text(
+              content.body,
+              maxLines: 4,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: ui(12),
+                height: 1.66,
+                color: AppColors.ink,
+              ),
             ),
           ),
-          SizedBox(height: ui(20)),
+          SizedBox(height: ui(12)),
           Text(
             '管理端',
             style: TextStyle(
@@ -1001,6 +1016,8 @@ class _FourEndsCardState extends State<_FourEndsCard> {
           SizedBox(height: ui(8)),
           Text(
             _managerEndContent,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: ui(12),
               height: 1.66,

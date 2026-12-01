@@ -46,6 +46,8 @@ enum SmartCampusMainView {
   signManagement,
   // 管理端「加入申请」：审批申请加入本校的学生。
   joinRequests,
+  // 管理端「宿舍管理」：楼栋 / 房间 / 床位 / 分床位 / 批量建房。
+  dormManagement,
 }
 
 enum TeacherScheduleMode { view, edit }

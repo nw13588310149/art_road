@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_accounts.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_backend.dart';
 import 'package:the_road_of_art_flutter/core/demo/fixtures/campus/campus_a_registry.dart';
+import 'package:the_road_of_art_flutter/core/demo/fixtures/campus/campus_b_dorm.dart';
 import 'package:the_road_of_art_flutter/core/demo/fixtures/campus/campus_b_registry.dart';
 import 'package:the_road_of_art_flutter/core/demo/fixtures/platform_core_fixtures.dart';
 import 'package:the_road_of_art_flutter/core/providers/app_providers.dart';
@@ -231,6 +232,7 @@ void main() {
     registerPlatformCoreFixtures(DemoBackend.platform);
     registerCampusFixturesPartA(DemoBackend.platform);
     registerCampusFixturesPartB(DemoBackend.platform);
+    registerCampusBDorm(DemoBackend.platform);
   });
 
   for (final viewport in [const Size(950, 780), const Size(814, 700)]) {
@@ -323,6 +325,7 @@ void main() {
             '学生管理': (c) => c.openStudentManagement(),
             '教师管理': (c) => c.openTeacherManagement(),
             '班级管理': (c) => c.openClassManagement(),
+            '宿舍管理': (c) => c.openDormManagement(),
             '排课与课表': (c) => c.openScheduleManagement(),
             '签课管理': (c) => c.openSignManagement(),
             '教职工请假审批': (c) => c.openDormLeaveApproval(),

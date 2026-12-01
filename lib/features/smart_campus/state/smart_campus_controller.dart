@@ -759,6 +759,14 @@ class SmartCampusController extends StateNotifier<SmartCampusState> {
     state = state.copyWith(mainView: SmartCampusMainView.joinRequests);
   }
 
+  /// 管理员 / 校长端「宿舍管理」入口：建楼栋、房间、床位，给学生分床位。
+  void openDormManagement() {
+    if (state.mainView == SmartCampusMainView.dormManagement) {
+      return;
+    }
+    state = state.copyWith(mainView: SmartCampusMainView.dormManagement);
+  }
+
   void backToDashboard() {
     final returnTo = state.returnMainView;
     SmartCampusMainView target;

@@ -43,6 +43,7 @@ enum CampusEntry {
   faceLibrary,
   notificationManagement,
   joinRequests,
+  dormManagement,
 }
 
 extension CampusEntryNavigation on SmartCampusController {
@@ -104,6 +105,8 @@ extension CampusEntryNavigation on SmartCampusController {
         openNotificationManagement();
       case CampusEntry.joinRequests:
         openJoinRequests();
+      case CampusEntry.dormManagement:
+        openDormManagement();
     }
   }
 }
