@@ -1,384 +1,407 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../../core/art/art_subject.dart';
 import '../../../core/ui/ui.dart';
-import '../data/teaching_overview_repository.dart';
-import '../state/teaching_overview_controller.dart';
+import '../state/teaching_student_query.dart';
+import 'report_parts.dart';
+import 'teaching_student_drawer.dart';
 
-const followStatuses = {
-  'pending': '待跟进',
-  'following': '跟进中',
-  'resolved': '已记录处理',
-};
+/// 名单的跟进状态筛选：放在页头下面，全部 / 待跟进 / 跟进中 / 已记录处理。
+class TeachingFollowFilter extends ConsumerWidget {
+  const TeachingFollowFilter({required this.scope, super.key});
 
-class TeachingStudentList extends StatefulWidget {
-  const TeachingStudentList({
-    required this.rows,
-    required this.request,
-    required this.onSelect,
-    this.selected = '',
-    this.allowFollowUp = true,
-    super.key,
-  });
-  final List<TeachingRow> rows;
-  final TeachingRequest request;
-  final ValueChanged<TeachingRow> onSelect;
-  final String selected;
-  final bool allowFollowUp;
+  final TeachingStudentScope scope;
+
   @override
-  State<TeachingStudentList> createState() => _TeachingStudentListState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(
+      teachingStudentQueryProvider(scope).select((query) => query.status),
+    );
+    return AppFilterBar<String>(
+      items: [
+        const AppFilterItem(value: '', label: '全部状态'),
+        for (final entry in teachingFollowStatuses.entries)
+          AppFilterItem(value: entry.key, label: entry.value),
+      ],
+      value: status,
+      onChanged: ref
+          .read(teachingStudentQueryProvider(scope).notifier)
+          .setStatus,
+    );
+  }
 }
 
-class _TeachingStudentListState extends State<TeachingStudentList> {
-  final _search = TextEditingController();
-  String _keyword = '',
-      _class = '',
-      _subject = '',
-      _status = '',
-      _sort = 'risk';
-  bool _all = false;
+/// 名单的搜索框：页头右侧，宽屏 260、窄屏 220。
+class TeachingStudentSearch extends ConsumerStatefulWidget {
+  const TeachingStudentSearch({
+    required this.scope,
+    required this.wide,
+    super.key,
+  });
+
+  final TeachingStudentScope scope;
+  final bool wide;
+
+  @override
+  ConsumerState<TeachingStudentSearch> createState() =>
+      _TeachingStudentSearchState();
+}
+
+class _TeachingStudentSearchState extends ConsumerState<TeachingStudentSearch> {
+  final _controller = TextEditingController();
+
   @override
   void dispose() {
-    _search.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
-  int risk(TeachingRow row) =>
-      (row['reasons'] as List? ?? []).length * 100 +
-      ((row['unresolvedCount'] as num?)?.toInt() ?? 0);
   @override
   Widget build(BuildContext context) {
-    final rows = widget.rows
-        .where(
-          (r) =>
-              (_all || widget.selected.isEmpty || r['id'] == widget.selected) &&
-              '${r['name']} ${r['className']} ${r['teacher'] ?? ''}'.contains(
-                _keyword.trim(),
-              ) &&
-              (_class.isEmpty || r['className'] == _class) &&
-              (_subject.isEmpty ||
-                  teachingRows(r['subjectInsights']).any(
-                    (s) =>
-                        s['subject'] == _subject &&
-                        (s['sampleCount'] as num? ?? 0) > 0,
-                  )) &&
-              (_status.isEmpty ||
-                  (teachingRow(r['followUp'])['status'] ?? 'pending') ==
-                      _status),
-        )
-        .toList();
-    rows.sort(
-      (a, b) => _sort == 'recent'
-          ? teachingText(
-              b['latestWork'],
-            ).compareTo(teachingText(a['latestWork']))
-          : risk(b).compareTo(risk(a)),
+    ref.listen(
+      teachingStudentQueryProvider(widget.scope).select((q) => q.keyword),
+      (_, keyword) {
+        if (keyword != _controller.text) _controller.text = keyword;
+      },
     );
-    final classes = widget.rows
-        .map((r) => teachingText(r['className']))
-        .where((s) => s.isNotEmpty)
-        .toSet();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
-      children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
+    final query = ref.read(teachingStudentQueryProvider(widget.scope).notifier);
+    return SizedBox(
+      width: widget.wide ? 260 : 220,
+      child: AppSearchField(
+        controller: _controller,
+        hint: '搜索学生、班级或老师',
+        size: AppControlSize.sm,
+        onChanged: query.setKeyword,
+        onCleared: () => query.setKeyword(''),
+      ),
+    );
+  }
+}
+
+/// 名单的分区标题：人数和排序口径，右边是班级、科目、排序三个菜单。
+class TeachingStudentHeading extends ConsumerWidget {
+  const TeachingStudentHeading({
+    required this.scope,
+    required this.title,
+    this.showClasses = true,
+    super.key,
+  });
+
+  final TeachingStudentScope scope;
+  final String title;
+  final bool showClasses;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(teachingStudentViewProvider(scope));
+    final query = ref.watch(teachingStudentQueryProvider(scope));
+    final notifier = ref.read(teachingStudentQueryProvider(scope).notifier);
+    final count = view.lines.length;
+    final note = [
+      if (query.filtered) '$count / ${view.total} 人' else '${view.total} 人',
+      '点一行查看学情与作品',
+    ].join(' · ');
+    if (view.total == 0) {
+      return AppSectionTitle(title: title, note: '0 人');
+    }
+    return AppSectionTitle(
+      title: title,
+      note: note,
+      trailing: Transform.translate(
+        offset: const Offset(AppSpace.s12, 0),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 220,
-              child: AppSearchField(
-                controller: _search,
-                hint: '搜索学生或班级',
-                onChanged: (v) => setState(() => _keyword = v),
-              ),
-            ),
-            SizedBox(
-              width: 170,
-              child: AppSelect<String>(
-                value: _class,
+            if (showClasses && view.classes.length > 1)
+              _MenuButton(
+                label: query.className.isEmpty ? '全部班级' : query.className,
+                semanticLabel: '按班级筛选',
+                value: query.className,
                 options: [
-                  const AppSelectOption(value: '', label: '全部班级'),
-                  for (final c in classes) AppSelectOption(value: c, label: c),
+                  ('', '全部班级'),
+                  for (final name in view.classes) (name, name),
                 ],
-                onChanged: (v) => setState(() => _class = v),
+                onChanged: notifier.setClass,
               ),
+            _MenuButton(
+              label: query.subject.isEmpty ? '全部科目' : query.subject,
+              semanticLabel: '按科目筛选',
+              value: query.subject,
+              options: [
+                ('', '全部科目'),
+                for (final subject in ArtSubject.values)
+                  (subject.label, subject.label),
+              ],
+              onChanged: notifier.setSubject,
             ),
-            SizedBox(
-              width: 140,
-              child: AppSelect<String>(
-                value: _subject,
-                options: [
-                  const AppSelectOption(value: '', label: '全部科目'),
-                  for (final name in ['素描', '色彩', '速写'])
-                    AppSelectOption(
-                      value: name,
-                      label: ArtSubject.tryParse(name)?.label ?? name,
-                    ),
-                ],
-                onChanged: (v) => setState(() => _subject = v),
-              ),
-            ),
-            SizedBox(
-              width: 145,
-              child: AppSelect<String>(
-                value: _sort,
-                options: const [
-                  AppSelectOption(value: 'risk', label: '关注事项优先'),
-                  AppSelectOption(value: 'recent', label: '最近提交优先'),
-                ],
-                onChanged: (v) => setState(() => _sort = v),
-              ),
+            _MenuButton(
+              label: query.sort == 'recent' ? '最近提交优先' : '关注事项优先',
+              semanticLabel: '排序',
+              value: query.sort,
+              options: const [('risk', '关注事项优先'), ('recent', '最近提交优先')],
+              onChanged: notifier.setSort,
             ),
           ],
         ),
-        if (widget.allowFollowUp)
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              AppChip(
-                label: '全部状态',
-                selected: _status.isEmpty,
-                onTap: () => setState(() => _status = ''),
-              ),
-              for (final e in followStatuses.entries)
-                AppChip(
-                  label: e.value,
-                  selected: _status == e.key,
-                  onTap: () => setState(() => _status = e.key),
-                ),
-            ],
-          ),
-        Text(
-          '当前 ${rows.length} 人 · 分项依据近期已点评作品；关注信号不等同于最终评价。',
-          style: AppText.caption12,
-        ),
-        if (widget.selected.isNotEmpty && !_all)
-          AppButton(
-            label: '查看完整名单',
-            variant: AppButtonVariant.secondary,
-            onTap: () => setState(() => _all = true),
-          ),
-        if (rows.isEmpty)
-          AppEmptyState(
-            title: '没有匹配的学生',
-            description: '可调整班级、科目或跟进状态。',
-            action: AppButton(
-              label: '清空筛选',
-              variant: AppButtonVariant.secondary,
-              onTap: () => setState(() {
-                _search.clear();
-                _keyword = '';
-                _class = '';
-                _subject = '';
-                _status = '';
-                _all = true;
-              }),
-            ),
-          ),
-        for (final row in rows) _row(row),
-      ],
+      ),
     );
   }
+}
 
-  Widget _row(TeachingRow row) {
-    final follow = teachingRow(row['followUp']);
-    final reasons = (row['reasons'] as List? ?? []).map((v) => '$v').toList();
-    final issues = [
-      for (final s in teachingRows(row['subjectInsights']))
-        if (_subject.isEmpty || s['subject'] == _subject)
-          ...teachingRows(s['issues'])
-              .where((i) => i['latestResolved'] != true)
-              .map((i) => '${s['subject']} · ${i['name']}'),
-    ];
-    final status = followStatuses[follow['status']] ?? '待跟进';
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      child: LayoutBuilder(
-        builder: (_, size) {
-          final info = Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Row(
-                children: [
-                  Text(teachingText(row['name']), style: AppText.title16),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      '${row['className']} · ${row['campus'] ?? ''}',
-                      style: AppText.body13,
-                    ),
-                  ),
-                ],
-              ),
-              if (teachingText(row['teacher']).isNotEmpty)
-                Text('负责老师 ${row['teacher']}', style: AppText.caption12),
-              Text(
-                reasons.isNotEmpty
-                    ? reasons.join('；')
-                    : issues.isEmpty
-                    ? '暂无重复出现的短板记录，继续观察后续作品。'
-                    : issues.take(3).join('；'),
-                style: AppText.body14,
-              ),
-              Text(
-                '最近提交 ${row['latestWork'] ?? '暂无'} · 已提交 ${row['workCount'] ?? 0} 份作品',
-                style: AppText.caption12,
-              ),
-              if (follow.isNotEmpty)
-                Text(
-                  '${follow['owner']} · ${follow['updatedAt']}\n${follow['note']}',
-                  style: AppText.body13,
-                ),
+class _MenuButton extends StatelessWidget {
+  const _MenuButton({
+    required this.label,
+    required this.semanticLabel,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String semanticLabel;
+  final String value;
+  final List<(String, String)> options;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Builder(
+      builder: (anchor) => AppPlainButton(
+        label: label,
+        icon: Icons.unfold_more_rounded,
+        semanticLabel: '$semanticLabel，当前$label',
+        onTap: () async {
+          final picked = await showAppMenu<String>(
+            context: anchor,
+            selected: value,
+            items: [
+              for (final (key, text) in options)
+                AppMenuItem(value: key, label: text),
             ],
           );
-          final actions = Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            spacing: 8,
-            children: [
-              if (widget.allowFollowUp)
-                AppTag(
-                  label: status,
-                  tone: follow['status'] == 'following'
-                      ? AppTone.brand
-                      : AppTone.neutral,
-                ),
-              AppButton(
-                label: '查看学情与作品',
-                variant: AppButtonVariant.secondary,
-                size: AppButtonSize.sm,
-                onTap: () => widget.onSelect(row),
-              ),
-              if (widget.allowFollowUp)
-                AppButton(
-                  label: '记录跟进',
-                  variant: AppButtonVariant.quiet,
-                  size: AppButtonSize.sm,
-                  onTap: () => showAppDrawer(
-                    context: context,
-                    barrierDismissible: false,
-                    builder: (_) =>
-                        _FollowUpDrawer(row: row, request: widget.request),
-                  ),
-                ),
-            ],
-          );
-          if (size.maxWidth < 560) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 12,
-              children: [info, actions],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AppAvatar(name: teachingText(row['name']), size: 40),
-              const SizedBox(width: 16),
-              Expanded(child: info),
-              const SizedBox(width: 16),
-              actions,
-            ],
-          );
+          if (picked != null) onChanged(picked);
         },
       ),
     );
   }
 }
 
-class _FollowUpDrawer extends ConsumerStatefulWidget {
-  const _FollowUpDrawer({required this.row, required this.request});
-  final TeachingRow row;
-  final TeachingRequest request;
+/// 名单（Sliver）：一行一位学生，按需构建，整行点开学情与作品；能跟进时行尾是「记录跟进」。
+class TeachingStudentListSliver extends ConsumerWidget {
+  const TeachingStudentListSliver({
+    required this.scope,
+    required this.allowFollowUp,
+    required this.emptyTitle,
+    required this.emptyDescription,
+    super.key,
+  });
+
+  final TeachingStudentScope scope;
+  final bool allowFollowUp;
+  final String emptyTitle;
+  final String emptyDescription;
+
   @override
-  ConsumerState<_FollowUpDrawer> createState() => _FollowUpDrawerState();
+  Widget build(BuildContext context, WidgetRef ref) {
+    final view = ref.watch(teachingStudentViewProvider(scope));
+    final query = ref.watch(teachingStudentQueryProvider(scope));
+    final notifier = ref.read(teachingStudentQueryProvider(scope).notifier);
+    if (view.lines.isEmpty) {
+      final keyword = query.keyword.trim();
+      return SliverToBoxAdapter(
+        child: SizedBox(
+          height: 240,
+          child: view.total == 0
+              ? AppEmptyState(
+                  icon: Icons.person_search_outlined,
+                  title: emptyTitle,
+                  description: emptyDescription,
+                )
+              : keyword.isNotEmpty
+              ? AppEmptyState(
+                  icon: Icons.person_search_outlined,
+                  title: '没有找到与「$keyword」相关的学生',
+                  description: '换个姓名、班级或老师试试',
+                  actionLabel: '清除搜索',
+                  onAction: () => notifier.setKeyword(''),
+                )
+              : AppEmptyState(
+                  icon: Icons.person_search_outlined,
+                  title: '没有符合筛选的学生',
+                  description: '换个班级、科目或跟进状态看看',
+                  actionLabel: '清除筛选',
+                  onAction: notifier.clear,
+                ),
+        ),
+      );
+    }
+    return SliverMainAxisGroup(
+      slivers: [
+        const SliverToBoxAdapter(child: AppRule()),
+        SliverList.builder(
+          itemCount: view.lines.length,
+          itemBuilder: (context, index) => TeachingStudentRow(
+            line: view.lines[index],
+            scope: scope,
+            allowFollowUp: allowFollowUp,
+          ),
+        ),
+        if (view.focused)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: AppSpace.s8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('只显示从提醒点进来的这位学生', style: AppText.caption12),
+                  ),
+                  Transform.translate(
+                    offset: const Offset(AppSpace.s12, 0),
+                    child: AppPlainButton(
+                      label: '查看完整名单',
+                      onTap: notifier.showAll,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
-class _FollowUpDrawerState extends ConsumerState<_FollowUpDrawer> {
-  final _note = TextEditingController();
-  String _status = 'following', _error = '';
-  bool _busy = false;
-  @override
-  void dispose() {
-    _note.dispose();
-    super.dispose();
-  }
+/// 名单里的一行：头像、姓名和出处、要点、最近提交与跟进记录；右边是跟进状态。
+class TeachingStudentRow extends StatelessWidget {
+  const TeachingStudentRow({
+    required this.line,
+    required this.scope,
+    required this.allowFollowUp,
+    super.key,
+  });
 
-  Future<void> _save() async {
-    setState(() {
-      _busy = true;
-      _error = '';
-    });
-    final error = await ref
-        .read(teachingOverviewProvider(widget.request).notifier)
-        .followUp(teachingText(widget.row['id']), _status, _note.text.trim());
-    if (!mounted) return;
-    if (error == null) {
-      Navigator.pop(context);
-    } else {
-      setState(() {
-        _busy = false;
-        _error = error;
-      });
-    }
-  }
+  final TeachingStudentLine line;
+  final TeachingStudentScope scope;
+  final bool allowFollowUp;
 
   @override
   Widget build(BuildContext context) {
-    final history = teachingRows(
-      teachingRow(widget.row['followUp'])['history'],
-    );
-    return PopScope(
-      canPop: !_busy,
-      child: AppDrawer(
-        title: '${widget.row['name']} · 教学跟进',
-        width: 560,
-        onClose: _busy ? () {} : () => Navigator.pop(context),
-        actions: [
-          AppButton(
-            label: '保存跟进记录',
-            loading: _busy,
-            onTap: _busy ? null : _save,
-          ),
-        ],
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 16,
+    final student = line.student;
+    final follow = student.followUp;
+    final status = teachingFollowStatuses[student.followStatus] ?? '待跟进';
+    final statusColor = switch (student.followStatus) {
+      'following' => AppColors.brand,
+      'resolved' => AppColors.success,
+      _ => AppColors.textPlaceholder,
+    };
+    final inClass = scope.classId.isNotEmpty;
+    final source = [
+      if (!inClass) student.className,
+      if (!inClass) student.campus,
+      if (student.teacher.isNotEmpty) '负责老师 ${student.teacher}',
+    ].where((part) => part.isNotEmpty).join(' · ');
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              '记录已采取的沟通、练习安排与下次复查要点。处理状态用于协作，不会修改学生分数或自动清除关注信号。',
-              style: AppText.body14,
+            Expanded(
+              child: AppPressable(
+                onTap: () => showTeachingStudentDrawer(context, student),
+                semanticLabel: '查看${student.name}的学情与作品',
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpace.s12),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppAvatar(name: student.name, size: 32),
+                      const SizedBox(width: AppSpace.s12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text.rich(
+                              TextSpan(
+                                text: student.name,
+                                style: AppText.body14Strong,
+                                children: [
+                                  TextSpan(
+                                    text: '   $source',
+                                    style: AppText.caption12,
+                                  ),
+                                ],
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: AppSpace.s4),
+                            Text(
+                              line.summary,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.body14,
+                            ),
+                            const SizedBox(height: AppSpace.s4),
+                            Text(
+                              student.latestWork.isEmpty
+                                  ? '还没有提交作品'
+                                  : '最近提交 ${reportShortTime(student.latestWork)} · 已提交 ${student.workCount} 份作品',
+                              style: AppText.caption12,
+                            ),
+                            if (follow != null && follow.note.isNotEmpty) ...[
+                              const SizedBox(height: AppSpace.s4),
+                              Text(
+                                '${follow.owner} ${reportShortTime(follow.updatedAt)} 跟进：${follow.note}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.body13,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (allowFollowUp) ...[
+                        const SizedBox(width: AppSpace.s16),
+                        SizedBox(
+                          width: 96,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: ReportStatus(
+                              label: status,
+                              color: statusColor,
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        const SizedBox(width: AppSpace.s16),
+                        const Padding(
+                          padding: EdgeInsets.only(top: 2),
+                          child: ReportChevron(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ),
-            AppSelect<String>(
-              value: _status,
-              options: [
-                for (final e in followStatuses.entries)
-                  AppSelectOption(value: e.key, label: e.value),
-              ],
-              onChanged: (v) => setState(() => _status = v),
-            ),
-            AppInputField(
-              controller: _note,
-              label: '本次跟进内容',
-              hint: '沟通结果、练习安排与下次复查要点',
-              multiline: true,
-              maxLength: 500,
-            ),
-            if (_error.isNotEmpty)
-              AppNotice(message: _error, tone: AppTone.danger),
-            Text('历史记录', style: AppText.title16),
-            if (history.isEmpty) Text('尚未记录跟进', style: AppText.body13),
-            for (final h in history)
-              AppListRow(
-                title: '${h['owner']} · ${followStatuses[h['status']] ?? ''}',
-                subtitle: '${h['updatedAt']}\n${h['note']}',
+            if (allowFollowUp)
+              Transform.translate(
+                offset: const Offset(AppSpace.s12, 0),
+                child: AppIconAction(
+                  icon: Icons.edit_note_rounded,
+                  semanticLabel: '记录跟进：${student.name}',
+                  onTap: () =>
+                      showTeachingFollowUpDrawer(context, scope, student),
+                ),
               ),
           ],
         ),
-      ),
+        const AppRule(),
+      ],
     );
   }
 }

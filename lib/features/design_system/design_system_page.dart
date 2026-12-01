@@ -91,7 +91,7 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
                 _section(
                   '新页面组件 · 详情、瀑布流与表格',
                   'AppTitleBar(onBack) · AppIconAction · AppMasonryGrid · '
-                      'AppCanvasLayout · AppDataTable',
+                      'AppCanvasLayout · AppDataTable · AppDataTableSliver',
                   _pageKitDetail(),
                 ),
                 _section(
@@ -408,6 +408,28 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
             AppTableRow(const ['色彩', '86', 'B', '12'], onTap: () {}),
             const AppTableRow(['合计', '178.5', '—', '6'], emphasis: true),
           ],
+        ),
+        const SizedBox(height: AppSpace.s24),
+        SizedBox(
+          height: 220,
+          child: CustomScrollView(
+            slivers: [
+              AppDataTableSliver(
+                tappable: true,
+                columns: const [
+                  AppTableColumn('学生', flex: 2),
+                  AppTableColumn('总分', numeric: true),
+                  AppTableColumn('名次', numeric: true),
+                ],
+                rowCount: 40,
+                rowBuilder: (index) => AppTableRow([
+                  '学生 ${index + 1}',
+                  '${280 - index * 2}',
+                  '${index + 1}',
+                ], onTap: () {}),
+              ),
+            ],
+          ),
         ),
       ],
     );

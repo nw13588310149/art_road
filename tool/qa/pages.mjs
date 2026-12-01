@@ -709,7 +709,7 @@ export const ROLES = [
       ] },
       { id: 'today-my-students', route: '/today', actions: [
         { scroll: 1800, after: 600 }, { click: /^我的学生$/, after: 1700 },
-        { check: /最近提交/ }, { check: /查看学情与作品/ },
+        { check: /最近提交/ }, { check: /点一行查看学情与作品/ },
       ] },
       guideStep,
       noticeStep,
@@ -989,7 +989,7 @@ export const ROLES = [
         { check: /^教学跟进$/ },
       ]),
       { id: 'today-principal-overdue', route: '/today', actions: [
-        { click: /^去查看$/, nth: 0, after: 1600 }, { check: '点评链概览' },
+        { click: /^去查看$/, nth: 0, after: 1600 }, { check: '全部日期' },
       ] },
       // 教学指标、趋势与报表入口在「全校学情」里。
       { id: 'study-principal', route: '/', actions: [skipGuide, nav('全校学情'),
@@ -1000,7 +1000,7 @@ export const ROLES = [
         { click: /^城西校区$/, after: 1600 }, { check: '学生到校' }, { check: '教学趋势' },
       ] },
       { id: 'study-principal-review-chain', route: '/study', actions: [
-        { click: /^作品点评链/, after: 1500 }, { check: '点评链概览' }, { check: '全部日期' },
+        { click: /^作品点评链/, after: 1500 }, { check: '已复核' }, { check: '全部日期' },
       ] },
       { id: 'study-principal-teachers', route: '/study', actions: [
         { click: /^老师履职/, after: 1500 }, { check: '履职概览' }, { check: '签到准时率' },
@@ -1135,7 +1135,7 @@ for (const role of ROLES) {
 
 ROLES.find((role) => role.id === 'principal').steps.push({
   id: 'v31-campus-chart', route: '/study', actions: [
-    { click: /^班级学情/, after: 1500 }, { check: '校区学情对比' }, { check: '最近一次模考均分' },
+    { click: /^班级学情/, after: 1500 }, { check: '各班成绩' }, { check: /均分走势/ },
   ],
 });
 
@@ -1234,8 +1234,8 @@ ROLES.find((r) => r.id === 'student').steps.push(
 );
 
 ROLES.find((r) => r.id === 'teacher').steps.push(
- {id:'v32-teaching-followup',route:'/today',actions:[{scroll:1800,after:600},{click:/^我的学生$/},{check:'关注事项优先'},{click:'记录跟进'},{type:'已沟通明暗关系练习，安排下周复查局部改画。',into:'沟通结果、练习安排与下次复查要点'},{click:'保存跟进记录'},{check:'已沟通明暗关系练习'},{click:'查看学情与作品'},{check:'已提交作品'}]},
- {id:'v32-student-dimensions',route:'/today',actions:[{scroll:1800,after:600},{click:/^我的学生$/},{click:'查看学情与作品'},{check:'已提交作品'},{scroll:650,at:[950,550]},{check:'5 级评价'},{check:'同一作品多位老师取均值'}]},
+ {id:'v32-teaching-followup',route:'/today',actions:[{scroll:1800,after:600},{click:/^我的学生$/},{check:'关注事项优先'},{click:'记录跟进'},{type:'已沟通明暗关系练习，安排下周复查局部改画。',into:'沟通结果、练习安排与下次复查要点'},{click:'保存跟进记录'},{check:'已沟通明暗关系练习'},{click:/的学情与作品$/},{check:'已提交作品'}]},
+ {id:'v32-student-dimensions',route:'/today',actions:[{scroll:1800,after:600},{click:/^我的学生$/},{click:/的学情与作品$/},{check:'已提交作品'},{scroll:650,at:[950,550]},{check:'5 级评价'},{check:'同一作品多位老师取均值'}]},
 );
 ROLES.find((r) => r.id === 'groupLeader').steps.push(
  {id:'v32-next-course',route:'/',fixedTime:'2026-11-15T10:00:00+08:00',actions:[skipGuide,{check:'今日暂无排课'},{check:'下一次课程 · 11月16日'}]},

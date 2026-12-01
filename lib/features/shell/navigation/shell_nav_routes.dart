@@ -38,6 +38,8 @@ const Map<String, String?> _ownerRoutes = {
   RoutePaths.leadReviews: null,
   // 学生问题从「今日」的常用入口进入，打开时高亮「今日」。
   RoutePaths.learningIssues: RoutePaths.today,
+  // 教学报告是学情的明细，打开时高亮「班级学情 / 全校学情」。
+  RoutePaths.teachingOverview: RoutePaths.studyCenter,
 };
 
 String _pathOf(String route) {
