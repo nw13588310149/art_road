@@ -149,8 +149,8 @@ class _ArtworkVoiceCommentFieldState extends State<ArtworkVoiceCommentField> {
                     key: ValueKey('${widget.path}-${widget.seconds}'),
                     relativePath: widget.path,
                     durationSec: widget.seconds,
-                    accent: AppColors.brand,
-                    background: AppColors.brandWash,
+                    accent: AppColors.ink,
+                    background: AppColors.canvas,
                   )
                 : ArtworkVoiceNoteBar(
                     playKey: playKey,

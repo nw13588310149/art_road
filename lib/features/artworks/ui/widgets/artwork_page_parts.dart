@@ -5,17 +5,22 @@ import '../../data/artwork_models.dart';
 import '../../data/artwork_rules.dart';
 
 /// 主栏加侧栏；主栏不足 480 时上下排。
+///
+/// 主栏会一页页加长时（分页加载），上下排要把侧栏放在上面（[sideFirstWhenStacked]），
+/// 否则侧栏会被不断加长的列表推到够不着的地方。
 class ArtworkColumns extends StatelessWidget {
   const ArtworkColumns({
     required this.wide,
     required this.main,
     required this.side,
+    this.sideFirstWhenStacked = false,
     super.key,
   });
 
   final bool wide;
   final Widget main;
   final Widget side;
+  final bool sideFirstWhenStacked;
 
   @override
   Widget build(BuildContext context) {
@@ -24,16 +29,15 @@ class ArtworkColumns extends StatelessWidget {
         final gap = AppPageBody.columnGap(wide);
         final width = AppPageBody.sideWidth(wide);
         if (box.maxWidth - gap - width < 480) {
+          const rule = Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
+            child: AppRule(),
+          );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              main,
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
-                child: AppRule(),
-              ),
-              side,
-            ],
+            children: sideFirstWhenStacked
+                ? [side, rule, main]
+                : [main, rule, side],
           );
         }
         return Row(

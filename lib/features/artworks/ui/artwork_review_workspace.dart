@@ -1,9 +1,9 @@
-import 'widgets/artwork_review_summary.dart';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/art/art_tokens.dart';
 import '../../../core/ui/ui.dart';
 import '../../../core/widgets/image_ask_layer.dart';
 import '../../../core/widgets/image_gallery_viewer.dart';
@@ -13,7 +13,6 @@ import '../data/artwork_rules.dart';
 import '../../learning_issues/ui/learning_issue_create_drawer.dart';
 import '../state/artwork_review_controller.dart';
 import '../state/artwork_tags_controller.dart';
-import '../state/principal_artwork_actions_controller.dart';
 import 'artwork_compare_page.dart';
 import 'artwork_tag_manager_dialog.dart';
 import 'widgets/artwork_annotation.dart';
@@ -21,7 +20,10 @@ import 'widgets/artwork_mark_editor.dart';
 import 'widgets/artwork_mark_layer.dart';
 import 'widgets/artwork_mark_list.dart';
 import 'widgets/artwork_previous_marks.dart';
+import 'widgets/artwork_page_parts.dart';
 import 'widgets/artwork_review_actions.dart';
+import 'widgets/artwork_review_parts.dart';
+import 'widgets/artwork_review_summary.dart';
 import 'widgets/artwork_review_timeline.dart';
 import 'widgets/artwork_voice_comment_field.dart';
 import 'widgets/artwork_widgets.dart';
@@ -507,6 +509,11 @@ class _ArtworkReviewWorkspaceState
 
     final detail = state.detail;
     final work = detail?.work;
+    final images = detail?.images ?? const <ArtworkImage>[];
+    final index = images.isEmpty ? 0 : _imageIndex.clamp(0, images.length - 1);
+    final askHandler = ref.watch(imageAskHandlerProvider);
+    final canReview = detail?.canReview == true;
+    final busy = state.saving;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -514,45 +521,81 @@ class _ArtworkReviewWorkspaceState
           _back();
         }
       },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppPageHeader(
-            title: work == null || work.studentName.isEmpty
-                ? '作品点评'
-                : '点评 · ${work.studentName}',
-            subtitle: work == null
-                ? null
-                : <String>[
-                    work.title,
-                    work.subject,
-                    if (work.createTime.isNotEmpty)
-                      '提交于 ${ArtworkRules.shortTime(work.createTime)}',
-                  ].where((s) => s.isNotEmpty).join(' · '),
-            onBack: _back,
-            actions: [
-              if (detail != null && detail.canReview)
-                AppButton(
-                  label: '提出学生问题',
-                  icon: Icons.flag_outlined,
-                  variant: AppButtonVariant.secondary,
-                  size: AppButtonSize.sm,
-                  onTap: () => _createLearningIssue(detail),
-                ),
-            ],
-          ),
-          Expanded(
-            child: detail == null
-                ? (state.loading
-                      ? const Center(child: AppLoadingIndicator(size: 36))
-                      : AppErrorState(
-                          title: '作品加载失败',
-                          description: '请检查网络后重试',
-                          onRetry: controller.load,
-                        ))
-                : _buildBody(detail, state, tagsState),
-          ),
-        ],
+      child: AppPageBody(
+        scrollable: false,
+        builder: (context, wide) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AppTitleBar(
+              title: work == null || work.title.isEmpty ? '作品点评' : work.title,
+              caption: work == null
+                  ? ''
+                  : <String>[
+                      work.studentName,
+                      if (work.studentNo.isNotEmpty) '学号 ${work.studentNo}',
+                    ].where((s) => s.isNotEmpty).join(' · '),
+              onBack: _back,
+              actions: [
+                // 这里的长按用来语音定点，问图改成按钮。
+                if (askHandler != null && images.isNotEmpty)
+                  AppPlainButton(
+                    label: '问小美',
+                    onTap: () => askHandler(
+                      ImageAskRequest(
+                        src: images[index].url,
+                        title: work?.title ?? '',
+                        subject: work?.subject ?? '',
+                        origin: ImageAskOrigin.review,
+                      ),
+                    ),
+                  ),
+                if ((state.previous?.images.isNotEmpty ?? false) &&
+                    images.isNotEmpty)
+                  AppPlainButton(
+                    label: '版本对比',
+                    onTap: () => openArtworkCompare(
+                      context,
+                      images: images.map((image) => image.url).toList(),
+                      previousImages: state.previous!.images
+                          .map((image) => image.url)
+                          .toList(),
+                      initialIndex: index,
+                      subject: work!.subject,
+                    ),
+                  ),
+                if (canReview) ...[
+                  AppPlainButton(
+                    label: '提出学生问题',
+                    onTap: () => _createLearningIssue(detail!),
+                  ),
+                  AppPlainButton(
+                    label: '保存',
+                    onTap: busy ? null : () => _save(next: false),
+                  ),
+                  const SizedBox(width: AppSpace.s8),
+                  AppButton(
+                    label: '保存并下一份',
+                    icon: Icons.skip_next_rounded,
+                    loading: busy && _savingNext,
+                    onTap: busy ? null : () => _save(next: true),
+                  ),
+                ],
+              ],
+            ),
+            const SizedBox(height: AppSpace.s16),
+            Expanded(
+              child: detail == null
+                  ? (state.loading
+                        ? const Center(child: AppLoadingIndicator(size: 36))
+                        : AppErrorState(
+                            title: '作品加载失败',
+                            description: '请检查网络后重试',
+                            onRetry: controller.load,
+                          ))
+                  : _buildBody(detail, state, tagsState, wide),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -561,95 +604,59 @@ class _ArtworkReviewWorkspaceState
     ArtworkDetail detail,
     ArtworkReviewState state,
     ArtworkTagsState tagsState,
+    bool wide,
   ) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final imagePanel = _buildImagePanel(detail, state);
-        final form = _marking && detail.canReview
-            ? <Widget>[_buildMarkPanel(state)]
-            : _buildFormSections(detail, state, tagsState);
-        final actions = _buildActions(state);
-        const padding = EdgeInsets.fromLTRB(
-          AppSpace.page,
-          AppSpace.s4,
-          AppSpace.page,
-          AppSpace.s16,
-        );
-        if (constraints.maxWidth >= 800) {
-          return Padding(
-            padding: padding,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: imagePanel),
-                const SizedBox(width: AppSpace.s16),
-                SizedBox(
-                  width: 380,
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.only(bottom: AppSpace.s8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: form,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpace.s12),
-                      actions,
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-        }
-        return Padding(
-          padding: padding,
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  // 批注、拖动编号时禁止滚动，竖向手势才不会被当成滚动。
-                  physics: _annotating || _marking
-                      ? const NeverScrollableScrollPhysics()
-                      : null,
-                  padding: const EdgeInsets.only(bottom: AppSpace.s8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(height: 440, child: imagePanel),
-                      const SizedBox(height: AppSpace.s16),
-                      ...form,
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpace.s12),
-              actions,
-            ],
-          ),
-        );
-      },
+    final images = detail.images;
+    final index = images.isEmpty ? 0 : _imageIndex.clamp(0, images.length - 1);
+    final strokes = images.isEmpty
+        ? const <AnnotationStroke>[]
+        : state.strokesOf(index);
+    final List<Widget> panel;
+    if (_annotating && detail.canReview) {
+      panel = <Widget>[_buildAnnotationPanel(state, index, strokes)];
+    } else if (_marking && detail.canReview) {
+      panel = <Widget>[_buildMarkPanel(state)];
+    } else {
+      panel = _buildFormSections(detail, state, tagsState);
+    }
+    return AppCanvasLayout(
+      wide: wide,
+      panelWidth: wide ? 320 : 280,
+      canvas: _buildCanvas(detail, state, index, strokes),
+      hint: images.isEmpty
+          ? ''
+          : _annotating
+          ? _annotationHint(state, index, strokes)
+          : _marking
+          ? _markingHint(state, index)
+          : _viewerHint(state, images, index, strokes),
+      canvasActions: images.isEmpty
+          ? const <Widget>[]
+          : _canvasActions(detail, images, index),
+      panel: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...panel,
+          const SizedBox(height: AppSpace.s8),
+        ],
+      ),
     );
   }
 
-  Widget _buildImagePanel(ArtworkDetail detail, ArtworkReviewState state) {
+  Widget _buildCanvas(
+    ArtworkDetail detail,
+    ArtworkReviewState state,
+    int index,
+    List<AnnotationStroke> strokes,
+  ) {
     final images = detail.images;
     if (images.isEmpty) {
-      return const AppCard(
-        color: AppColors.surfaceSubtle,
-        bordered: false,
-        child: AppEmptyState(
-          icon: Icons.image_outlined,
-          title: '这份作品没有图片',
-          description: '请联系学生重新上传作品照片',
-        ),
+      return const AppEmptyState(
+        icon: Icons.image_outlined,
+        title: '这份作品没有图片',
+        description: '请联系学生重新上传作品照片',
       );
     }
-    final index = _imageIndex.clamp(0, images.length - 1);
-    final strokes = state.strokesOf(index);
     final controller = ref.read(_provider.notifier);
     final image = ArtworkAnnotatedImage(
       url: images[index].url,
@@ -661,47 +668,21 @@ class _ArtworkReviewWorkspaceState
       onStrokeEnd: controller.addStroke,
       overlay: _buildMarkOverlay(detail, state, index),
     );
-    return AppCard(
-      color: AppColors.surfaceSubtle,
-      bordered: false,
-      padding: const EdgeInsets.all(AppSpace.s12),
-      child: Column(
-        children: [
-          if (_annotating)
-            _buildAnnotationToolbar(state, index, strokes)
-          else if (_marking)
-            _buildMarkingToolbar(state, index)
-          else
-            _buildViewerToolbar(state, images, index, strokes),
-          const SizedBox(height: AppSpace.s12),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: AppRadius.br8,
-              child: _annotating || _marking
-                  // 保留当前缩放位置绘制；不放在 InteractiveViewer 里，避免手势相互抢占。
-                  ? Transform(transform: _transform.value, child: image)
-                  : InteractiveViewer(
-                      transformationController: _transform,
-                      minScale: 1,
-                      maxScale: 5,
-                      child: image,
-                    ),
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.s16),
+      child: _annotating || _marking
+          // 保留当前缩放位置绘制；不放在 InteractiveViewer 里，避免手势相互抢占。
+          ? Transform(transform: _transform.value, child: image)
+          : InteractiveViewer(
+              transformationController: _transform,
+              minScale: 1,
+              maxScale: 5,
+              child: image,
             ),
-          ),
-          if (images.length > 1) ...[
-            const SizedBox(height: AppSpace.s12),
-            ArtworkThumbnailStrip(
-              images: images,
-              selectedIndex: index,
-              onSelect: _selectImage,
-            ),
-          ],
-        ],
-      ),
     );
   }
 
-  Widget _buildViewerToolbar(
+  String _viewerHint(
     ArtworkReviewState state,
     List<ArtworkImage> images,
     int index,
@@ -712,37 +693,97 @@ class _ArtworkReviewWorkspaceState
         : (state.detail?.review?.marks ?? const <ArtworkMark>[])
               .where((m) => m.imageIndex == index)
               .length;
-    final parts = <String>[
-      images.length > 1 ? '第 ${index + 1}/${images.length} 张' : '作品原图',
+    return <String>[
+      images.length > 1 ? '第 ${index + 1}/${images.length} 张' : '双指缩放',
       if (strokes.isNotEmpty) '批注 ${strokes.length} 笔',
       if (marks > 0) '定点 $marks 处',
-      if (state.dirtyImages.contains(index)) '未保存',
-    ];
-    final askHandler = ref.watch(imageAskHandlerProvider);
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            parts.join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption12,
+      if (state.dirtyImages.contains(index)) '批注未保存',
+    ].join(' · ');
+  }
+
+  String _markingHint(ArtworkReviewState state, int index) {
+    final count = state.marksOf(index).length;
+    return count == 0
+        ? '长按画面直接说 · 点一下写字'
+        : '长按画面直接说 · 点一下写字 · 这张 $count / ${ArtworkRules.marksPerImage} 处';
+  }
+
+  String _annotationHint(
+    ArtworkReviewState state,
+    int index,
+    List<AnnotationStroke> strokes,
+  ) => <String>[
+    '在画上直接画',
+    if (strokes.isNotEmpty) '这张 ${strokes.length} 笔',
+    if (state.dirtyImages.contains(index)) '未保存',
+  ].join(' · ');
+
+  /// 画布下一行右侧：几张图的缩略图，再接这一模式的小操作。
+  List<Widget> _canvasActions(
+    ArtworkDetail detail,
+    List<ArtworkImage> images,
+    int index,
+  ) {
+    final thumbs = images.length > 1
+        ? <Widget>[
+            const SizedBox(width: AppSpace.s12),
+            SizedBox(
+              width: math.min(images.length, 5) * 48 - 8,
+              child: ArtworkThumbnailStrip(
+                images: images,
+                selectedIndex: index,
+                onSelect: _selectImage,
+                size: 40,
+              ),
+            ),
+            const SizedBox(width: AppSpace.s4),
+          ]
+        : const <Widget>[];
+    if (_annotating) {
+      return [
+        ...thumbs,
+        Transform.translate(
+          offset: const Offset(AppSpace.s12, 0),
+          child: AppPlainButton(
+            label: '完成',
+            onTap: ref.read(_provider).savingStrokes ? null : _finishAnnotating,
           ),
         ),
-        AppIconButton(
-          icon: Icons.center_focus_strong_outlined,
-          semanticLabel: '还原缩放',
-          size: AppButtonSize.sm,
-          filled: false,
-          color: AppColors.textSecondary,
-          onTap: () => _transform.value = Matrix4.identity(),
+      ];
+    }
+    if (_marking) {
+      return [
+        ...thumbs,
+        Transform.translate(
+          offset: const Offset(AppSpace.s12, 0),
+          child: AppPlainButton(label: '完成', onTap: _finishMarking),
         ),
-        AppIconButton(
+      ];
+    }
+    return [
+      ...thumbs,
+      if (detail.canReview) ...[
+        AppPlainButton(
+          label: '定点点评',
+          icon: Icons.place_outlined,
+          onTap: _startMarking,
+        ),
+        AppPlainButton(
+          label: '批注改画',
+          icon: Icons.brush_outlined,
+          onTap: () => setState(() => _annotating = true),
+        ),
+      ],
+      AppIconAction(
+        icon: Icons.center_focus_strong_outlined,
+        semanticLabel: '还原缩放',
+        onTap: () => _transform.value = Matrix4.identity(),
+      ),
+      Transform.translate(
+        offset: const Offset(AppSpace.s12, 0),
+        child: AppIconAction(
           icon: Icons.fullscreen_rounded,
           semanticLabel: '全屏查看原图',
-          size: AppButtonSize.sm,
-          filled: false,
-          color: AppColors.textSecondary,
           onTap: () => showImageGallery(
             context,
             images: images.map((e) => e.url).toList(),
@@ -750,56 +791,8 @@ class _ArtworkReviewWorkspaceState
             heroTagPrefix: 'review_${widget.artworkId}',
           ),
         ),
-        // 这里的长按用来语音定点，问图改成按钮。
-        if (askHandler != null && index < images.length)
-          AppButton(
-            label: '问小美',
-            icon: Icons.auto_awesome_outlined,
-            variant: AppButtonVariant.quiet,
-            size: AppButtonSize.sm,
-            onTap: () => askHandler(
-              ImageAskRequest(
-                src: images[index].url,
-                title: state.detail?.work.title ?? '',
-                subject: state.detail?.work.subject ?? '',
-                origin: ImageAskOrigin.review,
-              ),
-            ),
-          ),
-        if ((state.previous?.images.isNotEmpty ?? false) && images.isNotEmpty)
-          AppButton(
-            label: '版本对比',
-            variant: AppButtonVariant.quiet,
-            size: AppButtonSize.sm,
-            onTap: () => openArtworkCompare(
-              context,
-              images: images.map((image) => image.url).toList(),
-              previousImages: state.previous!.images
-                  .map((image) => image.url)
-                  .toList(),
-              initialIndex: index,
-              subject: state.detail!.work.subject,
-            ),
-          ),
-        if (state.detail?.canReview == true) const SizedBox(width: AppSpace.s8),
-        if (state.detail?.canReview == true)
-          AppButton(
-            label: '定点点评',
-            icon: Icons.place_outlined,
-            variant: AppButtonVariant.quiet,
-            size: AppButtonSize.sm,
-            onTap: _startMarking,
-          ),
-        if (state.detail?.canReview == true)
-          AppButton(
-            label: '批注改画',
-            icon: Icons.brush_outlined,
-            variant: AppButtonVariant.quiet,
-            size: AppButtonSize.sm,
-            onTap: () => setState(() => _annotating = true),
-          ),
-      ],
-    );
+      ),
+    ];
   }
 
   /// 图上的定点点评编号：能点评的老师看自己的（定点点评模式下可加、可拖），
@@ -872,43 +865,6 @@ class _ArtworkReviewWorkspaceState
     );
   }
 
-  Widget _buildMarkingToolbar(ArtworkReviewState state, int index) {
-    final count = state.marksOf(index).length;
-    return Row(
-      children: [
-        const Icon(Icons.mic_none_rounded, size: 16, color: AppColors.ink),
-        const SizedBox(width: AppSpace.s4),
-        Expanded(
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: '长按画面直接说',
-                  style: AppText.caption12Strong.copyWith(color: AppColors.ink),
-                ),
-                TextSpan(
-                  text: count == 0
-                      ? ' · 点一下写字'
-                      : ' · 点一下写字 · 这张 $count / ${ArtworkRules.marksPerImage} 处',
-                ),
-              ],
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption12,
-          ),
-        ),
-        const SizedBox(width: AppSpace.s8),
-        AppButton(
-          label: '完成',
-          variant: AppButtonVariant.secondary,
-          size: AppButtonSize.sm,
-          onTap: _finishMarking,
-        ),
-      ],
-    );
-  }
-
   Widget _buildMarkPanel(ArtworkReviewState state) {
     final controller = ref.read(_provider.notifier);
     final numbered = _numberedMine(state);
@@ -946,17 +902,17 @@ class _ArtworkReviewWorkspaceState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppSectionHeader(
+        AppSectionTitle(
           title: '定点点评',
-          titleStyle: AppText.title16,
-          subtitle: numbered.isEmpty
+          note: numbered.isEmpty
               ? '在画上指出具体位置'
               : ArtworkRules.markCount(state.marks),
-          trailing: AppButton(
-            label: numbered.isEmpty ? '在画上标记' : '继续标记',
-            variant: AppButtonVariant.text,
-            size: AppButtonSize.sm,
-            onTap: _startMarking,
+          trailing: Transform.translate(
+            offset: const Offset(AppSpace.s12, 0),
+            child: AppPlainButton(
+              label: numbered.isEmpty ? '在画上标记' : '继续标记',
+              onTap: _startMarking,
+            ),
           ),
         ),
         if (numbered.isNotEmpty)
@@ -970,69 +926,88 @@ class _ArtworkReviewWorkspaceState
     );
   }
 
-  Widget _buildAnnotationToolbar(
+  /// 批注改画时右栏换成画笔设置：颜色、粗细、撤销和清空，最后是保存批注。
+  Widget _buildAnnotationPanel(
     ArtworkReviewState state,
     int index,
     List<AnnotationStroke> strokes,
   ) {
     final controller = ref.read(_provider.notifier);
-    Widget divider() => Container(width: 1, height: 20, color: AppColors.line);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Wrap(
-        spacing: AppSpace.s8,
-        runSpacing: AppSpace.s8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (final color in kAnnotationPenColors)
-            _PenColorButton(
-              color: color,
-              selected: color == _penColor,
-              onTap: () => setState(() => _penColor = color),
-            ),
-          divider(),
-          for (final width in kAnnotationPenWidths)
-            _PenWidthButton(
-              width: width,
-              color: _penColor,
-              selected: width == _penWidth,
-              onTap: () => setState(() => _penWidth = width),
-            ),
-          divider(),
-          AppIconButton(
-            icon: Icons.undo_rounded,
-            semanticLabel: '撤销',
-            size: AppButtonSize.sm,
-            filled: false,
-            color: AppColors.textSecondary,
-            onTap: strokes.isEmpty ? null : () => controller.undo(index),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionTitle(
+          title: '批注改画',
+          note: strokes.isEmpty ? '在画上直接画' : '这张 ${strokes.length} 笔',
+        ),
+        const SizedBox(height: AppSpace.s16),
+        const AppFieldLabel('颜色'),
+        Wrap(
+          spacing: AppSpace.s8,
+          runSpacing: AppSpace.s8,
+          children: [
+            for (final color in kAnnotationPenColors)
+              ArtworkPenColorButton(
+                color: color,
+                selected: color == _penColor,
+                onTap: () => setState(() => _penColor = color),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.s16),
+        const AppFieldLabel('粗细'),
+        Wrap(
+          spacing: AppSpace.s8,
+          runSpacing: AppSpace.s8,
+          children: [
+            for (final width in kAnnotationPenWidths)
+              ArtworkPenWidthButton(
+                width: width,
+                color: _penColor,
+                selected: width == _penWidth,
+                onTap: () => setState(() => _penWidth = width),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.s8),
+        Transform.translate(
+          offset: const Offset(-AppSpace.s12, 0),
+          child: Row(
+            children: [
+              AppPlainButton(
+                label: '撤销',
+                icon: Icons.undo_rounded,
+                onTap: strokes.isEmpty ? null : () => controller.undo(index),
+              ),
+              AppPlainButton(
+                label: '清空本张',
+                icon: Icons.layers_clear_outlined,
+                onTap: strokes.isEmpty ? null : () => _confirmClear(index),
+              ),
+            ],
           ),
-          AppIconButton(
-            icon: Icons.layers_clear_outlined,
-            semanticLabel: '清空本张',
-            size: AppButtonSize.sm,
-            filled: false,
-            color: AppColors.textSecondary,
-            onTap: strokes.isEmpty ? null : () => _confirmClear(index),
-          ),
-          AppButton(
-            label: '保存批注',
-            icon: Icons.save_outlined,
-            size: AppButtonSize.sm,
-            loading: state.savingStrokes,
-            onTap: state.hasUnsavedStrokes ? _saveStrokes : null,
-          ),
-          AppButton(
-            label: '完成',
-            variant: AppButtonVariant.secondary,
-            size: AppButtonSize.sm,
-            onTap: state.savingStrokes ? null : _finishAnnotating,
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: AppSpace.s8),
+        AppButton(
+          label: '保存批注',
+          variant: AppButtonVariant.secondary,
+          expand: true,
+          loading: state.savingStrokes,
+          onTap: state.hasUnsavedStrokes ? _saveStrokes : null,
+        ),
+        const SizedBox(height: AppSpace.s8),
+        Text('画完点画布下面的「完成」回到点评。', style: AppText.caption12),
+      ],
     );
   }
 
+  static const _section = Padding(
+    padding: EdgeInsets.symmetric(vertical: AppSpace.s24),
+    child: AppRule(),
+  );
+
+  /// 右栏：出处和进度；能点评时是评分、标签、评语、语音、定点点评；只读时是责任老师
+  /// 的点评；然后是组长复核、校长点评、上一版、点评流程、其他老师和时间线。
   List<Widget> _buildFormSections(
     ArtworkDetail detail,
     ArtworkReviewState state,
@@ -1050,11 +1025,9 @@ class _ArtworkReviewWorkspaceState
         ? const <NumberedArtworkMark>[]
         : artworkDetailMarks(previous);
     return <Widget>[
-      _StudentCard(detail: detail),
-      const SizedBox(height: 12),
-      ArtworkReviewSummary(detail: detail),
-      const SizedBox(height: AppSpace.s12),
+      ArtworkReviewHead(detail: detail),
       if (previousMarks.isNotEmpty) ...[
+        _section,
         ArtworkPreviousMarks(
           marks: previousMarks,
           responsePrefix: '学生：',
@@ -1065,20 +1038,152 @@ class _ArtworkReviewWorkspaceState
             item: item,
           ),
         ),
-        const SizedBox(height: AppSpace.s12),
+      ],
+      if (detail.canReview) ...[
+        _section,
+        const AppSectionTitle(title: '评分', note: '可以只写评语、不打分'),
+        const SizedBox(height: AppSpace.s8),
+        _buildScoreInputs(detail),
+        const SizedBox(height: AppSpace.s24),
+        AppSectionTitle(
+          title: '点评标签',
+          note: '已选 ${_tagIds.length} 个，最多 ${ArtworkRules.tagsPerReview} 个',
+          trailing: Transform.translate(
+            offset: const Offset(AppSpace.s12, 0),
+            child: AppPlainButton(
+              label: '管理标签',
+              onTap: () => showArtworkTagManager(context),
+            ),
+          ),
+        ),
+        _buildTagPicker(detail, tagsState),
+        const SizedBox(height: AppSpace.s24),
+        const AppSectionTitle(title: '评语'),
+        const SizedBox(height: AppSpace.s8),
+        AppInputField(
+          controller: _comment,
+          hint: '写下这张画的优点和需要改进的地方',
+          multiline: true,
+          minLines: 4,
+          maxLines: 8,
+          maxLength: ArtworkRules.commentLimit,
+        ),
+        const SizedBox(height: AppSpace.s16),
+        const AppSectionTitle(title: '语音评语'),
+        const SizedBox(height: AppSpace.s8),
+        ArtworkVoiceCommentField(
+          path: _voiceUrl,
+          seconds: _voiceSeconds,
+          onUpload: ref.read(_provider.notifier).uploadVoice,
+          onChanged: (path, seconds) => setState(() {
+            _voiceUrl = path;
+            _voiceSeconds = seconds;
+          }),
+        ),
+        const SizedBox(height: AppSpace.s24),
+        _buildMarkSummary(state),
+        if (previousTags.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s24),
+          const AppSectionTitle(title: '上版问题', note: '这一版改得怎样'),
+          for (final tag in previousTags)
+            Row(
+              children: [
+                Expanded(child: Text(tag.name, style: AppText.body14)),
+                AppViewTabs<int>(
+                  dense: true,
+                  items: const [
+                    AppViewTab(value: 1, label: '已改善'),
+                    AppViewTab(value: 2, label: '仍需加强'),
+                  ],
+                  value: switch (_tagResolutions[tag.name]) {
+                    true => 1,
+                    false => 2,
+                    null => 0,
+                  },
+                  onChanged: (choice) => setState(() {
+                    final current = _tagResolutions[tag.name];
+                    if ((choice == 1 && current == true) ||
+                        (choice == 2 && current == false)) {
+                      _tagResolutions.remove(tag.name);
+                    } else {
+                      _tagResolutions[tag.name] = choice == 1;
+                    }
+                  }),
+                ),
+              ],
+            ),
+        ],
+        if (detail.dimensions.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s24),
+          const AppSectionTitle(title: '分项评价', note: '1 到 5 级'),
+          for (final def in detail.dimensions)
+            Row(
+              children: [
+                SizedBox(
+                  width: 64,
+                  child: Text(def.name, style: AppText.body13),
+                ),
+                Expanded(
+                  child: Wrap(
+                    spacing: 4,
+                    children: [
+                      for (var level = 1; level <= 5; level++)
+                        ArtworkChoicePill(
+                          label: '$level',
+                          semanticLabel: '${def.name} $level 级',
+                          selected: _dimensions[def.key] == level,
+                          onTap: () => setState(() {
+                            if (_dimensions[def.key] == level) {
+                              _dimensions.remove(def.key);
+                            } else {
+                              _dimensions[def.key] = level;
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
+        const SizedBox(height: AppSpace.s16),
+        AppPressable(
+          onTap: () => setState(() => _requestLeadReview = !_requestLeadReview),
+          selected: _requestLeadReview,
+          child: SizedBox(
+            height: 44,
+            child: Row(
+              children: [
+                Icon(
+                  _requestLeadReview
+                      ? Icons.check_box_rounded
+                      : Icons.check_box_outline_blank_rounded,
+                  color: AppColors.ink,
+                  size: 22,
+                ),
+                const SizedBox(width: AppSpace.s8),
+                Expanded(child: Text('请组长复核', style: AppText.body14)),
+              ],
+            ),
+          ),
+        ),
       ],
       if (!detail.canReview && review != null) ...[
+        _section,
+        const AppSectionTitle(title: '任课老师点评'),
         ArtworkReviewCard(review: review),
         if (review.voiceUrl.isNotEmpty)
           HomeworkVoiceCommentBubble(
             relativePath: review.voiceUrl,
             durationSec: review.voiceSeconds,
+            accent: AppColors.ink,
+            background: AppColors.canvas,
           ),
         if (review.marks.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s12),
-          AppSectionHeader(
+          const SizedBox(height: AppSpace.s24),
+          AppSectionTitle(
             title: '定点点评',
-            subtitle:
+            note:
                 review.marks.any(
                   (m) =>
                       m.response?.status == ArtworkMarkResponseStatus.unclear,
@@ -1099,204 +1204,66 @@ class _ArtworkReviewWorkspaceState
             }),
           ),
         ],
-        if (review.dimensions.isNotEmpty)
-          Wrap(
-            spacing: AppSpace.s8,
-            children: [
-              for (final dimension in detail.dimensions)
-                if (review.dimensions[dimension.key] case final level?)
-                  AppTag(label: '${dimension.name} $level 级'),
-            ],
-          ),
+        if (review.dimensions.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s24),
+          const AppSectionTitle(title: '分项评价'),
+          for (final dimension in detail.dimensions)
+            if (review.dimensions[dimension.key] case final level?)
+              ArtworkSideRow(label: dimension.name, value: '$level / 5'),
+        ],
       ],
-      if (detail.canLeadReview) ArtworkLeadReviewForm(detail: detail),
+      if (detail.canLeadReview) ...[
+        _section,
+        ArtworkLeadReviewForm(detail: detail),
+      ],
       if (detail.leadReview case final lead?)
         if (detail.seesLeadReasons ||
-            (detail.seesQuality && lead.qualityStars > 0))
-          AppCard(
+            (detail.seesQuality && lead.qualityStars > 0)) ...[
+          _section,
+          AppSectionTitle(
             title: '复核记录',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (detail.seesLeadReasons)
-                  Wrap(
-                    spacing: AppSpace.s8,
-                    children: [
-                      for (final reason in lead.reasons)
-                        AppTag(
-                          label: artworkLeadReasonLabels[reason] ?? reason,
-                        ),
-                    ],
-                  ),
-                if (detail.seesQuality && lead.qualityStars > 0)
-                  Text('点评质量 ${lead.qualityStars} 星', style: AppText.body14),
-                if (detail.seesQuality && lead.qualityNote.isNotEmpty)
-                  Text(lead.qualityNote, style: AppText.body13),
-              ],
-            ),
+            note: detail.seesLeadReasons
+                ? lead.reasons
+                      .map(
+                        (reason) => artworkLeadReasonLabels[reason] ?? reason,
+                      )
+                      .join('、')
+                : '',
           ),
-      if (detail.canSupplement && !detail.canLeadReview)
+          if (detail.seesQuality && lead.qualityStars > 0) ...[
+            const SizedBox(height: AppSpace.s8),
+            Text('点评质量 ${lead.qualityStars} 星', style: AppText.body14),
+          ],
+          if (detail.seesQuality && lead.qualityNote.isNotEmpty)
+            Text(lead.qualityNote, style: AppText.body13),
+        ],
+      if (detail.canSupplement && !detail.canLeadReview) ...[
+        _section,
         ArtworkSupplementReviewForm(artworkId: widget.artworkId),
-      if (detail.canReview)
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSectionHeader(
-                title: '评分',
-                subtitle: '可以只写评语、不打分',
-                titleStyle: AppText.title16,
-              ),
-              const SizedBox(height: AppSpace.s8),
-              _buildScoreInputs(detail),
-              const SizedBox(height: AppSpace.s16),
-              AppSectionHeader(
-                title: '点评标签',
-                subtitle:
-                    '已选 ${_tagIds.length} 个，最多 ${ArtworkRules.tagsPerReview} 个',
-                titleStyle: AppText.title16,
-                trailing: AppButton(
-                  label: '管理标签',
-                  variant: AppButtonVariant.text,
-                  size: AppButtonSize.sm,
-                  onTap: () => showArtworkTagManager(context),
-                ),
-              ),
-              const SizedBox(height: AppSpace.s8),
-              _buildTagPicker(detail, tagsState),
-              const SizedBox(height: AppSpace.s16),
-              AppSectionHeader(title: '评语', titleStyle: AppText.title16),
-              const SizedBox(height: AppSpace.s8),
-              AppInputField(
-                controller: _comment,
-                hint: '写下这张画的优点和需要改进的地方',
-                multiline: true,
-                minLines: 4,
-                maxLines: 8,
-                maxLength: ArtworkRules.commentLimit,
-              ),
-              const SizedBox(height: AppSpace.s16),
-              const AppSectionHeader(title: '语音评语'),
-              ArtworkVoiceCommentField(
-                path: _voiceUrl,
-                seconds: _voiceSeconds,
-                onUpload: ref.read(_provider.notifier).uploadVoice,
-                onChanged: (path, seconds) => setState(() {
-                  _voiceUrl = path;
-                  _voiceSeconds = seconds;
-                }),
-              ),
-              const SizedBox(height: AppSpace.s16),
-              _buildMarkSummary(state),
-              if (previousTags.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.s16),
-                const AppSectionHeader(title: '上版问题'),
-                for (final tag in previousTags)
-                  Padding(
-                    padding: const EdgeInsets.only(top: AppSpace.s8),
-                    child: AppSegmented<int>(
-                      segments: [
-                        AppSegment(value: 0, label: tag.name),
-                        const AppSegment(value: 1, label: '已改善'),
-                        const AppSegment(value: 2, label: '仍需加强'),
-                      ],
-                      value: switch (_tagResolutions[tag.name]) {
-                        true => 1,
-                        false => 2,
-                        null => 0,
-                      },
-                      onChanged: (choice) => setState(() {
-                        if (choice == 0) {
-                          _tagResolutions.remove(tag.name);
-                        } else {
-                          _tagResolutions[tag.name] = choice == 1;
-                        }
-                      }),
-                    ),
-                  ),
-              ],
-              if (detail.dimensions.isNotEmpty) ...[
-                const SizedBox(height: AppSpace.s16),
-                AppSectionHeader(title: '分项评价', titleStyle: AppText.title16),
-                const SizedBox(height: AppSpace.s8),
-                for (final def in detail.dimensions)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpace.s8),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 72,
-                          child: Text(def.name, style: AppText.body13),
-                        ),
-                        Expanded(
-                          child: Wrap(
-                            spacing: 6,
-                            children: [
-                              for (var level = 1; level <= 5; level++)
-                                AppChip(
-                                  label: '$level',
-                                  selected: _dimensions[def.key] == level,
-                                  onTap: () => setState(() {
-                                    if (_dimensions[def.key] == level) {
-                                      _dimensions.remove(def.key);
-                                    } else {
-                                      _dimensions[def.key] = level;
-                                    }
-                                  }),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-              const SizedBox(height: AppSpace.s12),
-              AppPressable(
-                onTap: () =>
-                    setState(() => _requestLeadReview = !_requestLeadReview),
-                child: Row(
-                  children: [
-                    Icon(
-                      _requestLeadReview
-                          ? Icons.check_box_rounded
-                          : Icons.check_box_outline_blank_rounded,
-                      color: AppColors.brand,
-                      size: 22,
-                    ),
-                    const SizedBox(width: AppSpace.s8),
-                    Expanded(child: Text('请组长复核', style: AppText.body14)),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+      ],
       if (detail.canComment || detail.canFeature) ...[
+        _section,
+        const AppSectionTitle(title: '校长点评与推优'),
         const SizedBox(height: AppSpace.s12),
-        AppCard(
-          title: '校长点评与推优',
-          child: _PrincipalActions(
-            detail: detail,
-            artworkId: widget.artworkId,
-            commentController: _principalComment,
-            scoreController: _principalScore,
-          ),
+        ArtworkPrincipalActions(
+          detail: detail,
+          artworkId: widget.artworkId,
+          commentController: _principalComment,
+          scoreController: _principalScore,
         ),
+      ],
+      _section,
+      ArtworkReviewSummary(detail: detail),
+      if (detail.otherReviews.isNotEmpty) ...[
+        _section,
+        const AppSectionTitle(title: '任课老师评价'),
+        ArtworkOtherReviews(detail: detail),
       ],
       if (detail.timeline.isNotEmpty) ...[
+        _section,
+        const AppSectionTitle(title: '时间线'),
         const SizedBox(height: AppSpace.s12),
-        AppCard(
-          title: '时间线',
-          child: ArtworkReviewTimeline(events: detail.timeline),
-        ),
-      ],
-      if (detail.otherReviews.isNotEmpty) ...[
-        const SizedBox(height: AppSpace.s12),
-        AppCard(
-          title: '任课老师评价',
-          child: _OtherReviews(detail: detail),
-        ),
+        ArtworkReviewTimeline(events: detail.timeline),
       ],
     ];
   }
@@ -1304,45 +1271,52 @@ class _ArtworkReviewWorkspaceState
   Widget _buildScoreInputs(ArtworkDetail detail) {
     final required = detail.requiredFullScore;
     final locked = required != null;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    final note = Text(
+      locked
+          ? '已有老师按 ${ArtworkRules.formatScore(required)} 分制评分，满分保持一致'
+          : '满分默认 100，可修改',
+      style: AppText.caption12,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(
-          width: 104,
-          child: AppInputField(
-            controller: _score,
-            hint: '分数',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [_scoreFormatter],
-          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 104,
+              child: AppInputField(
+                controller: _score,
+                hint: '分数',
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [_scoreFormatter],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s8),
+              child: Text(
+                '/',
+                style: AppText.number(size: 16, color: AppColors.textTertiary),
+              ),
+            ),
+            SizedBox(
+              width: 80,
+              child: AppInputField(
+                controller: _maxScore,
+                hint: '满分',
+                readOnly: locked,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                inputFormatters: [_scoreFormatter],
+              ),
+            ),
+          ],
         ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s8),
-          child: Text(
-            '/',
-            style: AppText.number(size: 16, color: AppColors.textTertiary),
-          ),
-        ),
-        SizedBox(
-          width: 80,
-          child: AppInputField(
-            controller: _maxScore,
-            hint: '满分',
-            readOnly: locked,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [_scoreFormatter],
-          ),
-        ),
-        const SizedBox(width: AppSpace.s12),
-        Expanded(
-          child: Text(
-            locked
-                ? '已有老师按 ${ArtworkRules.formatScore(required)} 分制评分，满分保持一致'
-                : '满分默认 100，可修改',
-            maxLines: 3,
-            style: AppText.caption12,
-          ),
-        ),
+        const SizedBox(height: AppSpace.s4),
+        note,
       ],
     );
   }
@@ -1373,7 +1347,7 @@ class _ArtworkReviewWorkspaceState
         if (ArtworkRules.isHighlightTag(tag.color)) tag,
     ];
     Widget chip(ArtworkTag tag, {String? label}) {
-      final Widget item = AppChip(
+      final Widget item = ArtworkChoicePill(
         label: label ?? tag.name,
         selected: _tagIds.contains(tag.id),
         onTap: () => _toggleTag(tag.id),
@@ -1395,16 +1369,12 @@ class _ArtworkReviewWorkspaceState
           SizedBox(
             width: 36,
             child: Padding(
-              padding: const EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: 14),
               child: Text(title, style: AppText.caption12),
             ),
           ),
           Expanded(
-            child: Wrap(
-              spacing: AppSpace.s8,
-              runSpacing: AppSpace.s8,
-              children: chips,
-            ),
+            child: Wrap(spacing: AppSpace.s4, children: chips),
           ),
         ],
       ),
@@ -1422,384 +1392,6 @@ class _ArtworkReviewWorkspaceState
             for (final tag in retired) chip(tag, label: '${tag.name}（已删除）'),
           ]),
       ],
-    );
-  }
-
-  Widget _buildActions(ArtworkReviewState state) {
-    if (state.detail?.canReview != true) return const SizedBox.shrink();
-    final busy = state.saving;
-    return Row(
-      children: [
-        Expanded(
-          child: AppButton(
-            label: '保存',
-            variant: AppButtonVariant.secondary,
-            expand: true,
-            loading: busy && !_savingNext,
-            onTap: busy ? null : () => _save(next: false),
-          ),
-        ),
-        const SizedBox(width: AppSpace.s12),
-        Expanded(
-          child: AppButton(
-            label: '保存并下一份',
-            icon: Icons.skip_next_rounded,
-            expand: true,
-            loading: busy && _savingNext,
-            onTap: busy ? null : () => _save(next: true),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StudentCard extends StatelessWidget {
-  const _StudentCard({required this.detail});
-
-  final ArtworkDetail detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final work = detail.work;
-    final myId = detail.myReview?.teacherId;
-    final finalScore = work.finalScore;
-    return AppCard(
-      title: work.title,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              AppAvatar(name: work.studentName, url: work.avatarUrl, size: 40),
-              const SizedBox(width: AppSpace.s12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      work.studentName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.title16,
-                    ),
-                    Text(
-                      <String>[
-                        work.organizationName,
-                        if (work.studentNo.isNotEmpty) '学号 ${work.studentNo}',
-                      ].where((s) => s.isNotEmpty).join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.caption12,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpace.s8),
-              if (work.reviewed && finalScore != null)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text('最终得分', style: AppText.caption12),
-                    ArtworkScore(score: finalScore, maxScore: work.maxScore),
-                  ],
-                )
-              else
-                ArtworkStatusTag(done: work.myReviewed),
-            ],
-          ),
-          const SizedBox(height: AppSpace.s12),
-          Wrap(
-            spacing: AppSpace.s8,
-            runSpacing: AppSpace.s4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              ArtworkSubjectTag(subject: work.subject),
-              Text(
-                '绘于 ${ArtworkRules.dateText(work.drawingDate)}',
-                style: AppText.caption12,
-              ),
-              Text(
-                '提交于 ${ArtworkRules.shortTime(work.createTime)}',
-                style: AppText.caption12,
-              ),
-            ],
-          ),
-          if (work.description.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s8),
-            Text(work.description, style: AppText.body13),
-          ],
-          if (detail.teachers.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s12),
-            Wrap(
-              spacing: AppSpace.s8,
-              runSpacing: AppSpace.s8,
-              children: [
-                for (final teacher in detail.teachers)
-                  AppTag(
-                    label:
-                        '${teacher.teacherName}${teacher.teacherId == myId ? '（我）' : ''} · ${teacher.reviewed ? '已点评' : '待点评'}',
-                    tone: teacher.reviewed ? AppTone.success : AppTone.warning,
-                    icon: teacher.reviewed
-                        ? Icons.check_rounded
-                        : Icons.schedule_rounded,
-                  ),
-              ],
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// 其他老师的点评：保存自己的点评前只显示是否已点评。
-class _OtherReviews extends StatelessWidget {
-  const _OtherReviews({required this.detail});
-
-  final ArtworkDetail detail;
-
-  @override
-  Widget build(BuildContext context) {
-    final others = artworkReviewsByTime(detail.otherReviews);
-    if (!detail.work.myReviewed) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const AppNotice(
-            tone: AppTone.neutral,
-            icon: Icons.visibility_off_outlined,
-            message: '保存你的点评后，即可查看其他老师的分数与评语',
-          ),
-          for (final review in others) _PendingTeacherRow(review: review),
-        ],
-      );
-    }
-    return Column(
-      children: [
-        for (var i = 0; i < others.length; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpace.s8),
-          if (others[i].visible)
-            ArtworkReviewCard(review: others[i])
-          else
-            _PendingTeacherRow(review: others[i]),
-        ],
-      ],
-    );
-  }
-}
-
-class _PendingTeacherRow extends StatelessWidget {
-  const _PendingTeacherRow({required this.review});
-
-  final ArtworkReview review;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppListRow(
-      title: '${review.teacherName}老师',
-      leading: AppAvatar(name: review.teacherName, size: 28),
-      trailing: ArtworkStatusTag(done: review.reviewed),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.s4,
-        vertical: AppSpace.s8,
-      ),
-    );
-  }
-}
-
-class _PrincipalActions extends ConsumerWidget {
-  const _PrincipalActions({
-    required this.detail,
-    required this.artworkId,
-    required this.commentController,
-    required this.scoreController,
-  });
-
-  final ArtworkDetail detail;
-  final String artworkId;
-  final TextEditingController commentController;
-  final TextEditingController scoreController;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final busy = ref.watch(principalArtworkActionsProvider(artworkId));
-    final actions = ref.read(
-      principalArtworkActionsProvider(artworkId).notifier,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (detail.canComment) ...[
-          AppInputField(
-            controller: scoreController,
-            label: '校长评分（可选）',
-            hint: '0–${ArtworkRules.displayScore(detail.work.maxScore)}',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          ),
-          const SizedBox(height: 12),
-          AppInputField(
-            controller: commentController,
-            hint: '写下校长点评',
-            multiline: true,
-            minLines: 2,
-            maxLines: 4,
-          ),
-          const SizedBox(height: AppSpace.s8),
-          AppButton(
-            label: '提交校长点评',
-            size: AppButtonSize.sm,
-            onTap: busy
-                ? null
-                : () async {
-                    final rawScore = scoreController.text.trim();
-                    final score = double.tryParse(rawScore);
-                    if (rawScore.isNotEmpty &&
-                        (score == null ||
-                            !score.isFinite ||
-                            score < 0 ||
-                            score > detail.work.maxScore)) {
-                      AppToast.showError(context, '请填写有效的校长评分');
-                      return;
-                    }
-                    final error = await actions.comment(
-                      commentController.text,
-                      score: score,
-                    );
-                    if (!context.mounted) {
-                      return;
-                    }
-                    if (error != null) {
-                      AppToast.showError(context, error);
-                    } else {
-                      AppToast.showSuccess(context, '校长点评已提交');
-                      commentController.clear();
-                      scoreController.clear();
-                      await ref
-                          .read(
-                            artworkReviewControllerProvider(artworkId).notifier,
-                          )
-                          .load();
-                    }
-                  },
-          ),
-        ],
-        if (detail.canFeature) ...[
-          const SizedBox(height: AppSpace.s12),
-          AppButton(
-            label: detail.work.featured ? '取消推优' : '推优到优秀作品墙',
-            variant: AppButtonVariant.secondary,
-            size: AppButtonSize.sm,
-            onTap: busy
-                ? null
-                : () async {
-                    final error = await actions.setFeatured(
-                      !detail.work.featured,
-                    );
-                    if (!context.mounted) {
-                      return;
-                    }
-                    if (error != null) {
-                      AppToast.showError(context, error);
-                    } else {
-                      AppToast.showSuccess(
-                        context,
-                        detail.work.featured ? '已取消推优' : '已推优',
-                      );
-                      await ref
-                          .read(
-                            artworkReviewControllerProvider(artworkId).notifier,
-                          )
-                          .load();
-                    }
-                  },
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _PenColorButton extends StatelessWidget {
-  const _PenColorButton({
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tone = ArtColors.fromHex(color);
-    return AppPressable(
-      onTap: onTap,
-      selected: selected,
-      semanticLabel: '批注颜色',
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: AppRadius.br8,
-          border: Border.all(
-            color: selected ? tone : AppColors.line,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Container(
-          width: 16,
-          height: 16,
-          decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
-        ),
-      ),
-    );
-  }
-}
-
-class _PenWidthButton extends StatelessWidget {
-  const _PenWidthButton({
-    required this.width,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final double width;
-  final String color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final dot = 4 + width * 1.6;
-    return AppPressable(
-      onTap: onTap,
-      selected: selected,
-      semanticLabel: '笔画粗细',
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? AppColors.brandWash : AppColors.surface,
-          borderRadius: AppRadius.br8,
-          border: Border.all(
-            color: selected ? AppColors.brand : AppColors.line,
-          ),
-        ),
-        child: Container(
-          width: dot,
-          height: dot,
-          decoration: BoxDecoration(
-            color: ArtColors.fromHex(color),
-            shape: BoxShape.circle,
-          ),
-        ),
-      ),
     );
   }
 }

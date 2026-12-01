@@ -258,7 +258,7 @@ Future<void> _openMarking(WidgetTester tester, String id) async {
     ArtworkReviewWorkspace(artworkId: id, onBack: () {}, onOpenArtwork: (_) {}),
     account: DemoAccounts.teacher,
   );
-  await tester.tap(find.widgetWithText(AppButton, '定点点评'));
+  await tester.tap(find.widgetWithText(AppPlainButton, '定点点评'));
   await _settle(tester);
 }
 
@@ -434,9 +434,9 @@ void main() {
       expect(find.text('2″'), findsOneWidget);
       expect(find.text('（只有语音）'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(AppButton, '完成'));
+      await tester.tap(find.widgetWithText(AppPlainButton, '完成'));
       await _settle(tester);
-      await tester.tap(find.widgetWithText(AppButton, '保存'));
+      await tester.tap(find.widgetWithText(AppPlainButton, '保存'));
       await _settle(tester);
       final mark = (await _reviewsAsStudent(id)).single.marks.single;
       expect(mark.text, '');

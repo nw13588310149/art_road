@@ -167,6 +167,7 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
             const SizedBox(height: AppSpace.s24),
             ArtworkColumns(
               wide: wide,
+              sideFirstWhenStacked: true,
               main: _buildWorks(state, controller, wide),
               side: state.loaded
                   ? _InsightsSide(
