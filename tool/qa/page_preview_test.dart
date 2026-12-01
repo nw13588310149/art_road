@@ -401,9 +401,42 @@ final _shots = <_Shot>[
   // 集市
   const _Shot('market', '/market', roles: ['student', 'principal']),
   const _Shot('market-detail', '/market', steps: ['午后的静物']),
+  const _Shot('market-detail-physical', '/market', steps: ['石膏像的光']),
+  const _Shot('market-detail-showcase', '/market', steps: ['人物动态研究']),
+  const _Shot('market-checkout', '/market', steps: ['午后的静物', '购买使用许可']),
+  // 下一张订单：演示交易，每次从初始数据开始，所以先下单。
+  const _Shot(
+    'market-order',
+    '/market',
+    steps: ['午后的静物', '购买使用许可', '我已阅读并同意以上交易说明', '创建订单', 'wait:400'],
+  ),
+  const _Shot(
+    'market-orders-filled',
+    '/market',
+    steps: [
+      '午后的静物',
+      '购买使用许可',
+      '我已阅读并同意以上交易说明',
+      '创建订单',
+      'wait:400',
+      'tip:返回',
+      '=我的订单',
+    ],
+  ),
   const _Shot('market-new', '/market', steps: ['发布作品']),
+  const _Shot(
+    'market-new-digital',
+    '/market',
+    steps: ['发布作品', '=数字授权', 'scroll:620'],
+  ),
+  const _Shot(
+    'market-new-physical',
+    '/market',
+    steps: ['发布作品', '=实物作品', 'scroll:620'],
+  ),
   const _Shot('market-orders', '/market', steps: ['我的订单']),
   const _Shot('market-seller', '/market', steps: ['创作者工作台']),
+  const _Shot('market-seller-orders', '/market', steps: ['创作者工作台', '卖出的订单']),
   const _Shot(
     'market-moderation',
     '/market',

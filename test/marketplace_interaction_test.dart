@@ -9,6 +9,7 @@ import 'package:the_road_of_art_flutter/core/providers/app_providers.dart';
 import 'package:the_road_of_art_flutter/core/storage/app_storage.dart';
 import 'package:the_road_of_art_flutter/core/theme/app_theme.dart';
 import 'package:the_road_of_art_flutter/core/ui/ui.dart';
+import 'package:the_road_of_art_flutter/features/creative_hub/ui/market/market_parts.dart';
 import 'package:the_road_of_art_flutter/features/creative_hub/ui/marketplace_page.dart';
 
 Future<void> settle(WidgetTester tester) async {
@@ -140,4 +141,82 @@ void main() {
       await settle(tester);
     },
   );
+
+  testWidgets('published work goes to the workbench and is approved from the '
+      'review drawer', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'token': DemoAccounts.student.token,
+    });
+    var prefs = await SharedPreferences.getInstance();
+    await DemoStore.init();
+    await DemoStore.reset();
+    tester.view.physicalSize = const Size(950, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Future<void> open() async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appStorageProvider.overrideWithValue(AppStorage(prefs))],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: const Scaffold(body: MarketplacePage()),
+          ),
+        ),
+      );
+      await settle(tester);
+    }
+
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pump();
+      await tester.tap(target);
+      await settle(tester);
+    }
+
+    await open();
+    await tap(find.text('发布作品'));
+    await tap(find.byType(MarketThumb).first);
+    final inputs = find.byType(AppInputField);
+    await tester.enterText(
+      find.descendant(of: inputs.at(0), matching: find.byType(EditableText)),
+      '光与空间练习',
+    );
+    await tester.enterText(
+      find.descendant(of: inputs.at(1), matching: find.byType(EditableText)),
+      '观察静物之间的遮挡与明暗，记录这次创作的过程。',
+    );
+    await tap(find.text('我有权发布并按上述范围出售此作品。演示素材仅用于体验。'));
+    await tap(find.text('提交审核').first);
+    expect(find.text('光与空间练习'), findsOneWidget);
+    expect(find.textContaining('审核中 · 仅展示'), findsOneWidget);
+    await tap(find.bySemanticsLabel('管理光与空间练习'));
+    expect(find.text('撤回审核'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await settle(tester);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    SharedPreferences.setMockInitialValues({
+      'token': DemoAccounts.principal.token,
+      ...{for (final k in prefs.getKeys()) k: prefs.get(k)!}
+        ..['token'] = DemoAccounts.principal.token,
+    });
+    prefs = await SharedPreferences.getInstance();
+    await open();
+    await tap(find.text('集市审核'));
+    expect(find.text('光与空间练习'), findsOneWidget);
+    await tap(find.text('光与空间练习'));
+    await tap(find.text('通过审核').last);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AppInputField).last,
+        matching: find.byType(EditableText),
+      ),
+      '作品与创作说明已核对，可以公开展示。',
+    );
+    await tap(find.text('通过审核').last);
+    expect(find.text('当前没有要处理的事'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
 }

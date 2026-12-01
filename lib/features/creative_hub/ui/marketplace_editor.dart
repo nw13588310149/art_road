@@ -6,7 +6,20 @@ import '../data/creative_models.dart';
 import '../state/creative_controllers.dart';
 import '../state/market_controller.dart';
 import 'creative_widgets.dart';
+import 'market/market_parts.dart';
 
+/// 表单一栏的宽度，和新增课件一致。
+const _formWidth = 640.0;
+
+/// 选交易方式时，下面一行说清楚保存后会怎样。
+const _kindNotes = {
+  MarketKind.showcase: '只公开展示，不出售，作者保留作品相关权利。',
+  MarketKind.digital: '买家付款后下载你选的交付文件，按下面的授权范围使用。',
+  MarketKind.physical: '买家付款后由你寄出原作，运费计入订单，不转让著作权。',
+};
+
+/// 发布到集市 / 编辑作品：单栏表单，作品图片放最前，然后是创作信息、交易方式和
+/// 权属确认；「保存草稿」和唯一的主按钮「提交审核」在页头右侧，页头不随表单滚动。
 class MarketplaceEditor extends ConsumerStatefulWidget {
   const MarketplaceEditor({required this.onClose, this.initial, super.key});
   final VoidCallback onClose;
@@ -175,414 +188,72 @@ class _MarketplaceEditorState extends ConsumerState<MarketplaceEditor> {
     }
   }
 
+  void _pick({String imageId = '', String artworkId = '', String cover = ''}) =>
+      setState(() {
+        _dirty = true;
+        _imageId = imageId;
+        _artworkId = artworkId;
+        _cover = cover;
+      });
+
   @override
   Widget build(BuildContext context) {
     ref.watch(creativeUploadProvider);
-    final samples = ref.watch(marketSamplesProvider);
-    final resources = _kind == MarketKind.digital
-        ? ref.watch(readingResourcesProvider).asData?.value
-        : null;
-    final availableDelivery = <String, ReadingResource>{
-      for (final resource in resources ?? const <ReadingResource>[])
-        resource.id: resource,
-      for (final sample in samples.asData?.value ?? const <ReadingResource>[])
-        sample.id: sample,
-    };
-    final own = ref.watch(marketMyArtworksProvider);
     final busy = ref.watch(commerceProvider.select((s) => s.busy));
+    final locked = busy || _uploading;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && !busy && !_uploading) _close();
+        if (!popped && !locked) _close();
       },
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
+      child: AppPageBody(
+        scrollable: false,
+        builder: (context, wide) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            CreativeHeading(
-              title: widget.initial == null ? '发布到集市' : '编辑作品',
-              subtitle: '作品、交易方式与交付内容一并审核。',
-              onBack: busy || _uploading ? null : _close,
+            AppTitleBar(
+              title: widget.initial == null ? '发布作品' : '编辑作品',
+              caption: '作品、交易方式与交付内容一并审核',
+              onBack: locked ? () {} : _close,
               actions: [
-                AppButton(
+                AppPlainButton(
                   label: '保存草稿',
-                  variant: AppButtonVariant.secondary,
-                  onTap: busy || _uploading ? null : () => _save(false),
+                  onTap: locked ? null : () => _save(false),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpace.s8),
                 AppButton(
                   label: '提交审核',
                   loading: busy,
-                  onTap: busy || _uploading ? null : () => _save(true),
+                  onTap: locked ? null : () => _save(true),
                 ),
               ],
             ),
-            const SizedBox(height: 16),
-            if (_error.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: AppNotice(message: _error, tone: AppTone.danger),
-              ),
             Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 4,
-                    child: ListView(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: AppPageBody.bottom),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: _formWidth),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        AppCard(
-                          title: '作品图片',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (_cover.isEmpty)
-                                Container(
-                                  height: 210,
-                                  alignment: Alignment.center,
-                                  color: AppColors.surfaceSubtle,
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const Icon(
-                                        Icons.add_photo_alternate_outlined,
-                                        size: 32,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        '上传作品或选择下方示例',
-                                        style: AppText.body13,
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              else
-                                AppImage(
-                                  src: _cover,
-                                  height: 230,
-                                  fit: BoxFit.contain,
-                                ),
-                              const SizedBox(height: 12),
-                              AppButton(
-                                label: '上传作品图片',
-                                icon: Icons.file_upload_outlined,
-                                variant: AppButtonVariant.secondary,
-                                loading: _uploading,
-                                onTap: busy || _uploading
-                                    ? null
-                                    : () => _upload(),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'JPG / PNG / WebP · 不超过 20 MB',
-                                style: AppText.caption12,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        if (own.asData?.value.isNotEmpty == true)
-                          AppCard(
-                            title: '我的作品',
-                            child: Column(
-                              children: [
-                                for (final work in own.asData!.value.take(6))
-                                  AppListRow(
-                                    title: creativeText(work['title']),
-                                    leading: AppImage(
-                                      src: creativeText(work['cover']),
-                                      width: 40,
-                                      height: 40,
-                                    ),
-                                    trailing: _artworkId == work['id']
-                                        ? const Icon(
-                                            Icons.check,
-                                            color: AppColors.brand,
-                                            size: 18,
-                                          )
-                                        : null,
-                                    onTap: () => setState(() {
-                                      _dirty = true;
-                                      _artworkId = creativeText(work['id']);
-                                      _imageId = '';
-                                      _cover = creativeText(work['cover']);
-                                      if (_title.text.isEmpty) {
-                                        _title.text = creativeText(
-                                          work['title'],
-                                        );
-                                      }
-                                    }),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        const SizedBox(height: 16),
-                        AppCard(
-                          title: '演示素材',
-                          subtitle: '体验发布流程',
-                          child: samples.when(
-                            loading: () => const AppLoadingIndicator(),
-                            error: (_, _) => AppButton(
-                              label: '重新加载素材',
-                              onTap: () =>
-                                  ref.invalidate(marketSamplesProvider),
-                            ),
-                            data: (items) => Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final r in items)
-                                  AppPressable(
-                                    semanticLabel: '选择${r.title}',
-                                    selected: _imageId == r.id,
-                                    onTap: () => setState(() {
-                                      _dirty = true;
-                                      _imageId = r.id;
-                                      _artworkId = '';
-                                      _cover = r.cover;
-                                    }),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(3),
-                                      decoration: BoxDecoration(
-                                        borderRadius: AppRadius.br8,
-                                        border: Border.all(
-                                          color: _imageId == r.id
-                                              ? AppColors.brand
-                                              : AppColors.line,
-                                        ),
-                                      ),
-                                      child: AppImage(
-                                        src: r.cover,
-                                        width: 70,
-                                        height: 68,
-                                        fit: BoxFit.cover,
-                                        borderRadius: AppRadius.br4,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
+                        if (_error.isNotEmpty) ...[
+                          const SizedBox(height: AppSpace.s16),
+                          AppNotice(message: _error, tone: AppTone.danger),
+                        ],
+                        const SizedBox(height: AppSpace.s24),
+                        ..._image(locked),
+                        const MarketGap(),
+                        ..._info(),
+                        const MarketGap(),
+                        ..._trade(locked),
+                        const MarketGap(),
+                        ..._rightsFields(),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 20),
-                  Expanded(
-                    flex: 6,
-                    child: ListView(
-                      children: [
-                        AppCard(
-                          title: '创作信息',
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: 16,
-                            children: [
-                              AppInputField(
-                                controller: _title,
-                                label: '作品名称',
-                                required: true,
-                                maxLength: 40,
-                                hint: '给这份创作起个名字',
-                              ),
-                              CreativeSubjectSelect(
-                                value: _subject,
-                                onChanged: (v) => setState(() {
-                                  _subject = v;
-                                  _dirty = true;
-                                }),
-                              ),
-                              AppInputField(
-                                controller: _description,
-                                label: '创作说明',
-                                required: true,
-                                multiline: true,
-                                maxLength: 1000,
-                                hint: '分享观察、材料与创作过程',
-                              ),
-                              Text('交易方式', style: AppText.title16),
-                              AppSelect<MarketKind>(
-                                value: _kind,
-                                options: [
-                                  for (final k in MarketKind.values)
-                                    AppSelectOption(value: k, label: k.label),
-                                ],
-                                onChanged: (v) => setState(() {
-                                  _kind = v;
-                                  _dirty = true;
-                                }),
-                              ),
-                              if (_kind != MarketKind.showcase)
-                                AppInputField(
-                                  controller: _price,
-                                  label: '售价（元）',
-                                  required: true,
-                                  hint: '1.00–100000.00',
-                                  keyboardType:
-                                      const TextInputType.numberWithOptions(
-                                        decimal: true,
-                                      ),
-                                ),
-                              if (_kind == MarketKind.digital) ...[
-                                AppSelect<MarketLicense>(
-                                  value: _license,
-                                  options: [
-                                    for (final l in MarketLicense.values)
-                                      AppSelectOption(value: l, label: l.label),
-                                  ],
-                                  onChanged: (v) => setState(() {
-                                    _license = v;
-                                    _dirty = true;
-                                  }),
-                                ),
-                                Text(
-                                  _license.description,
-                                  style: AppText.body13,
-                                ),
-                                const Divider(height: 1),
-                                Text('数字交付文件', style: AppText.title16),
-                                Text(
-                                  '封面用于公开预览。选中的原图或 PDF 在付款后交付，每份不超过 20 MB。',
-                                  style: AppText.body13.copyWith(
-                                    color: AppColors.textSecondary,
-                                  ),
-                                ),
-                                AppButton(
-                                  label: '上传交付文件',
-                                  variant: AppButtonVariant.secondary,
-                                  loading: _uploading,
-                                  onTap: busy || _uploading
-                                      ? null
-                                      : () => _upload(delivery: true),
-                                ),
-                                if (_artworkId.isNotEmpty)
-                                  Row(
-                                    children: [
-                                      AppCheckbox(
-                                        semanticLabel: '将本人作品原图交付',
-                                        value: _deliverOriginal,
-                                        onChanged: (v) => setState(() {
-                                          _dirty = true;
-                                          _deliverOriginal = v;
-                                        }),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      const Expanded(child: Text('交付所选作品的原图')),
-                                    ],
-                                  ),
-                                for (final r in availableDelivery.values.where(
-                                  (r) =>
-                                      r.id.startsWith('sample-') ||
-                                      r.id.startsWith('resource-') ||
-                                      _deliveryIds.contains(r.id),
-                                ))
-                                  Row(
-                                    children: [
-                                      AppCheckbox(
-                                        semanticLabel: '交付${r.title}',
-                                        value: _deliveryIds.contains(r.id),
-                                        onChanged: (v) => setState(() {
-                                          _dirty = true;
-                                          v
-                                              ? _deliveryIds.add(r.id)
-                                              : _deliveryIds.remove(r.id);
-                                        }),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          r.title,
-                                          style: AppText.body13,
-                                        ),
-                                      ),
-                                      AppTag(label: r.isPdf ? 'PDF' : '图片'),
-                                    ],
-                                  ),
-                                if (widget.initial != null &&
-                                    widget.initial!.deliveryCount > 0 &&
-                                    _deliveryIds.isEmpty)
-                                  Text(
-                                    '原有 ${widget.initial!.deliveryCount} 份文件保持可用；选择新文件后替换。',
-                                    style: AppText.caption12,
-                                  ),
-                              ],
-                              if (_kind == MarketKind.physical) ...[
-                                AppInputField(
-                                  controller: _specification,
-                                  label: '规格与品相',
-                                  required: true,
-                                  multiline: true,
-                                  maxLength: 200,
-                                  hint: '材料、尺寸、装裱、创作年份及瑕疵',
-                                ),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: AppInputField(
-                                        controller: _stock,
-                                        label: '库存（件）',
-                                        keyboardType: TextInputType.number,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: AppInputField(
-                                        controller: _shipping,
-                                        label: '运费（元）',
-                                        keyboardType:
-                                            const TextInputType.numberWithOptions(
-                                              decimal: true,
-                                            ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                AppInputField(
-                                  controller: _dispatch,
-                                  label: '付款后发货时限（天）',
-                                  hint: '1–30 天',
-                                  keyboardType: TextInputType.number,
-                                ),
-                                Text(
-                                  '原作建议库存为 1。运费计入订单，实物购买不转让著作权。',
-                                  style: AppText.body13,
-                                ),
-                              ],
-                              AppInputField(
-                                controller: _rightsNote,
-                                label: '创作与权属说明',
-                                multiline: true,
-                                maxLength: 500,
-                                hint: '创作者、创作时间与授权来源',
-                              ),
-                              Row(
-                                children: [
-                                  AppCheckbox(
-                                    semanticLabel: '确认作品发布权限',
-                                    value: _rights,
-                                    onChanged: (v) => setState(() {
-                                      _rights = v;
-                                      _dirty = true;
-                                    }),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      '我有权发布并按上述范围出售此作品。演示素材仅用于体验。',
-                                      style: AppText.body13,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ],
@@ -590,4 +261,351 @@ class _MarketplaceEditorState extends ConsumerState<MarketplaceEditor> {
       ),
     );
   }
+
+  List<Widget> _image(bool locked) {
+    final own = ref.watch(marketMyArtworksProvider).asData?.value ?? const [];
+    final samples = ref.watch(marketSamplesProvider);
+    Widget choice(
+      String id,
+      String title,
+      String cover,
+      bool selected,
+      VoidCallback onTap,
+    ) => AppPressable(
+      onTap: onTap,
+      selected: selected,
+      semanticLabel: '选择$title',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: AppImageTile.radius,
+              border: Border.all(
+                color: selected ? AppColors.ink : const Color(0x00000000),
+                width: 2,
+              ),
+            ),
+            child: MarketThumb(src: cover),
+          ),
+          const SizedBox(height: AppSpace.s4),
+          Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: selected ? AppText.caption12Strong : AppText.caption12,
+          ),
+        ],
+      ),
+    );
+    return [
+      AppSectionTitle(
+        title: '作品图片',
+        note: 'JPG / PNG / WebP · 不超过 20 MB',
+        trailing: Transform.translate(
+          offset: const Offset(AppSpace.s12, 0),
+          child: AppPlainButton(
+            label: '上传作品图片',
+            icon: Icons.file_upload_outlined,
+            onTap: locked ? null : () => _upload(),
+          ),
+        ),
+      ),
+      const SizedBox(height: AppSpace.s12),
+      SizedBox(
+        height: 240,
+        child: ClipRRect(
+          borderRadius: AppImageTile.radius,
+          child: ColoredBox(
+            color: AppColors.canvas,
+            child: _cover.isEmpty
+                ? Center(
+                    child: Text(
+                      _uploading ? '正在上传…' : '上传作品，或从下面选一幅',
+                      style: AppText.body13,
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.all(AppSpace.s12),
+                    child: AppImage(src: _cover, fit: BoxFit.contain),
+                  ),
+          ),
+        ),
+      ),
+      if (own.isNotEmpty) ...[
+        const SizedBox(height: AppSpace.s20),
+        Text('我的作品', style: AppText.body14Strong),
+        const SizedBox(height: AppSpace.s8),
+        AppTileGrid(
+          columns: 6,
+          gap: AppSpace.s12,
+          children: [
+            for (final work in own.take(6))
+              choice(
+                creativeText(work['id']),
+                creativeText(work['title']),
+                creativeText(work['cover']),
+                _artworkId == work['id'],
+                () {
+                  _pick(
+                    artworkId: creativeText(work['id']),
+                    cover: creativeText(work['cover']),
+                  );
+                  if (_title.text.isEmpty) {
+                    _title.text = creativeText(work['title']);
+                  }
+                },
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: AppSpace.s20),
+      Text('演示素材', style: AppText.body14Strong),
+      Text('用来体验发布流程', style: AppText.caption12),
+      const SizedBox(height: AppSpace.s8),
+      samples.when(
+        loading: () => const AppLoadingIndicator(),
+        error: (_, _) => Align(
+          alignment: Alignment.centerLeft,
+          child: Transform.translate(
+            offset: const Offset(-AppSpace.s12, 0),
+            child: AppPlainButton(
+              label: '重新加载素材',
+              onTap: () => ref.invalidate(marketSamplesProvider),
+            ),
+          ),
+        ),
+        data: (items) => AppTileGrid(
+          columns: 6,
+          gap: AppSpace.s12,
+          children: [
+            for (final r in items)
+              choice(
+                r.id,
+                r.title,
+                r.cover,
+                _imageId == r.id,
+                () => _pick(imageId: r.id, cover: r.cover),
+              ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _info() => [
+    const AppSectionTitle(title: '创作信息'),
+    const SizedBox(height: AppSpace.s16),
+    AppInputField(
+      controller: _title,
+      label: '作品名称',
+      required: true,
+      maxLength: 40,
+      hint: '给这份创作起个名字',
+    ),
+    const SizedBox(height: AppSpace.s16),
+    const AppFieldLabel('科目', required: true),
+    AppFilterBar<String>(
+      items: [
+        for (final s in creativeSubjects)
+          AppFilterItem(value: s, label: marketSubjectLabel(s)),
+      ],
+      value: _subject,
+      onChanged: (v) => setState(() {
+        _subject = v;
+        _dirty = true;
+      }),
+    ),
+    const SizedBox(height: AppSpace.s16),
+    AppInputField(
+      controller: _description,
+      label: '创作说明',
+      required: true,
+      multiline: true,
+      maxLength: 1000,
+      hint: '分享观察、材料与创作过程',
+    ),
+  ];
+
+  List<Widget> _trade(bool locked) {
+    final resources = _kind == MarketKind.digital
+        ? ref.watch(readingResourcesProvider).asData?.value
+        : null;
+    final samples = ref.watch(marketSamplesProvider).asData?.value;
+    final delivery = <String, ReadingResource>{
+      for (final r in resources ?? const <ReadingResource>[]) r.id: r,
+      for (final r in samples ?? const <ReadingResource>[]) r.id: r,
+    };
+    return [
+      const AppFieldLabel('交易方式', required: true),
+      AppFilterBar<MarketKind>(
+        items: [
+          for (final k in MarketKind.values)
+            AppFilterItem(value: k, label: k.label),
+        ],
+        value: _kind,
+        onChanged: (v) => setState(() {
+          _kind = v;
+          _dirty = true;
+        }),
+      ),
+      const SizedBox(height: AppSpace.s4),
+      Text(_kindNotes[_kind]!, style: AppText.body13),
+      if (_kind != MarketKind.showcase) ...[
+        const SizedBox(height: AppSpace.s16),
+        AppInputField(
+          controller: _price,
+          label: '售价（元）',
+          required: true,
+          hint: '1.00–100000.00',
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        ),
+      ],
+      if (_kind == MarketKind.digital) ...[
+        const SizedBox(height: AppSpace.s16),
+        const AppFieldLabel('授权范围', required: true),
+        AppFilterBar<MarketLicense>(
+          items: [
+            for (final l in MarketLicense.values)
+              AppFilterItem(value: l, label: l.label),
+          ],
+          value: _license,
+          onChanged: (v) => setState(() {
+            _license = v;
+            _dirty = true;
+          }),
+        ),
+        const SizedBox(height: AppSpace.s4),
+        Text(_license.description, style: AppText.body13),
+        const SizedBox(height: AppSpace.s24),
+        AppSectionTitle(
+          title: '数字交付文件',
+          note: '付款后交付 · 每份不超过 20 MB',
+          trailing: Transform.translate(
+            offset: const Offset(AppSpace.s12, 0),
+            child: AppPlainButton(
+              label: '上传交付文件',
+              icon: Icons.file_upload_outlined,
+              onTap: locked ? null : () => _upload(delivery: true),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpace.s4),
+        Text('封面只用于公开预览，买家付款后拿到下面勾选的原图或 PDF。', style: AppText.body13),
+        const SizedBox(height: AppSpace.s8),
+        if (_artworkId.isNotEmpty)
+          _deliveryOption(
+            label: '交付所选作品的原图',
+            value: _deliverOriginal,
+            onChanged: (v) => setState(() {
+              _dirty = true;
+              _deliverOriginal = v;
+            }),
+          ),
+        for (final r in delivery.values.where(
+          (r) =>
+              r.id.startsWith('sample-') ||
+              r.id.startsWith('resource-') ||
+              _deliveryIds.contains(r.id),
+        ))
+          _deliveryOption(
+            label: '${r.title} · ${r.isPdf ? 'PDF' : '图片'}',
+            semanticLabel: '交付${r.title}',
+            value: _deliveryIds.contains(r.id),
+            onChanged: (v) => setState(() {
+              _dirty = true;
+              v ? _deliveryIds.add(r.id) : _deliveryIds.remove(r.id);
+            }),
+          ),
+        if (widget.initial != null &&
+            widget.initial!.deliveryCount > 0 &&
+            _deliveryIds.isEmpty)
+          Text(
+            '原有 ${widget.initial!.deliveryCount} 份文件保持可用；选择新文件后替换。',
+            style: AppText.caption12,
+          ),
+      ],
+      if (_kind == MarketKind.physical) ...[
+        const SizedBox(height: AppSpace.s16),
+        AppInputField(
+          controller: _specification,
+          label: '规格与品相',
+          required: true,
+          multiline: true,
+          maxLength: 200,
+          hint: '材料、尺寸、装裱、创作年份及瑕疵',
+        ),
+        const SizedBox(height: AppSpace.s16),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: AppInputField(
+                controller: _stock,
+                label: '库存（件）',
+                keyboardType: TextInputType.number,
+              ),
+            ),
+            const SizedBox(width: AppSpace.s16),
+            Expanded(
+              child: AppInputField(
+                controller: _shipping,
+                label: '运费（元）',
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpace.s16),
+            Expanded(
+              child: AppInputField(
+                controller: _dispatch,
+                label: '发货时限（天）',
+                hint: '1–30 天',
+                keyboardType: TextInputType.number,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.s4),
+        Text('原作建议库存为 1。发货时限从买家付款起算。', style: AppText.body13),
+      ],
+    ];
+  }
+
+  Widget _deliveryOption({
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    String? semanticLabel,
+  }) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: AppSpace.s4),
+    child: Semantics(
+      label: semanticLabel,
+      child: AppCheckbox(label: label, value: value, onChanged: onChanged),
+    ),
+  );
+
+  List<Widget> _rightsFields() => [
+    const AppSectionTitle(title: '权属'),
+    const SizedBox(height: AppSpace.s16),
+    AppInputField(
+      controller: _rightsNote,
+      label: '创作与权属说明',
+      multiline: true,
+      maxLength: 500,
+      hint: '创作者、创作时间与授权来源',
+    ),
+    const SizedBox(height: AppSpace.s8),
+    AppCheckbox(
+      label: '我有权发布并按上述范围出售此作品。演示素材仅用于体验。',
+      semanticLabel: '确认作品发布权限',
+      value: _rights,
+      onChanged: (v) => setState(() {
+        _rights = v;
+        _dirty = true;
+      }),
+    ),
+  ];
 }
