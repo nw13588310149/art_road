@@ -12,7 +12,8 @@ import '../../state/study_detail_providers.dart';
 import 'exam_critique_workspace.dart';
 import 'staff_exam_selector.dart';
 
-/// 班级学情头图：标题 + 学校 + 考试胶囊，中间均分环，右边「月考讲评 / 查看排名」。
+/// 班级学情头图：标题 + 学校 + 考试胶囊与科目胶囊组，中间均分环，
+/// 右边「月考讲评 / 查看排名」。
 class StaffStudyHero extends StatelessWidget {
   const StaffStudyHero({
     required this.title,
@@ -23,6 +24,7 @@ class StaffStudyHero extends StatelessWidget {
     required this.onSelectExam,
     required this.onRefresh,
     required this.onScrollToRanking,
+    required this.onSelectSubject,
     this.refreshing = false,
     this.subjectId = '',
     this.subjectName = '',
@@ -37,6 +39,9 @@ class StaffStudyHero extends StatelessWidget {
   final ValueChanged<String> onSelectExam;
   final VoidCallback onRefresh;
   final VoidCallback onScrollToRanking;
+
+  /// 选科目；空串回到总分。
+  final ValueChanged<String> onSelectSubject;
   final bool refreshing;
 
   /// 当前科目 id；空表示总分，焦点卡改成「查看排名」。
@@ -54,7 +59,6 @@ class StaffStudyHero extends StatelessWidget {
     final line = [
       studyDateText(exam.examTime),
       '${summary.count} 人参考',
-      stats.subjectLabel,
     ].join(' · ');
 
     return AppDataHero(
@@ -98,13 +102,29 @@ class StaffStudyHero extends StatelessWidget {
                 color: AppColors.onBrand.withValues(alpha: 0.86),
               ),
             ),
-            if (exams.isNotEmpty) ...[
+            if (exams.isNotEmpty || exam.subjects.isNotEmpty) ...[
               const SizedBox(height: AppSpace.s12),
-              StaffExamSelector(
-                exams: exams,
-                selectedId: exam.examId,
-                onSelected: onSelectExam,
-                heroStyle: true,
+              Wrap(
+                spacing: AppSpace.s8,
+                runSpacing: AppSpace.s8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (exams.isNotEmpty)
+                    StaffExamSelector(
+                      exams: exams,
+                      selectedId: exam.examId,
+                      onSelected: onSelectExam,
+                      heroStyle: true,
+                    ),
+                  if (exam.subjects.isNotEmpty)
+                    StaffHeroSubjectTabs(
+                      subjects: [
+                        for (final item in exam.subjects) item.subjectName,
+                      ],
+                      value: subjectName,
+                      onChanged: onSelectSubject,
+                    ),
+                ],
               ),
             ],
           ],
@@ -136,6 +156,72 @@ class StaffStudyHero extends StatelessWidget {
                 subjectName: subjectName,
                 onScrollToRanking: onScrollToRanking,
               ),
+      ),
+    );
+  }
+}
+
+/// 头图上的科目胶囊组：总分在前，选中项白底紫字，切换立即生效。
+class StaffHeroSubjectTabs extends StatelessWidget {
+  const StaffHeroSubjectTabs({
+    required this.subjects,
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  /// 科目名，不含「总分」。
+  final List<String> subjects;
+
+  /// 当前科目名；空串是总分。
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      label: '科目',
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.all(2),
+        decoration: const BoxDecoration(
+          color: AppDataLook.glassFill,
+          borderRadius: AppRadius.brPill,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _segment('', '总分'),
+            for (final name in subjects) _segment(name, name),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _segment(String item, String label) {
+    final selected = item == value;
+    return AppPressable(
+      semanticLabel: '看$label',
+      selected: selected,
+      onTap: selected ? null : () => onChanged(item),
+      child: Container(
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: selected
+            ? const BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: AppRadius.brPill,
+              )
+            : null,
+        child: Text(
+          label,
+          style: AppText.caption12Strong.copyWith(
+            color: selected ? AppColors.brand : AppColors.onBrand,
+          ),
+        ),
       ),
     );
   }

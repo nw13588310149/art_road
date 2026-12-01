@@ -507,7 +507,7 @@ final _shots = <_Shot>[
     'study-staff-table',
     '/study',
     roles: ['teacher'],
-    // 「色彩」在筛选条和各科表各有一处，点第一个（筛选条）。
+    // 「色彩」在头图科目胶囊和各科表各有一处，点第一个（头图）。
     steps: ['=色彩', 'label:档位分布：看数据表'],
   ),
   const _Shot(

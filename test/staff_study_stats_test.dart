@@ -42,6 +42,7 @@ void main() {
     expect(total.subjectLabel, '总分');
     expect(total.byGrade, isFalse);
     expect(total.summary.count, rows.length);
+    expect(total.aboveAverage, inInclusiveRange(1, rows.length - 1));
     expect(
       total.buckets.fold<int>(0, (sum, bucket) => sum + bucket.count),
       rows.length,

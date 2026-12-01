@@ -37,6 +37,7 @@ class StaffStudyStats {
     required this.byGrade,
     required this.groups,
     required this.subjects,
+    this.aboveAverage = 0,
   });
 
   factory StaffStudyStats.compute({
@@ -58,9 +59,14 @@ class StaffStudyStats {
         for (final row in rows) ?row.subjectNamed(subjectName)?.grade,
       ]);
     }
+    final summary = summarizeScores(values);
+    final average = summary.average;
     return StaffStudyStats(
       subjectLabel: subject == null ? '总分' : subjectName,
-      summary: summarizeScores(values),
+      summary: summary,
+      aboveAverage: average == null
+          ? 0
+          : values.where((value) => value > average).length,
       fullScore: subject == null ? exam.fullScore : subject.fullScore,
       buckets: buckets,
       byGrade: subject != null,
@@ -92,6 +98,9 @@ class StaffStudyStats {
   final String subjectLabel;
   final ScoreSummary summary;
   final double? fullScore;
+
+  /// 当前科目分数高于均分的人数。
+  final int aboveAverage;
 
   /// 总分按分数段，科目按档位。
   final List<ScoreBucket> buckets;

@@ -7,7 +7,7 @@ import '../../state/staff_study_stats.dart';
 import '../student/student_study_parts.dart';
 import '../widgets/study_common.dart';
 
-/// 班级学情四张数字卡：均分 / 最高 / 最低 / 中位数。
+/// 班级学情四张数字卡：参考人数 / 最高 / 最低 / 中位数。均分只在头图环里。
 class StaffStudyTiles extends StatelessWidget {
   const StaffStudyTiles({
     required this.stats,
@@ -25,30 +25,42 @@ class StaffStudyTiles extends StatelessWidget {
     final summary = stats.summary;
     final full = stats.fullScore;
     final average = summary.average;
-    final ratio = average == null || full == null || full <= 0
-        ? null
-        : (average / full).clamp(0.0, 1.0).toDouble();
-    final countLabel = loading
-        ? '加载中'
-        : '${summary.count} 人 · ${stats.subjectLabel}';
+    final top = stats.subjects
+        .where((s) => s.subject.subjectName == stats.subjectLabel)
+        .firstOrNull
+        ?.topCount;
+    final String countCaption;
+    if (loading) {
+      countCaption = '加载中';
+    } else if (top != null) {
+      countCaption = 'A 档 $top 人 · 高于均分 ${stats.aboveAverage} 人';
+    } else {
+      countCaption = '高于均分 ${stats.aboveAverage} 人';
+    }
+
+    String gapCaption(double? score, {required bool above}) {
+      if (loading) return '加载中';
+      if (score == null || average == null) return stats.subjectLabel;
+      final gap = roundTo((score - average).abs(), 1);
+      return '比均分${above ? '高' : '低'} ${formatScore(gap)} 分';
+    }
 
     return AppDataTiles(
       items: [
         AppDataTile(
-          label: '平均分',
-          value: loading ? '—' : formatScore(average),
-          unit: '分',
-          caption: full == null ? countLabel : '满分 ${formatScore(full)} · $countLabel',
-          icon: Icons.insights_outlined,
+          label: '参考人数',
+          value: loading ? '—' : '${summary.count}',
+          unit: '人',
+          caption: countCaption,
+          icon: Icons.groups_outlined,
           tint: AppDataTint.purple,
-          ratio: loading ? null : ratio,
           onTap: onOpenRanking,
         ),
         AppDataTile(
           label: '最高分',
           value: loading ? '—' : formatScore(summary.max),
           unit: '分',
-          caption: countLabel,
+          caption: gapCaption(summary.max, above: true),
           icon: Icons.arrow_upward_rounded,
           tint: AppDataTint.teal,
           onTap: onOpenRanking,
@@ -57,7 +69,7 @@ class StaffStudyTiles extends StatelessWidget {
           label: '最低分',
           value: loading ? '—' : formatScore(summary.min),
           unit: '分',
-          caption: countLabel,
+          caption: gapCaption(summary.min, above: false),
           icon: Icons.arrow_downward_rounded,
           tint: AppDataTint.amber,
           onTap: onOpenRanking,
@@ -66,7 +78,11 @@ class StaffStudyTiles extends StatelessWidget {
           label: '中位数',
           value: loading ? '—' : formatScore(summary.median),
           unit: '分',
-          caption: countLabel,
+          caption: loading
+              ? '加载中'
+              : full == null
+              ? stats.subjectLabel
+              : '${stats.subjectLabel} · 满分 ${formatScore(full)}',
           icon: Icons.horizontal_rule_rounded,
           tint: AppDataTint.blue,
           onTap: onOpenRanking,

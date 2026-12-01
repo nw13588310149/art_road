@@ -165,22 +165,10 @@ class _StaffOverviewState extends ConsumerState<_StaffOverview> {
               onSelectExam: controller.selectExam,
               onRefresh: controller.refresh,
               onScrollToRanking: _scrollToRanking,
+              onSelectSubject: controller.selectSubject,
               refreshing: state.loading || state.rowsLoading,
               subjectId: subject?.subjectId ?? '',
               subjectName: subject?.subjectName ?? '',
-            ),
-            const SizedBox(height: _gap),
-            AppFilterBar<String>(
-              items: [
-                const AppFilterItem(value: '', label: '总分'),
-                for (final item in exam.subjects)
-                  AppFilterItem(
-                    value: item.subjectName,
-                    label: item.subjectName,
-                  ),
-              ],
-              value: state.subjectName,
-              onChanged: controller.selectSubject,
             ),
             const SizedBox(height: _gap),
             StaffStudyTiles(
