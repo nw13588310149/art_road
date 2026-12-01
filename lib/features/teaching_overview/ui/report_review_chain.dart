@@ -34,12 +34,37 @@ class ReviewChainDateFilter extends StatelessWidget {
 
 /// 点评链的概况：提交、已点评、复核中、已复核四个数，后面两个超时数（有超时时用琥珀色）。
 class ReviewChainSummary extends StatelessWidget {
-  const ReviewChainSummary({required this.page, super.key});
+  const ReviewChainSummary({
+    required this.page,
+    required this.filter,
+    required this.onFilter,
+    super.key,
+  });
 
   final ReviewChainPage page;
 
+  /// 当前只看哪一种超时：`overdue`、`leadOverdue`，空串是全部。
+  final String filter;
+
+  /// 点超时数只看这些作品，再点一次看全部。
+  final ValueChanged<String> onFilter;
+
   @override
   Widget build(BuildContext context) {
+    ReportMetric overdue(String key, String label, int count) => ReportMetric(
+      label: label,
+      value: '$count',
+      unit: '份',
+      warn: count > 0,
+      caption: filter == key
+          ? '再点一下看全部'
+          : count > 0
+          ? '点一下只看这些'
+          : '',
+      onTap: filter == key || count > 0
+          ? () => onFilter(filter == key ? '' : key)
+          : null,
+    );
     return ReportMetricStrip(
       size: 20,
       items: [
@@ -47,18 +72,8 @@ class ReviewChainSummary extends StatelessWidget {
         ReportMetric(label: '已点评', value: '${page.reviewed}', unit: '份'),
         ReportMetric(label: '复核中', value: '${page.inReview}', unit: '份'),
         ReportMetric(label: '已复核', value: '${page.done}', unit: '份'),
-        ReportMetric(
-          label: '点评超时',
-          value: '${page.overdue}',
-          unit: '份',
-          warn: page.overdue > 0,
-        ),
-        ReportMetric(
-          label: '复核超时',
-          value: '${page.leadOverdue}',
-          unit: '份',
-          warn: page.leadOverdue > 0,
-        ),
+        overdue('overdue', '点评超时', page.overdue),
+        overdue('leadOverdue', '复核超时', page.leadOverdue),
       ],
     );
   }

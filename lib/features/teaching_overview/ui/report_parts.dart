@@ -68,6 +68,7 @@ class ReportMetric {
     this.unit = '',
     this.caption = '',
     this.warn = false,
+    this.onTap,
   });
 
   final String label;
@@ -75,6 +76,9 @@ class ReportMetric {
   final String unit;
   final String caption;
   final bool warn;
+
+  /// 点这个数筛出对应的明细（点评链里的超时数）。
+  final VoidCallback? onTap;
 }
 
 /// 几个数并排，中间竖线隔开。报表首屏的概况，数字不带颜色（超时除外）。
@@ -113,57 +117,63 @@ class _MetricBlock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = item.warn ? AppColors.warning : AppColors.ink;
-    return Semantics(
-      container: true,
-      label: [
-        item.label,
-        '${item.value}${item.unit}',
-        if (item.caption.isNotEmpty) item.caption,
-      ].join('，'),
-      excludeSemantics: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              if (item.warn) ...[
-                const ReportDot(color: AppColors.warning),
-                const SizedBox(width: AppSpace.s4),
-              ],
-              Flexible(
-                child: Text(
-                  item.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.caption12,
-                ),
-              ),
+    final label = [
+      item.label,
+      '${item.value}${item.unit}',
+      if (item.caption.isNotEmpty) item.caption,
+    ].join('，');
+    final block = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            if (item.warn) ...[
+              const ReportDot(color: AppColors.warning),
+              const SizedBox(width: AppSpace.s4),
             ],
-          ),
-          const SizedBox(height: AppSpace.s4),
-          Text.rich(
-            TextSpan(
-              text: item.value,
-              children: [
-                if (item.unit.isNotEmpty)
-                  TextSpan(text: ' ${item.unit}', style: AppText.caption12),
-              ],
-            ),
-            maxLines: 1,
-            style: AppText.number(size: size, color: color),
-          ),
-          if (item.caption.isNotEmpty) ...[
-            const SizedBox(height: AppSpace.s4),
-            Text(
-              item.caption,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.caption12,
+            Flexible(
+              child: Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.caption12,
+              ),
             ),
           ],
+        ),
+        const SizedBox(height: AppSpace.s4),
+        Text.rich(
+          TextSpan(
+            text: item.value,
+            children: [
+              if (item.unit.isNotEmpty)
+                TextSpan(text: ' ${item.unit}', style: AppText.caption12),
+            ],
+          ),
+          maxLines: 1,
+          style: AppText.number(size: size, color: color),
+        ),
+        if (item.caption.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s4),
+          Text(
+            item.caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption12,
+          ),
         ],
-      ),
+      ],
+    );
+    final onTap = item.onTap;
+    if (onTap != null) {
+      return AppPressable(onTap: onTap, semanticLabel: label, child: block);
+    }
+    return Semantics(
+      container: true,
+      label: label,
+      excludeSemantics: true,
+      child: block,
     );
   }
 }

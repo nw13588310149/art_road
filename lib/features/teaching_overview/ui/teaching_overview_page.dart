@@ -82,12 +82,20 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
         (args is TeachingRequest ? args : _request(TeachingReport.classes, ''));
   }
 
+  /// 点评链的超时筛选；改过之后取代入口带进来的筛选（连同指定的老师）。
+  String? _filter;
+
+  Map<String, String> get _chainFilter {
+    final filter = _filter;
+    if (filter != null) return {if (filter.isNotEmpty) 'filter': filter};
+    final parameter = _base!.parameter;
+    return parameter.isEmpty ? {} : Uri.splitQueryString(parameter);
+  }
+
   TeachingRequest get _current {
     final base = _base!;
     if (base.report != TeachingReport.reviewChain) return base;
-    final filter = base.parameter.isEmpty
-        ? <String, String>{}
-        : Uri.splitQueryString(base.parameter);
+    final filter = _chainFilter;
     return _request(
       base.report,
       base.campus,
@@ -157,10 +165,7 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
       }
     }
     if (report == TeachingReport.reviewChain) {
-      final filter = base.parameter.isEmpty
-          ? const <String, String>{}
-          : Uri.splitQueryString(base.parameter);
-      final only = switch (filter['filter']) {
+      final only = switch (_chainFilter['filter']) {
         'overdue' => '只看点评超时',
         'leadOverdue' => '只看复核超时',
         _ => '',
@@ -294,7 +299,14 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ReviewChainSummary(page: chain),
+                    ReviewChainSummary(
+                      page: chain,
+                      filter: _chainFilter['filter'] ?? '',
+                      onFilter: (filter) => setState(() {
+                        _filter = filter;
+                        _page = 1;
+                      }),
+                    ),
                     const ReportSectionGap(),
                   ],
                 ),

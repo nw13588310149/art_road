@@ -17,10 +17,13 @@ class _FakeRepo implements TeachingOverviewRepository {
   _FakeRepo(this.data);
 
   final Object data;
+  final requests = <TeachingRequest>[];
 
   @override
-  Future<ApiResponse> load(TeachingRequest request) async =>
-      ApiResponse(code: 0, msg: 'ok', data: data);
+  Future<ApiResponse> load(TeachingRequest request) async {
+    requests.add(request);
+    return ApiResponse(code: 0, msg: 'ok', data: data);
+  }
 
   @override
   Future<ApiResponse> artworkSync() async =>
@@ -213,39 +216,38 @@ void main() {
     );
   });
 
-  testWidgets('点评链概况、作品行和翻页', (tester) async {
+  testWidgets('点评链概况、作品行、翻页和点超时数筛选', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     final prefs = await SharedPreferences.getInstance();
     tester.view.physicalSize = const Size(1180, 820);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final repo = _FakeRepo({
+      'date': '',
+      'dates': ['2026-11-30', '2026-12-01'],
+      'total': 30,
+      'reviewed': 20,
+      'inReview': 2,
+      'done': 5,
+      'overdue': 1,
+      'leadOverdue': 0,
+      'current': 1,
+      'size': 24,
+      'records': [
+        {
+          'id': 'w1',
+          'title': '石膏头像写生',
+          'subject': '素描',
+          'studentName': '林小雨',
+          'overdue': true,
+        },
+      ],
+    });
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           appStorageProvider.overrideWithValue(AppStorage(prefs)),
-          teachingOverviewRepositoryProvider.overrideWithValue(
-            _FakeRepo({
-              'date': '',
-              'dates': ['2026-11-30', '2026-12-01'],
-              'total': 30,
-              'reviewed': 20,
-              'inReview': 2,
-              'done': 5,
-              'overdue': 1,
-              'leadOverdue': 0,
-              'current': 1,
-              'size': 24,
-              'records': [
-                {
-                  'id': 'w1',
-                  'title': '石膏头像写生',
-                  'subject': '素描',
-                  'studentName': '林小雨',
-                  'overdue': true,
-                },
-              ],
-            }),
-          ),
+          teachingOverviewRepositoryProvider.overrideWithValue(repo),
         ],
         child: MaterialApp(
           theme: AppTheme.light,
@@ -269,5 +271,20 @@ void main() {
     expect(find.text('点评超时'), findsWidgets);
     expect(find.textContaining('第 1 / 2 页'), findsOneWidget);
     expect(find.widgetWithText(AppPlainButton, '下一页'), findsOneWidget);
+
+    await tester.tap(find.text('点一下只看这些'));
+    await tester.pumpAndSettle();
+    expect(Uri.splitQueryString(repo.requests.last.parameter), {
+      'filter': 'overdue',
+      'current': '1',
+    });
+    expect(find.text('作品点评链'), findsOneWidget);
+    expect(find.textContaining('只看点评超时'), findsOneWidget);
+
+    await tester.tap(find.text('再点一下看全部'));
+    await tester.pumpAndSettle();
+    expect(Uri.splitQueryString(repo.requests.last.parameter), {
+      'current': '1',
+    });
   });
 }

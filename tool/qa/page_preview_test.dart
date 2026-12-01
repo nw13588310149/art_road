@@ -530,6 +530,12 @@ final _shots = <_Shot>[
     steps: ['作品点评链'],
   ),
   const _Shot(
+    'report-review-chain-overdue',
+    '/study',
+    roles: ['principal'],
+    steps: ['作品点评链', '点一下只看这些'],
+  ),
+  const _Shot(
     'report-teachers',
     '/study',
     roles: ['principal'],
