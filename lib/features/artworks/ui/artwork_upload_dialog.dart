@@ -11,8 +11,9 @@ import '../data/artwork_rules.dart';
 import '../state/student_artworks_controller.dart';
 import '../state/artwork_tasks_controller.dart';
 import 'artwork_photo_straighten_page.dart';
+import 'widgets/artwork_review_parts.dart';
 
-/// 学生上传作品弹窗；提交成功返回 true。
+/// 学生上传作品：右侧抽屉（长表单不用弹窗）；提交成功返回 true。
 ///
 /// [parentId] 非空时为改画重交，科目与责任老师沿用上一版。
 Future<bool?> showArtworkUploadDialog(
@@ -24,9 +25,8 @@ Future<bool?> showArtworkUploadDialog(
   String description = '',
   Map<String, String> practiceSource = const {},
 }) {
-  return showAppDialog<bool>(
+  return showAppDrawer<bool>(
     context: context,
-    barrierDismissible: false,
     builder: (_) => ArtworkUploadDialog(
       parentId: parentId,
       initialTitle: title,
@@ -306,16 +306,13 @@ class _ArtworkUploadDialogState extends ConsumerState<ArtworkUploadDialog> {
           _close();
         }
       },
-      child: AppDialog(
+      child: AppDrawer(
         title: widget.parentId.isEmpty ? '上传作品' : '改画重交',
-        message: '多位任课老师独立点评，全部完成后交给教学组长',
-        width: AppSize.dialogWide,
+        subtitle: '多位任课老师独立点评，全部完成后交给教学组长',
+        width: AppSize.drawerWide,
+        onClose: _close,
         actions: [
-          AppButton(
-            label: '取消',
-            variant: AppButtonVariant.secondary,
-            onTap: _submitting ? null : _close,
-          ),
+          AppPlainButton(label: '取消', onTap: _submitting ? null : _close),
           AppButton(
             label: _submitting ? '提交中' : '提交作品',
             loading: _submitting,
@@ -349,9 +346,34 @@ class _ArtworkUploadDialogState extends ConsumerState<ArtworkUploadDialog> {
       children: [
         _FieldLabel(
           label: '作品照片',
+          required: true,
           hint:
               '${_images.length}/${ArtworkRules.imageLimit} · JPG / PNG，单张不超过 20MB',
         ),
+        Wrap(
+          spacing: AppSpace.s12,
+          runSpacing: AppSpace.s12,
+          children: [
+            for (final (index, image) in _images.indexed)
+              _PickedThumb(
+                image: image,
+                index: index,
+                onTap: enabled ? () => _straighten(image) : null,
+                onRemove: enabled
+                    ? () => setState(() => _images.remove(image))
+                    : null,
+              ),
+            if (_images.length < ArtworkRules.imageLimit)
+              _AddImageTile(
+                loading: _picking,
+                onTap: enabled ? _pickImages : null,
+              ),
+          ],
+        ),
+        if (_images.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s8),
+          Text('点照片可以拉正歪斜、裁掉画纸外的背景', style: AppText.caption12),
+        ],
         if (taskState != null) ...[
           const SizedBox(height: AppSpace.s20),
           const _FieldLabel(label: '关联作品（可选）'),
@@ -379,10 +401,17 @@ class _ArtworkUploadDialogState extends ConsumerState<ArtworkUploadDialog> {
             }),
           ),
           if (taskState.errorMessage.isNotEmpty)
-            AppButton(
-              label: '重新加载作品',
-              variant: AppButtonVariant.text,
-              onTap: ref.read(artworkTasksControllerProvider.notifier).refresh,
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Transform.translate(
+                offset: const Offset(-AppSpace.s12, 0),
+                child: AppPlainButton(
+                  label: '重新加载作品',
+                  onTap: ref
+                      .read(artworkTasksControllerProvider.notifier)
+                      .refresh,
+                ),
+              ),
             ),
           if (selectedTask != null && selectedTask.requirement.isNotEmpty)
             Padding(
@@ -392,39 +421,17 @@ class _ArtworkUploadDialogState extends ConsumerState<ArtworkUploadDialog> {
           if (selectedTask != null && selectedTask.referenceWorkId.isNotEmpty)
             Align(
               alignment: Alignment.centerLeft,
-              child: AppButton(
-                label: '查看参考范画',
-                variant: AppButtonVariant.text,
-                onTap: () => Navigator.of(context).pushNamed(
-                  RoutePaths.gallery,
-                  arguments: {'workId': selectedTask.referenceWorkId},
+              child: Transform.translate(
+                offset: const Offset(-AppSpace.s12, 0),
+                child: AppPlainButton(
+                  label: '查看参考范画',
+                  onTap: () => Navigator.of(context).pushNamed(
+                    RoutePaths.gallery,
+                    arguments: {'workId': selectedTask.referenceWorkId},
+                  ),
                 ),
               ),
             ),
-        ],
-        Wrap(
-          spacing: AppSpace.s12,
-          runSpacing: AppSpace.s12,
-          children: [
-            for (final (index, image) in _images.indexed)
-              _PickedThumb(
-                image: image,
-                index: index,
-                onTap: enabled ? () => _straighten(image) : null,
-                onRemove: enabled
-                    ? () => setState(() => _images.remove(image))
-                    : null,
-              ),
-            if (_images.length < ArtworkRules.imageLimit)
-              _AddImageTile(
-                loading: _picking,
-                onTap: enabled ? _pickImages : null,
-              ),
-          ],
-        ),
-        if (_images.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s8),
-          Text('点照片可以拉正歪斜、裁掉画纸外的背景', style: AppText.caption12),
         ],
         const SizedBox(height: AppSpace.s20),
         AppInputField(
@@ -437,17 +444,28 @@ class _ArtworkUploadDialogState extends ConsumerState<ArtworkUploadDialog> {
           textInputAction: TextInputAction.next,
         ),
         const SizedBox(height: AppSpace.s20),
-        const _FieldLabel(label: '科目'),
-        AppSegmented<String>(
-          segments: [
-            for (final subject in _subjects)
-              AppSegment(value: subject, label: subject),
-          ],
-          value: _subject,
-          expand: true,
-          enabled: subjectEditable,
-          onChanged: (subject) => setState(() => _subject = subject),
-        ),
+        const AppFieldLabel('科目', required: true),
+        if (subjectEditable)
+          AppFilterBar<String>(
+            items: [
+              for (final subject in _subjects)
+                AppFilterItem(value: subject, label: subject),
+            ],
+            value: _subject,
+            onChanged: (subject) => setState(() => _subject = subject),
+          )
+        else
+          SizedBox(
+            height: 44,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                '${_resolvedSubject.isEmpty ? _subject : _resolvedSubject}'
+                '${widget.parentId.isEmpty ? '（跟随关联作品）' : '（沿用上一版）'}',
+                style: AppText.body14,
+              ),
+            ),
+          ),
         if (_subject == _otherSubject) ...[
           const SizedBox(height: AppSpace.s12),
           AppInputField(
@@ -458,27 +476,31 @@ class _ArtworkUploadDialogState extends ConsumerState<ArtworkUploadDialog> {
           ),
         ],
         const SizedBox(height: AppSpace.s20),
-        const _FieldLabel(label: '绘画日期'),
+        const AppFieldLabel('绘画日期', required: true),
         _DateField(date: _date, onTap: enabled ? _pickDate : null),
         const SizedBox(height: AppSpace.s20),
         if (widget.parentId.isEmpty) ...[
-          Text('共同点评老师（可多选）', style: AppText.body14Strong),
-          const SizedBox(height: 8),
+          const AppFieldLabel('共同点评老师（可多选）'),
           ref
               .watch(artworkReviewTeachersProvider)
               .when(
                 loading: () => const AppLoadingIndicator(),
-                error: (_, _) => AppButton(
-                  label: '重新加载老师',
-                  variant: AppButtonVariant.text,
-                  onTap: () => ref.invalidate(artworkReviewTeachersProvider),
+                error: (_, _) => Align(
+                  alignment: Alignment.centerLeft,
+                  child: Transform.translate(
+                    offset: const Offset(-AppSpace.s12, 0),
+                    child: AppPlainButton(
+                      label: '重新加载老师',
+                      onTap: () =>
+                          ref.invalidate(artworkReviewTeachersProvider),
+                    ),
+                  ),
                 ),
                 data: (teachers) => Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: AppSpace.s4,
                   children: [
                     for (final teacher in teachers)
-                      AppChip(
+                      ArtworkChoicePill(
                         label: teacher.teacherName,
                         selected: _teacherIds.contains(teacher.teacherId),
                         onTap: () => setState(() {
@@ -490,9 +512,8 @@ class _ArtworkUploadDialogState extends ConsumerState<ArtworkUploadDialog> {
                   ],
                 ),
               ),
-          const SizedBox(height: 8),
           Text('科目责任老师自动加入，每位老师分别评分与点评。', style: AppText.caption12),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpace.s20),
         ],
         AppInputField(
           controller: _description,
@@ -515,19 +536,36 @@ class _ArtworkUploadDialogState extends ConsumerState<ArtworkUploadDialog> {
   }
 }
 
+/// 字段名后面跟一句说明（张数、格式）：名称和 `AppFieldLabel` 一样。
 class _FieldLabel extends StatelessWidget {
-  const _FieldLabel({required this.label, this.hint = ''});
+  const _FieldLabel({
+    required this.label,
+    this.hint = '',
+    this.required = false,
+  });
 
   final String label;
   final String hint;
+  final bool required;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: AppFieldLabel.gap),
       child: Row(
         children: [
-          Text(label, style: AppText.body14),
+          Text.rich(
+            TextSpan(
+              children: [
+                if (required)
+                  TextSpan(
+                    text: '* ',
+                    style: AppText.body14.copyWith(color: AppColors.danger),
+                  ),
+                TextSpan(text: label, style: AppText.body14),
+              ],
+            ),
+          ),
           if (hint.isNotEmpty) ...[
             const SizedBox(width: AppSpace.s8),
             Expanded(
@@ -579,7 +617,7 @@ class _PickedThumb extends StatelessWidget {
                   cacheWidth: 240,
                   gaplessPlayback: true,
                   errorBuilder: (_, _, _) => const ColoredBox(
-                    color: AppColors.surfaceSubtle,
+                    color: AppColors.canvas,
                     child: Icon(
                       Icons.broken_image_outlined,
                       color: AppColors.textPlaceholder,
@@ -633,9 +671,9 @@ class _AddImageTile extends StatelessWidget {
         width: 92,
         height: 92,
         decoration: BoxDecoration(
-          color: AppColors.brandWash,
+          color: AppColors.canvas,
           borderRadius: AppRadius.br8,
-          border: Border.all(color: AppColors.brandTint),
+          border: Border.all(color: AppColors.line),
         ),
         child: loading
             ? const Center(child: AppLoadingIndicator(size: 24))
@@ -645,13 +683,13 @@ class _AddImageTile extends StatelessWidget {
                   const Icon(
                     Icons.add_photo_alternate_outlined,
                     size: 24,
-                    color: AppColors.brand,
+                    color: AppColors.ink,
                   ),
                   const SizedBox(height: AppSpace.s4),
                   Text(
                     '添加照片',
                     style: AppText.caption12.copyWith(
-                      color: AppColors.brandDeep,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ],
