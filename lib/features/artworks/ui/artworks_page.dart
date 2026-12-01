@@ -56,7 +56,7 @@ class _ArtworksPageState extends ConsumerState<ArtworksPage> {
         ? role
         : storage.isDemoSession
         ? DemoAccounts.fromToken(storage.token).roleKey
-        : '';
+        : storage.role;
     if (resolvedRole.isEmpty) {
       return Center(
         child: TextButton(

@@ -58,6 +58,15 @@ class ShellController extends StateNotifier<ShellState> {
   Future<void>? _userAndSchoolInFlight;
   String? _userAndSchoolSession;
 
+  /// myInfo 失败后的快速重试间隔；用完后交给 30 秒轮询和网络恢复时的刷新。
+  static const identityRetryDelays = <Duration>[
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+  ];
+  Timer? _identityRetryTimer;
+  int _identityRetryAttempt = 0;
+
   /// 轮询回包和当前一致时不通知监听者，外壳和各页面不随 30 秒轮询重建。
   @override
   bool updateShouldNotify(ShellState old, ShellState current) =>
@@ -77,12 +86,16 @@ class ShellController extends StateNotifier<ShellState> {
     state = state.copyWith(showFloatingMenu: false);
   }
 
-  Future<void> logout() async {
+  /// [notifyServer] 为 false 时只清本地会话：后端已作废令牌（如改密成功），
+  /// 再调退出接口只会回 401，触发全局「账号未登录」提示。
+  Future<void> logout({bool notifyServer = true}) async {
     final session = _storage.token;
-    try {
-      await _repository.logout();
-    } catch (_) {
-      // 网络失败时仍必须清本地会话，否则顶栏退出无法回到登录页。
+    if (notifyServer) {
+      try {
+        await _repository.logout();
+      } catch (_) {
+        // 网络失败时仍必须清本地会话，否则顶栏退出无法回到登录页。
+      }
     }
     if (!mounted || _storage.token != session) return;
     // 主动断开全局 WS（不再自动重连），并在下次登录成功后由 AuthController
@@ -102,13 +115,17 @@ class ShellController extends StateNotifier<ShellState> {
     // 销毁「绑定学校」轮询单例，下次重新登录时由 ShellScaffold 重新观察
     // 时再创建一个全新实例（带新 token），避免旧 session 的轮询线程或
     // 已经为 true 的 hasSchool 把新账号挡在外面。
-    _ref.invalidate(schoolBindingControllerProvider);
+    // 走容器作废：这几个 provider 监听外壳，经外壳自己的 ref 作废在调试
+    // 构建里会被判成循环依赖而抛错，退出就停在清 token 之前。
+    final container = _ref.container;
+    container.invalidate(schoolBindingControllerProvider);
     // 智慧校园身份/子页状态常驻内存，登出时必须销毁，避免下一账号
     // 继承上一账号的 availableRoles / selectedRole / mainView。
-    _ref.invalidate(smartCampusControllerProvider);
+    container.invalidate(smartCampusControllerProvider);
     // AI 助手历史会话同样常驻内存，登出时必须销毁，避免切换账号后
     // 左侧仍展示上一账号的缓存列表。
-    _ref.invalidate(aiChatControllerProvider);
+    container.invalidate(aiChatControllerProvider);
+    _cancelIdentityRetry();
     pausePolling();
     await _storage.clearToken();
   }
@@ -141,6 +158,7 @@ class ShellController extends StateNotifier<ShellState> {
     if (_pollingPaused || _storage.token.isEmpty) return;
     _ensurePollingTimersStarted();
     unawaited(refreshNoticeData());
+    if (authenticatedUserId.isEmpty) unawaited(refreshUserAndSchool());
   }
 
   Future<void> markAllNoticeRead() async {
@@ -252,6 +270,12 @@ class ShellController extends StateNotifier<ShellState> {
     if (!mounted || _storage.token != session) return;
     final myInfoResponse = responses[0];
     final schoolResponse = responses[1];
+
+    if (myInfoResponse.code == 0) {
+      _cancelIdentityRetry();
+    } else if (authenticatedUserId.isEmpty) {
+      _scheduleIdentityRetry(session);
+    }
 
     if (myInfoResponse.code == 0) {
       _profileSession = session;
@@ -422,9 +446,31 @@ class ShellController extends StateNotifier<ShellState> {
     unawaited(_storage.saveNickname(nickname));
   }
 
+  /// 本会话还没拿到身份时按 [identityRetryDelays] 自动再取一次 myInfo，
+  /// 依赖身份的页面（作品、学情）不用等人点「重试」。
+  void _scheduleIdentityRetry(String session) {
+    if (_identityRetryTimer != null ||
+        _identityRetryAttempt >= identityRetryDelays.length) {
+      return;
+    }
+    final delay = identityRetryDelays[_identityRetryAttempt++];
+    _identityRetryTimer = Timer(delay, () {
+      _identityRetryTimer = null;
+      if (!mounted || _pollingPaused || _storage.token != session) return;
+      unawaited(refreshUserAndSchool());
+    });
+  }
+
+  void _cancelIdentityRetry() {
+    _identityRetryTimer?.cancel();
+    _identityRetryTimer = null;
+    _identityRetryAttempt = 0;
+  }
+
   @override
   void dispose() {
     _stopPollingTimers();
+    _cancelIdentityRetry();
     super.dispose();
   }
 

@@ -11,6 +11,8 @@ import '../../shell/state/shell_controller.dart';
 import '../data/personal_center_repository.dart';
 import 'personal_center_state.dart';
 
+const passwordChangedReloginMessage = '密码已修改，请重新登录';
+
 final personalCenterControllerProvider =
     StateNotifierProvider.autoDispose<
       PersonalCenterController,
@@ -282,6 +284,9 @@ class PersonalCenterController extends StateNotifier<PersonalCenterState> {
   }
 
   /// 修改密码，成功返回 null，失败返回错误信息。
+  ///
+  /// 后端改密成功后会作废这个账号的全部令牌（回包 `relogin: true`），
+  /// 所以成功后一律清掉本地会话，由页面回到登录页重新登录。
   Future<String?> changePassword({
     required String oldPassword,
     required String newPassword,
@@ -293,6 +298,8 @@ class PersonalCenterController extends StateNotifier<PersonalCenterState> {
     if (r.code != 0) {
       return r.displayMsg;
     }
+    final shell = _ref.read(shellControllerProvider.notifier);
+    await shell.logout(notifyServer: false);
     return null;
   }
 }

@@ -37,7 +37,9 @@ class _StudyCenterPageState extends ConsumerState<StudyCenterPage> {
     final storage = ref.read(appStorageProvider);
     final resolvedRole = role.trim().isNotEmpty
         ? role
-        : storage.isDemoSession ? DemoAccounts.fromToken(storage.token).roleKey : '';
+        : storage.isDemoSession
+        ? DemoAccounts.fromToken(storage.token).roleKey
+        : storage.role;
     if (resolvedRole.isEmpty) {
       return Center(child: TextButton(
         onPressed: ref.read(shellControllerProvider.notifier).refreshUserAndSchool,

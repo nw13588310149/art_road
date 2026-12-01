@@ -3,6 +3,7 @@ import 'package:the_road_of_art_flutter/core/widgets/app_loading_indicator.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/router/app_navigator.dart';
 import '../../../app/router/route_paths.dart';
 import '../../../core/constants/app_assets.dart';
 import '../../../core/widgets/app_date_time_pickers.dart';
@@ -1205,14 +1206,18 @@ class _PasswordEditDialogState extends State<_PasswordEditDialog> {
       oldPassword: oldPwd,
       newPassword: newPwd,
     );
-    if (!mounted) return;
-    setState(() => _submitting = false);
-    if (err != null) {
-      _toast(context, err);
+    if (err == null) {
+      // 本地会话已清掉，页面栈随账号重建并停在登录页；旧栈还在时自己清栈。
+      rootNavigatorKey.currentState?.pushNamedAndRemoveUntil(
+        RoutePaths.login,
+        (route) => false,
+      );
+      _toastOnLoginPage(passwordChangedReloginMessage);
       return;
     }
-    Navigator.of(context).pop();
-    _toast(context, '修改成功');
+    if (!mounted) return;
+    setState(() => _submitting = false);
+    _toast(context, err);
   }
 
   @override
@@ -1271,4 +1276,18 @@ class _PasswordEditDialogState extends State<_PasswordEditDialog> {
 void _toast(BuildContext context, String message) {
   if (!context.mounted) return;
   AppToast.show(context, message);
+}
+
+/// 退出登录后根导航会换新，等登录页挂上再提示（提示放在旧页面上会随之销毁）。
+void _toastOnLoginPage(String message, [int attempt = 0]) {
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final context = rootNavigatorKey.currentContext;
+    if (context == null ||
+        !context.mounted ||
+        Overlay.maybeOf(context, rootOverlay: true) == null) {
+      if (attempt < 5) _toastOnLoginPage(message, attempt + 1);
+      return;
+    }
+    AppToast.show(context, message);
+  });
 }
