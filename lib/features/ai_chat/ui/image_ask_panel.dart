@@ -10,6 +10,7 @@ import '../../../core/widgets/image_ask_layer.dart';
 import '../../../core/widgets/image_viewer_page.dart';
 import '../../wallet/ui/wallet_drawer.dart';
 import '../data/image_ask_models.dart';
+import '../state/ai_voice_input_state.dart';
 import '../state/image_ask_controller.dart';
 import 'ai_chat_page.dart';
 import 'widgets/ai_voice_input_button.dart';
@@ -548,13 +549,22 @@ class _Composer extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpace.s8),
-          AiVoiceInputButton(
-            enabled: !sending,
-            size: AppSize.iconButton,
-            borderRadius: 12,
-            onText: onVoiceText,
+          Consumer(
+            builder: (context, ref, _) {
+              if (ref.watch(aiVoiceInputClosedProvider)) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(right: AppSpace.s8),
+                child: AiVoiceInputButton(
+                  enabled: !sending,
+                  size: AppSize.iconButton,
+                  borderRadius: 12,
+                  onText: onVoiceText,
+                ),
+              );
+            },
           ),
-          const SizedBox(width: AppSpace.s8),
           AppIconButton(
             icon: Icons.arrow_upward_rounded,
             semanticLabel: '发送',

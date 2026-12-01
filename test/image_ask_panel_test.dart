@@ -18,6 +18,7 @@ import 'package:the_road_of_art_flutter/features/ai_chat/data/ai_chat_repository
 import 'package:the_road_of_art_flutter/features/ai_chat/data/ai_chat_socket_service.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/data/image_ask_models.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/state/ai_chat_socket_dispatcher.dart';
+import 'package:the_road_of_art_flutter/features/ai_chat/state/ai_voice_input_state.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/state/image_ask_controller.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/ui/ai_chat_page.dart';
 import 'package:the_road_of_art_flutter/features/ai_chat/ui/image_ask_panel.dart';
@@ -640,6 +641,87 @@ void main() {
     expect(find.text('语音不清楚，请靠近麦克风再试'), findsOneWidget);
     await tester.pump(const Duration(seconds: 3));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('按住说话：识别服务临时 503 只提示；503「语音输入暂未开通」后本次登录隐藏入口', (tester) async {
+    final repo = _FakeAskAiChatRepository();
+    final dispatcher = AiChatSocketDispatcher();
+    final container = await _pumpHarness(
+      tester,
+      repo: repo,
+      dispatcher: dispatcher,
+    );
+
+    unawaited(
+      showImageAskPanel(
+        rootNavigatorKey.currentContext!,
+        ImageAskRequest(src: 'http://127.0.0.1/a/sketch.jpg'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> holdAndRelease() async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(AiVoiceInputButton)),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 1200));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    repo.onTranscribe = (_) async => throw const AiChatRepositoryException(
+      '语音识别暂时不可用，请先用文字输入',
+      code: 503,
+    );
+    await holdAndRelease();
+    expect(find.text('语音识别暂时不可用，请先用文字输入'), findsOneWidget);
+    expect(find.bySemanticsLabel('按住说话'), findsOneWidget);
+    expect(container.read(aiVoiceInputClosedProvider), isFalse);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+
+    repo.onTranscribe = (_) async =>
+        throw const AiChatRepositoryException('语音输入暂未开通', code: 503);
+    await holdAndRelease();
+    expect(find.text('语音输入暂未开通'), findsOneWidget);
+    expect(container.read(aiVoiceInputClosedProvider), isTrue);
+    expect(find.bySemanticsLabel('按住说话'), findsNothing);
+    expect(find.bySemanticsLabel('发送'), findsOneWidget);
+    expect(repo.transcribePaths, hasLength(2));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('小美同学主页面：语音输入已关闭时输入栏不显示按住说话，其它按钮照旧', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(1180, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStorageProvider.overrideWithValue(AppStorage(prefs)),
+          aiChatRepositoryProvider.overrideWithValue(_FakeAskAiChatRepository()),
+          aiChatSocketDispatcherProvider.overrideWithValue(
+            AiChatSocketDispatcher(),
+          ),
+          walletRepositoryProvider.overrideWithValue(_FakeWalletRepository()),
+          aiVoiceInputClosedProvider.overrideWith((ref) => true),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: AiChatPage()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('按住说话'), findsNothing);
+    expect(find.bySemanticsLabel('添加附件'), findsOneWidget);
+    expect(find.bySemanticsLabel('发送'), findsOneWidget);
   });
 
   testWidgets('小美同学主页面：传入 sessionId 自动选中该会话并加载历史消息，输入区包含语音按钮', (tester) async {

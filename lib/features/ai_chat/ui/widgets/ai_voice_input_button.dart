@@ -8,6 +8,7 @@ import '../../../../core/ui/ui.dart';
 import '../../../artworks/ui/widgets/voice_record_overlay.dart';
 import '../../../artworks/ui/widgets/voice_record_session.dart';
 import '../../data/ai_chat_repository.dart';
+import '../../state/ai_voice_input_state.dart';
 
 /// 小美同学共用的语音转文字按钮；转写完成后只回填文字，不自动发送。
 class AiVoiceInputButton extends ConsumerStatefulWidget {
@@ -117,6 +118,9 @@ class _AiVoiceInputButtonState extends ConsumerState<AiVoiceInputButton> {
             ? error.message
             : '语音转写失败，请稍后重试';
         AppToast.showError(context, message);
+        if (error is AiChatRepositoryException && error.voiceInputClosed) {
+          ref.read(aiVoiceInputClosedProvider.notifier).state = true;
+        }
       }
     } finally {
       if (mounted) {
@@ -127,6 +131,9 @@ class _AiVoiceInputButtonState extends ConsumerState<AiVoiceInputButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (ref.watch(aiVoiceInputClosedProvider)) {
+      return const SizedBox.shrink();
+    }
     final busy = _busy;
     final canInteract = widget.enabled && !busy;
     return Semantics(
