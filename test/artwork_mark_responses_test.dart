@@ -472,7 +472,7 @@ void main() {
         ),
         account: DemoAccounts.teacher,
       );
-      await tester.tap(find.widgetWithText(AppButton, '定点点评'));
+      await tester.tap(find.widgetWithText(AppPlainButton, '定点点评'));
       await _settle(tester);
       expect(find.text('3 处 · 1 处没看懂'), findsOneWidget);
       expect(find.text('学生：没看懂'), findsOneWidget);

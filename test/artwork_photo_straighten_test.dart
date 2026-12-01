@@ -121,6 +121,8 @@ void main() {
     );
     await tester.tap(find.text('打开上传'));
     await _wait(tester, () => find.text('添加照片').evaluate().isNotEmpty);
+    // 上传表单是从右侧滑入的抽屉，等它停稳再点。
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('点照片可以拉正'), findsNothing);
 
     await tester.tap(find.text('添加照片'));

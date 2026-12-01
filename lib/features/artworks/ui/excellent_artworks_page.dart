@@ -9,8 +9,9 @@ import '../../../core/widgets/app_refresh_indicator.dart';
 import '../data/artwork_models.dart';
 import '../data/artwork_rules.dart';
 import '../state/excellent_artworks_controller.dart';
+import 'widgets/artwork_page_parts.dart';
 
-/// 优秀作品墙：最小可用列表，后续按原版样式精修。
+/// 优秀作品墙：校长推优的全校优秀作品，按科目筛选，点开看只读的作品详情。
 class ExcellentArtworksPage extends ConsumerStatefulWidget {
   const ExcellentArtworksPage({super.key});
 
@@ -51,155 +52,118 @@ class _ExcellentArtworksPageState extends ConsumerState<ExcellentArtworksPage> {
     super.dispose();
   }
 
+  void _open(ArtworkSummary item) {
+    Navigator.of(context).pushNamed(
+      RoutePaths.artworks,
+      arguments: <String, dynamic>{'artworkId': item.id, 'readOnly': true},
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = excellentArtworksControllerProvider(_campusId);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppPageHeader(
-          title: '优秀作品墙',
-          subtitle: '校长推优的全校优秀作品',
-          onBack: () => Navigator.of(context).maybePop(),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpace.page,
-            AppSpace.s8,
-            AppSpace.page,
-            AppSpace.s8,
-          ),
-          child: Wrap(
-            spacing: AppSpace.s8,
-            children: [
-              for (final subject in const ['', '素描', '色彩', '速写'])
-                AppChip(
-                  label: subject.isEmpty ? '全部' : subject,
-                  selected: state.subject == subject,
-                  onTap: () => unawaited(controller.setSubject(subject)),
-                ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: state.loading && state.items.isEmpty
-              ? const Center(child: AppLoadingIndicator(size: 36))
-              : state.errorMessage.isNotEmpty && state.items.isEmpty
-              ? AppErrorState(
-                  title: '优秀作品墙加载失败',
-                  description: state.errorMessage,
-                  onRetry: controller.refresh,
-                )
-              : AppRefreshIndicator(
-                  onRefresh: controller.refresh,
-                  child: state.items.isEmpty
-                      ? ListView(
-                          children: const [
-                            SizedBox(height: 120),
-                            AppEmptyState(
-                              icon: Icons.star_outline_rounded,
-                              title: '还没有优秀作品',
-                              description: '校长推优后会出现在这里',
-                            ),
-                          ],
-                        )
-                      : GridView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpace.page,
-                            0,
-                            AppSpace.page,
-                            AppSpace.s24,
-                          ),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                                crossAxisCount: 4,
-                                crossAxisSpacing: 16,
-                                mainAxisSpacing: 16,
-                                childAspectRatio: 220 / 240,
-                              ),
-                          itemCount: state.items.length,
-                          itemBuilder: (context, index) {
-                            final item = state.items[index];
-                            return _ExcellentCard(
-                              item: item,
-                              onTap: () => Navigator.of(context).pushNamed(
-                                RoutePaths.artworks,
-                                arguments: <String, dynamic>{
-                                  'artworkId': item.id,
-                                  'readOnly': true,
-                                },
-                              ),
-                            );
-                          },
-                        ),
-                ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ExcellentCard extends StatelessWidget {
-  const _ExcellentCard({required this.item, required this.onTap});
-
-  final ArtworkSummary item;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppPressable(
-      onTap: onTap,
-      semanticLabel: '${item.title}，${item.studentName}',
-      child: AppCard(
-        color: const Color(0xFFF5F6FA),
-        bordered: false,
-        padding: EdgeInsets.zero,
-        child: Column(
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    return AppRefreshIndicator(
+      onRefresh: controller.refresh,
+      child: AppPageBody(
+        controller: _scrollController,
+        builder: (context, wide) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(12),
-                ),
-                child: item.coverUrl.isEmpty
-                    ? const ColoredBox(color: AppColors.surfaceSubtle)
-                    : AppImage(src: item.coverUrl, fit: BoxFit.cover),
-              ),
+            AppTitleBar(
+              title: '优秀作品墙',
+              caption: '校长推优的全校优秀作品',
+              onBack: canPop ? () => Navigator.of(context).maybePop() : null,
             ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpace.s12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.body13.copyWith(fontWeight: FontWeight.w500),
+            const SizedBox(height: AppSpace.s12),
+            AppFilterBar<String>(
+              items: [
+                for (final subject in const ['', '素描', '色彩', '速写'])
+                  AppFilterItem(
+                    value: subject,
+                    label: subject.isEmpty ? '全部' : subject,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    [
-                      item.studentName,
-                      item.className,
-                      item.subject,
-                      if (item.finalScore != null)
-                        '${ArtworkRules.displayScore(item.finalScore)} 分',
-                    ].where((part) => part.isNotEmpty).join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.caption12,
-                  ),
-                ],
-              ),
+              ],
+              value: state.subject,
+              onChanged: (subject) => unawaited(controller.setSubject(subject)),
             ),
+            const SizedBox(height: AppSpace.s24),
+            _buildWall(state, controller, wide),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildWall(
+    ExcellentArtworksState state,
+    ExcellentArtworksController controller,
+    bool wide,
+  ) {
+    final columns = wide ? 4 : 3;
+    final gap = AppPageBody.tileGap(wide);
+    if (state.loading && state.items.isEmpty) {
+      return AppTileGrid(
+        columns: columns,
+        gap: gap,
+        children: [
+          for (var i = 0; i < columns; i++)
+            const AspectRatio(
+              aspectRatio: 1,
+              child: AppSkeleton(height: double.infinity, radius: 6),
+            ),
+        ],
+      );
+    }
+    if (state.errorMessage.isNotEmpty && state.items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 48),
+        child: AppErrorState(
+          title: '优秀作品墙加载失败',
+          description: state.errorMessage,
+          onRetry: controller.refresh,
+        ),
+      );
+    }
+    if (state.items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 40, bottom: 24),
+        child: AppEmptyState(
+          icon: Icons.star_outline_rounded,
+          title: state.subject.isEmpty ? '还没有优秀作品' : '还没有${state.subject}的优秀作品',
+          description: state.subject.isEmpty ? '校长推优后会出现在这里' : '换个科目看看',
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppTileGrid(
+          columns: columns,
+          gap: gap,
+          children: [
+            for (final item in state.items)
+              AppImageTile(
+                image: ArtworkThumb(url: item.coverUrl),
+                title: item.title,
+                meta: <String>[
+                  if (item.finalScore != null)
+                    '${ArtworkRules.displayScore(item.finalScore)} 分',
+                  item.studentName,
+                  item.className,
+                ].where((part) => part.isNotEmpty).join(' · '),
+                onTap: () => _open(item),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.s24),
+        if (state.loadingMore)
+          const Center(child: AppLoadingIndicator(size: 30))
+        else if (!state.hasMore)
+          Text('已显示全部 ${state.items.length} 幅', style: AppText.caption12),
+      ],
     );
   }
 }

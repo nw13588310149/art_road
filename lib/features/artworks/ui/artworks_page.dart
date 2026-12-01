@@ -54,12 +54,18 @@ class _ArtworksPageState extends ConsumerState<ArtworksPage> {
     final storage = ref.read(appStorageProvider);
     final resolvedRole = role.trim().isNotEmpty
         ? role
-        : storage.isDemoSession ? DemoAccounts.fromToken(storage.token).roleKey : '';
+        : storage.isDemoSession
+        ? DemoAccounts.fromToken(storage.token).roleKey
+        : '';
     if (resolvedRole.isEmpty) {
-      return Center(child: TextButton(
-        onPressed: ref.read(shellControllerProvider.notifier).refreshUserAndSchool,
-        child: const Text('正在确认账号身份，点击可重试'),
-      ));
+      return Center(
+        child: TextButton(
+          onPressed: ref
+              .read(shellControllerProvider.notifier)
+              .refreshUserAndSchool,
+          child: const Text('正在确认账号身份，点击可重试'),
+        ),
+      );
     }
     return isStaffRole(resolvedRole)
         ? TeacherArtworksView(

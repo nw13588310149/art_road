@@ -240,12 +240,16 @@ void _pageTests() {
     expect(find.textContaining('得分最高科目'), findsOneWidget);
     expect(find.textContaining('最佳'), findsNothing);
     expect(find.text('看范画'), findsNothing);
+    await tester.ensureVisible(find.text('查看练习建议'));
+    await _settle(tester);
     await tester.tap(find.text('查看练习建议'));
     await _settle(tester);
     expect(find.text('看范画'), findsWidgets);
     await tester.tap(find.text('收起练习建议'));
     await _settle(tester);
 
+    await tester.ensureVisible(find.text('上传作品').first);
+    await _settle(tester);
     await tester.tap(find.text('上传作品').first);
     await _settle(tester);
     expect(find.text('提交作品'), findsOneWidget);
@@ -280,8 +284,8 @@ void _pageTests() {
       const TeacherArtworksView(),
       account: DemoAccounts.teacher,
     );
-    expect(find.text('作品点评'), findsNothing);
-    expect(find.text('待点评'), findsWidgets);
+    expect(find.text('作品点评'), findsOneWidget);
+    expect(find.textContaining('待点评'), findsWidgets);
 
     await tester.tap(find.text('点评标签'));
     await _settle(tester);

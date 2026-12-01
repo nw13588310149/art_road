@@ -189,7 +189,10 @@ class _ArtworkComparePageState extends State<ArtworkComparePage> {
                   backLabel: '关闭对比',
                   actions: [
                     AppCompareModeTabs(controller: _compare),
-                    const SizedBox(height: 20, child: AppRule.vertical(gap: 33)),
+                    const SizedBox(
+                      height: 20,
+                      child: AppRule.vertical(gap: 33),
+                    ),
                     AppViewTabs<bool>(
                       items: const [
                         AppViewTab(value: false, label: '彩色'),

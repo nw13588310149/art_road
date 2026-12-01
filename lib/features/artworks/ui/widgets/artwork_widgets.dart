@@ -4,32 +4,6 @@ import '../../../../core/ui/ui.dart';
 import '../../data/artwork_models.dart';
 import '../../data/artwork_rules.dart';
 
-/// 点评状态：待点评（提醒色）/ 已点评（成功色），浅底深字。
-class ArtworkStatusTag extends StatelessWidget {
-  const ArtworkStatusTag({required this.done, super.key});
-
-  final bool done;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppTag(
-      label: done ? '已点评' : '待点评',
-      tone: done ? AppTone.success : AppTone.warning,
-    );
-  }
-}
-
-/// 科目标签：三科用科目色，自定义科目用品牌紫。
-class ArtworkSubjectTag extends StatelessWidget {
-  const ArtworkSubjectTag({required this.subject, super.key});
-
-  final String subject;
-
-  @override
-  Widget build(BuildContext context) =>
-      AppTag.subject(subject.isEmpty ? '作品' : subject);
-}
-
 /// 只读点评标签：问题用提醒色、亮点用成功色，可带次数与解释。
 class ArtworkReviewTag extends StatelessWidget {
   const ArtworkReviewTag({
@@ -108,18 +82,7 @@ class ArtworkScore extends StatelessWidget {
   }
 }
 
-/// 封面上的张数角标。
-class ArtworkImageCountTag extends StatelessWidget {
-  const ArtworkImageCountTag({required this.count, super.key});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) =>
-      AppTag(label: '$count 张', icon: Icons.photo_library_outlined);
-}
-
-/// 作品缩略图条，选中项品牌紫描边，切换立即生效。
+/// 作品缩略图条，选中项 2 像素墨色描边，切换立即生效。
 class ArtworkThumbnailStrip extends StatelessWidget {
   const ArtworkThumbnailStrip({
     required this.images,
@@ -154,7 +117,7 @@ class ArtworkThumbnailStrip extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: AppRadius.br8,
                 border: Border.all(
-                  color: selected ? AppColors.brand : AppColors.lineSoft,
+                  color: selected ? AppColors.ink : AppColors.lineSoft,
                   width: 2,
                 ),
               ),
@@ -170,7 +133,7 @@ class ArtworkThumbnailStrip extends StatelessWidget {
   }
 }
 
-/// 一位老师的点评：头像、时间、分数、标签、评语。
+/// 一位老师的点评：姓名、时间、分数、标签、评语。不包卡片，几位老师之间用细线隔开。
 class ArtworkReviewCard extends StatelessWidget {
   const ArtworkReviewCard({required this.review, super.key});
 
@@ -181,17 +144,22 @@ class ArtworkReviewCard extends StatelessWidget {
     final time = review.reviewedTime.isEmpty
         ? ''
         : ArtworkRules.shortTime(review.reviewedTime);
-    return AppCard(
-      color: AppColors.surfaceSubtle,
-      bordered: false,
-      padding: const EdgeInsets.all(AppSpace.s12),
+    final problems = [
+      for (final tag in review.tags)
+        if (!ArtworkRules.isHighlightTag(tag.color)) tag.name,
+    ];
+    final highlights = [
+      for (final tag in review.tags)
+        if (ArtworkRules.isHighlightTag(tag.color)) tag.name,
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.s12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AppAvatar(name: review.teacherName, size: 32),
-              const SizedBox(width: AppSpace.s8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -208,23 +176,20 @@ class ArtworkReviewCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpace.s8),
-              ArtworkScore(score: review.score, maxScore: review.maxScore),
+              ArtworkScore(
+                score: review.score,
+                maxScore: review.maxScore,
+                size: 16,
+              ),
             ],
           ),
-          if (review.tags.isNotEmpty) ...[
+          if (problems.isNotEmpty) ...[
             const SizedBox(height: AppSpace.s8),
-            Wrap(
-              spacing: AppSpace.s8,
-              runSpacing: AppSpace.s8,
-              children: [
-                for (final tag in review.tags)
-                  ArtworkReviewTag(
-                    name: tag.name,
-                    color: tag.color,
-                    tooltip: tag.explanation,
-                  ),
-              ],
-            ),
+            _TagLine(label: '问题', names: problems, tags: review.tags),
+          ],
+          if (highlights.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s4),
+            _TagLine(label: '亮点', names: highlights, tags: review.tags),
           ],
           if (review.content.isNotEmpty) ...[
             const SizedBox(height: AppSpace.s8),
@@ -258,6 +223,45 @@ class ArtworkReviewCard extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// 一组点评标签写成一行字：「问题  明暗层次弱、环境色不足」。点一下看标签的解释。
+class _TagLine extends StatelessWidget {
+  const _TagLine({
+    required this.label,
+    required this.names,
+    required this.tags,
+  });
+
+  final String label;
+  final List<String> names;
+  final List<ArtworkTag> tags;
+
+  @override
+  Widget build(BuildContext context) {
+    final explanations = [
+      for (final tag in tags)
+        if (names.contains(tag.name) && tag.explanation.isNotEmpty)
+          '${tag.name}：${tag.explanation}',
+    ];
+    final line = Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '$label  ', style: AppText.caption12),
+          TextSpan(text: names.join('、'), style: AppText.body13),
+        ],
+      ),
+    );
+    if (explanations.isEmpty) {
+      return line;
+    }
+    return Tooltip(
+      message: explanations.join('\n'),
+      triggerMode: TooltipTriggerMode.tap,
+      preferBelow: false,
+      child: line,
     );
   }
 }

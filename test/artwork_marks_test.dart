@@ -441,7 +441,7 @@ void main() {
         ),
         account: DemoAccounts.teacher,
       );
-      await tester.tap(find.widgetWithText(AppButton, '定点点评'));
+      await tester.tap(find.widgetWithText(AppPlainButton, '定点点评'));
       await _settle(tester);
       expect(find.byType(ArtworkMarkEditorPanel), findsOneWidget);
 
@@ -469,12 +469,12 @@ void main() {
       await tester.drag(pin, const Offset(40, 0));
       await _settle(tester);
 
-      await tester.tap(find.widgetWithText(AppButton, '完成'));
+      await tester.tap(find.widgetWithText(AppPlainButton, '完成'));
       await _settle(tester);
       expect(find.byType(ArtworkMarkEditorPanel), findsNothing);
       expect(find.text('投影的边缘太硬，近实远虚'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(AppButton, '保存'));
+      await tester.tap(find.widgetWithText(AppPlainButton, '保存'));
       await _settle(tester);
       final mark = (await _reviewsAs(
         DemoAccounts.student,

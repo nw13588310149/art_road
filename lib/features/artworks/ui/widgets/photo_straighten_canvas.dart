@@ -57,9 +57,12 @@ class _PhotoStraightenCanvasState extends State<PhotoStraightenCanvas> {
   }
 
   Rect _photoRect(Size box) {
-    final area = Rect.fromLTWH(0, 0, box.width, box.height).deflate(
-      PhotoStraightenCanvas.inset,
-    );
+    final area = Rect.fromLTWH(
+      0,
+      0,
+      box.width,
+      box.height,
+    ).deflate(PhotoStraightenCanvas.inset);
     final fitted = applyBoxFit(BoxFit.contain, _photoSize, area.size);
     return Alignment.center.inscribe(fitted.destination, area);
   }
