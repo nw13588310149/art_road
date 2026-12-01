@@ -5,11 +5,13 @@ import '../../../core/demo/demo_accounts.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../shell/state/shell_controller.dart';
 import '../../shell/state/shell_state.dart';
+import '../../shell/ui/shell_layout.dart';
 import 'student_artworks_view.dart';
 import 'student_artwork_detail_view.dart';
 import 'teacher_artworks_view.dart';
 
-/// 作品档案（学生）/ 作品点评（教职）。页头与卡片直接排在页面底色上，与学情中心一致。
+/// 作品档案（学生）/ 作品点评（教职）。列表是数据页，铺在外壳底色上；作品详情和点评工作台
+/// 自己铺白色底板。
 ///
 /// 路由参数（可选）：`{'artworkId': String}` 直接打开该作品的详情 / 点评工作台。
 class ArtworksPage extends ConsumerStatefulWidget {
@@ -44,10 +46,13 @@ class _ArtworksPageState extends ConsumerState<ArtworksPage> {
   @override
   Widget build(BuildContext context) {
     if (_readOnly && _initialArtworkId != null) {
-      return StudentArtworkDetailView(
-        artworkId: _initialArtworkId!,
-        readOnly: true,
-        onBack: () => Navigator.of(context).maybePop(),
+      return ShellPageSurface(
+        clipBehavior: Clip.antiAlias,
+        child: StudentArtworkDetailView(
+          artworkId: _initialArtworkId!,
+          readOnly: true,
+          onBack: () => Navigator.of(context).maybePop(),
+        ),
       );
     }
     final role = ref.watch(shellControllerProvider.select((s) => s.user.role));

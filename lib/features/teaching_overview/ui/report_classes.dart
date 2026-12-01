@@ -31,12 +31,14 @@ class _TeachingClassesViewState extends State<TeachingClassesView> {
   Widget build(BuildContext context) {
     final classes = widget.classes;
     if (classes.isEmpty) {
-      return const SizedBox(
-        height: 280,
-        child: AppEmptyState(
-          icon: Icons.groups_outlined,
-          title: '暂无班级成绩',
-          description: '模考出分后会按班级列出均分',
+      return const AppCard(
+        child: SizedBox(
+          height: 280,
+          child: AppEmptyState(
+            icon: Icons.groups_outlined,
+            title: '暂无班级成绩',
+            description: '模考出分后会按班级列出均分',
+          ),
         ),
       );
     }
@@ -50,40 +52,47 @@ class _TeachingClassesViewState extends State<TeachingClassesView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppSectionTitle(
-          title: '各班成绩',
-          note: [
-            if (classes.length > 1) '${classes.length} 个班',
-            sameExam ?? '最近一次模考均分',
-            if (classes.length > 1) '点一行看这个班',
-          ].join(' · '),
-        ),
-        const SizedBox(height: AppSpace.s8),
-        AppDataTable(
-          semanticLabel: '各班最近一次模考均分',
-          columns: [
-            const AppTableColumn('班级', flex: 3),
-            if (sameExam == null) const AppTableColumn('最近模考', flex: 3),
-            const AppTableColumn('均分', flex: 2, numeric: true),
-            const AppTableColumn('较上次', flex: 2, numeric: true),
-          ],
-          rows: [
-            for (final item in classes)
-              AppTableRow(
-                [
-                  _ClassName(stat: item, selected: item.id == current.id),
-                  if (sameExam == null) examOf(item),
-                  reportNumber(item.latest?.mean),
-                  reportChange(item.change),
-                ],
-                emphasis: item.id == current.id,
-                onTap: classes.length > 1
-                    ? () => setState(() => _selected = item.id)
-                    : null,
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppSectionTitle(
+                title: '各班成绩',
+                note: [
+                  if (classes.length > 1) '${classes.length} 个班',
+                  sameExam ?? '最近一次模考均分',
+                  if (classes.length > 1) '点一行看这个班',
+                ].join(' · '),
               ),
-          ],
+              const SizedBox(height: AppSpace.s8),
+              AppDataTable(
+                semanticLabel: '各班最近一次模考均分',
+                columns: [
+                  const AppTableColumn('班级', flex: 3),
+                  if (sameExam == null) const AppTableColumn('最近模考', flex: 3),
+                  const AppTableColumn('均分', flex: 2, numeric: true),
+                  const AppTableColumn('较上次', flex: 2, numeric: true),
+                ],
+                rows: [
+                  for (final item in classes)
+                    AppTableRow(
+                      [
+                        _ClassName(stat: item, selected: item.id == current.id),
+                        if (sameExam == null) examOf(item),
+                        reportNumber(item.latest?.mean),
+                        reportChange(item.change),
+                      ],
+                      emphasis: item.id == current.id,
+                      onTap: classes.length > 1
+                          ? () => setState(() => _selected = item.id)
+                          : null,
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
-        const ReportSectionGap(),
+        const SizedBox(height: AppSpace.s16),
         ReportColumns(
           wide: widget.wide,
           main: ReportLineSection(

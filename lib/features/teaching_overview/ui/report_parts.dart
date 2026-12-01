@@ -21,7 +21,7 @@ class ReportSectionGap extends StatelessWidget {
   }
 }
 
-/// 主栏加侧栏；主栏不足 480 时上下排。
+/// 主栏和侧栏各一张白卡片，中间留 16；主栏不足 480 时上下排。
 class ReportColumns extends StatelessWidget {
   const ReportColumns({
     required this.wide,
@@ -34,146 +34,30 @@ class ReportColumns extends StatelessWidget {
   final Widget main;
   final Widget side;
 
+  static const double _gap = AppSpace.s16;
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final gap = AppPageBody.columnGap(wide);
-        final sideWidth = AppPageBody.sideWidth(wide);
-        if (box.maxWidth - gap - sideWidth < 480) {
+        final sideWidth = wide ? 320.0 : 288.0;
+        final mainCard = AppCard(child: main);
+        final sideCard = AppCard(child: side);
+        if (box.maxWidth - _gap - sideWidth < 480) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [main, const ReportSectionGap(), side],
+            children: [mainCard, const SizedBox(height: _gap), sideCard],
           );
         }
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: main),
-            SizedBox(width: gap),
-            SizedBox(width: sideWidth, child: side),
+            Expanded(child: mainCard),
+            const SizedBox(width: _gap),
+            SizedBox(width: sideWidth, child: sideCard),
           ],
         );
       },
-    );
-  }
-}
-
-/// 一个并排的数：名称、数字（带单位）、一句说明。[warn] 为 true 时名称前一个琥珀色
-/// 圆点、数字用琥珀色，表示有超时要处理。
-class ReportMetric {
-  const ReportMetric({
-    required this.label,
-    required this.value,
-    this.unit = '',
-    this.caption = '',
-    this.warn = false,
-    this.onTap,
-  });
-
-  final String label;
-  final String value;
-  final String unit;
-  final String caption;
-  final bool warn;
-
-  /// 点这个数筛出对应的明细（点评链里的超时数）。
-  final VoidCallback? onTap;
-}
-
-/// 几个数并排，中间竖线隔开。报表首屏的概况，数字不带颜色（超时除外）。
-class ReportMetricStrip extends StatelessWidget {
-  const ReportMetricStrip({required this.items, this.size = 24, super.key});
-
-  final List<ReportMetric> items;
-
-  /// 数字字号：三个以内用 24，更多时用 20。
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < items.length; i++) ...[
-            if (i > 0) AppRule.vertical(gap: size > 20 ? AppSpace.s32 + 1 : 25),
-            Expanded(
-              child: _MetricBlock(item: items[i], size: size),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricBlock extends StatelessWidget {
-  const _MetricBlock({required this.item, required this.size});
-
-  final ReportMetric item;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = item.warn ? AppColors.warning : AppColors.ink;
-    final label = [
-      item.label,
-      '${item.value}${item.unit}',
-      if (item.caption.isNotEmpty) item.caption,
-    ].join('，');
-    final block = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            if (item.warn) ...[
-              const ReportDot(color: AppColors.warning),
-              const SizedBox(width: AppSpace.s4),
-            ],
-            Flexible(
-              child: Text(
-                item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.caption12,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s4),
-        Text.rich(
-          TextSpan(
-            text: item.value,
-            children: [
-              if (item.unit.isNotEmpty)
-                TextSpan(text: ' ${item.unit}', style: AppText.caption12),
-            ],
-          ),
-          maxLines: 1,
-          style: AppText.number(size: size, color: color),
-        ),
-        if (item.caption.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.s4),
-          Text(
-            item.caption,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption12,
-          ),
-        ],
-      ],
-    );
-    final onTap = item.onTap;
-    if (onTap != null) {
-      return AppPressable(onTap: onTap, semanticLabel: label, child: block);
-    }
-    return Semantics(
-      container: true,
-      label: label,
-      excludeSemantics: true,
-      child: block,
     );
   }
 }

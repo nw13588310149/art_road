@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/router/route_paths.dart';
 import '../../../core/ui/ui.dart';
+import '../../shell/ui/shell_layout.dart';
 import '../../smart_campus/navigation/group_chat_return.dart';
 import '../data/gallery_models.dart';
 import '../state/gallery_controller.dart';
+import '../state/gallery_overview.dart';
 import '../state/gallery_state.dart';
 import 'gallery_detail_view.dart';
 import 'widgets/gallery_browser.dart';
@@ -17,7 +20,7 @@ import 'widgets/gallery_browser.dart';
 /// 'category': 分类 key 或名称, 'workId': String}`；带 `workId` 时直接打开详情，
 /// 详情返回即关闭本页（回到收藏、群聊等来源页）。
 /// 从侧栏进入（一级页）不显示返回；从其他页面带参数打开时才显示返回。
-/// 页面放在外壳给的白色底板上。
+/// 列表是数据页版式，自己铺外壳底色；详情自己铺白色底板。
 class GalleryPage extends ConsumerStatefulWidget {
   const GalleryPage({super.key});
 
@@ -80,6 +83,7 @@ class _GalleryPageState extends ConsumerState<GalleryPage> {
       AppToast.showError(context, '收藏失败，请稍后重试');
       return;
     }
+    ref.invalidate(galleryOverviewProvider);
     AppToast.showSuccess(context, work.favorite ? '已取消收藏' : '已收藏到「我的收藏」');
   }
 
@@ -165,21 +169,28 @@ class _GalleryPageState extends ConsumerState<GalleryPage> {
               onResetFilters: () => _applyFilter(controller.resetFilters),
               onRefresh: controller.refresh,
               onOpen: (work) => controller.openDetail(work.id),
+              onOpenWork: controller.openDetail,
               onToggleFavorite: _toggleFavorite,
+              onOpenCollection: () =>
+                  Navigator.of(context).pushNamed(RoutePaths.myCollection),
             ),
           ),
         ),
+        // 列表铺在外壳底色上；详情保持原来的白色底板。
         if (openId != null)
-          GalleryDetailView(
-            key: ValueKey(openId),
-            detail: state.details[openId],
-            loading: state.detailLoading.contains(openId),
-            error: state.detailErrors[openId] ?? '',
-            onBack: () => _closeDetail(state),
-            onRetry: () => unawaited(controller.retryDetail()),
-            onToggleFavorite: _toggleFavorite,
-            onOpenWork: controller.openDetail,
-            onTagSelected: _searchTag,
+          ShellPageSurface(
+            clipBehavior: Clip.antiAlias,
+            child: GalleryDetailView(
+              key: ValueKey(openId),
+              detail: state.details[openId],
+              loading: state.detailLoading.contains(openId),
+              error: state.detailErrors[openId] ?? '',
+              onBack: () => _closeDetail(state),
+              onRetry: () => unawaited(controller.retryDetail()),
+              onToggleFavorite: _toggleFavorite,
+              onOpenWork: controller.openDetail,
+              onTagSelected: _searchTag,
+            ),
           ),
       ],
     );

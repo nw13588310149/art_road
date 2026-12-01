@@ -14,11 +14,9 @@ List<EbookSummary> ebookShelfOrder(List<EbookSummary> items) {
 }
 
 /// 我的书架：收藏和读过的书，封面网格和书库一样，点封面进详情。
-/// 它是一段 sliver，封面网格按行惰性构建。
 class EbookShelfView extends StatelessWidget {
   const EbookShelfView({
     required this.state,
-    required this.wide,
     required this.onOpen,
     required this.onRetry,
     required this.onBrowse,
@@ -26,7 +24,6 @@ class EbookShelfView extends StatelessWidget {
   });
 
   final EbooksState state;
-  final bool wide;
   final ValueChanged<EbookSummary> onOpen;
   final VoidCallback onRetry;
   final VoidCallback onBrowse;
@@ -35,25 +32,12 @@ class EbookShelfView extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = ebookShelfOrder(state.shelfItems);
     if (items.isEmpty) {
-      return SliverToBoxAdapter(
-        child: SizedBox(height: kEbookStateHeight, child: _buildState()),
-      );
+      return SizedBox(height: kEbookStateHeight, child: _buildState());
     }
-    return SliverPadding(
-      padding: const EdgeInsets.only(top: AppSpace.s24),
-      sliver: SliverAppTileGrid(
-        columns: wide ? 5 : 4,
-        gap: AppPageBody.tileGap(wide),
-        itemCount: items.length,
-        itemBuilder: (context, i) {
-          final book = items[i];
-          return EbookTile(
-            book: book,
-            meta: book.started ? ebookProgressLabel(book) : '尚未开始阅读',
-            onTap: () => onOpen(book),
-          );
-        },
-      ),
+    return EbookCoverGrid(
+      books: items,
+      onOpen: onOpen,
+      metaOf: (book) => book.started ? ebookProgressLabel(book) : '尚未开始阅读',
     );
   }
 
@@ -82,7 +66,7 @@ class EbookShelfView extends StatelessWidget {
   }
 }
 
-/// 书架里的小切换：全部 / 在读 / 收藏，带数量；右边一句说明。
+/// 书架里的小切换：全部 / 在读 / 收藏，带数量。
 class EbookShelfBar extends StatelessWidget {
   const EbookShelfBar({
     required this.state,
@@ -103,24 +87,21 @@ class EbookShelfBar extends StatelessWidget {
     };
     return SizedBox(
       height: AppFilterBar.height,
-      child: Row(
-        children: [
-          AppViewTabs<EbookShelfFilter>(
-            dense: true,
-            items: [
-              for (final filter in EbookShelfFilter.values)
-                AppViewTab(
-                  value: filter,
-                  label: filter.label,
-                  count: countOf(filter),
-                ),
-            ],
-            value: state.shelfFilter,
-            onChanged: onChanged,
-          ),
-          const Spacer(),
-          Text('阅读进度自动保存', style: AppText.caption12),
-        ],
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: AppViewTabs<EbookShelfFilter>(
+          dense: true,
+          items: [
+            for (final filter in EbookShelfFilter.values)
+              AppViewTab(
+                value: filter,
+                label: filter.label,
+                count: countOf(filter),
+              ),
+          ],
+          value: state.shelfFilter,
+          onChanged: onChanged,
+        ),
       ),
     );
   }

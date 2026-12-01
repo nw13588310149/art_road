@@ -5,15 +5,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/router/route_paths.dart';
 import '../../../core/ui/ui.dart';
-import '../../../core/widgets/app_refresh_indicator.dart';
+import '../../shell/ui/shell_layout.dart';
 import '../data/artwork_models.dart';
 import '../data/artwork_rules.dart';
 import '../state/student_artworks_controller.dart';
 import 'artwork_upload_dialog.dart';
 import 'student_artwork_detail_view.dart';
+import 'widgets/artwork_data_hero.dart';
 import 'widgets/artwork_page_parts.dart';
 
-/// 学生「作品档案」：页签按点评状态分，主栏是按月分组的作品，侧栏是点评小结。
+/// 学生「作品档案」：数据页版式。渐变头图（已点评比例环 + 「上传作品」焦点卡）、
+/// 四张数字卡，左卡是按点评状态分页签、按月分组的作品，右卡是点评小结。
+/// 作品详情铺白色底板，保持画布页原样。
 class StudentArtworksView extends ConsumerStatefulWidget {
   const StudentArtworksView({this.initialArtworkId, super.key});
 
@@ -103,13 +106,116 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
             ),
           ),
           if (detailId != null)
-            StudentArtworkDetailView(
-              key: ValueKey(detailId),
-              artworkId: detailId,
-              onBack: _closeDetail,
-              onOpenArtwork: _openDetail,
+            ShellPageSurface(
+              clipBehavior: Clip.antiAlias,
+              child: StudentArtworkDetailView(
+                key: ValueKey(detailId),
+                artworkId: detailId,
+                onBack: _closeDetail,
+                onOpenArtwork: _openDetail,
+              ),
             ),
         ],
+      ),
+    );
+  }
+
+  void _setFilter(ArtworkStatusFilter filter) {
+    final state = ref.read(studentArtworksControllerProvider);
+    unawaited(
+      ref
+          .read(studentArtworksControllerProvider.notifier)
+          .setFilter(filter, revisedOnly: state.revisedOnly),
+    );
+  }
+
+  String _summaryLine(ArtworkStats stats) {
+    if (stats.total == 0) return '还没有上传作品，拍照上传后老师会逐一点评。';
+    if (stats.pending == 0) return '共 ${stats.total} 件作品，都已完成点评。';
+    return '共 ${stats.total} 件作品，${stats.pending} 件在等老师点评。';
+  }
+
+  List<AppDataTile> _tiles(StudentArtworksState state) {
+    final stats = state.stats;
+    final insights = state.insights;
+    final average = insights.averageScore;
+    return [
+      AppDataTile(
+        label: '全部作品',
+        value: '${stats.total}',
+        unit: '件',
+        caption: insights.recentSubmitCount > 0
+            ? '近 7 天交了 ${insights.recentSubmitCount} 件'
+            : '近 7 天还没有提交',
+        icon: Icons.photo_library_outlined,
+        tint: AppDataTint.purple,
+        onTap: () => _setFilter(ArtworkStatusFilter.all),
+      ),
+      AppDataTile(
+        label: '待点评',
+        value: '${stats.pending}',
+        unit: '件',
+        caption: stats.pending > 0 ? '老师点评后会通知你' : '没有在等的作品',
+        icon: Icons.hourglass_empty_rounded,
+        tint: AppDataTint.amber,
+        onTap: () => _setFilter(ArtworkStatusFilter.pending),
+      ),
+      AppDataTile(
+        label: '平均分',
+        value: average == null ? '—' : ArtworkRules.displayScore(average),
+        unit: average == null ? '' : '分',
+        caption: insights.reviewedCount > 0
+            ? '${insights.reviewedCount} 件已点评的日常作品'
+            : '点评后计算',
+        icon: Icons.insights_outlined,
+        tint: AppDataTint.teal,
+        onTap: () => _setFilter(ArtworkStatusFilter.reviewed),
+      ),
+      AppDataTile(
+        label: '连续练习',
+        value: '${insights.streakDays}',
+        unit: '天',
+        caption: insights.streakDays > 0 ? '每个在校日都交了作品' : '今天交一件就开始计',
+        icon: Icons.local_fire_department_outlined,
+        tint: AppDataTint.pink,
+      ),
+    ];
+  }
+
+  Widget _hero(StudentArtworksState state, StudentArtworksController c) {
+    final stats = state.stats;
+    return ArtworkDataHero(
+      title: '作品档案',
+      line: _summaryLine(stats),
+      pills: [
+        ArtworkHeroLink(
+          icon: Icons.star_outline_rounded,
+          label: '优秀作品墙',
+          onTap: () =>
+              Navigator.of(context).pushNamed(RoutePaths.excellentArtworks),
+        ),
+        AppDataGlassIconButton(
+          icon: Icons.refresh_rounded,
+          label: '刷新作品',
+          enabled: !state.loading,
+          onTap: () => unawaited(c.refresh()),
+        ),
+      ],
+      ring: (narrow) => artworkPercentRing(
+        narrow: narrow,
+        caption: '已点评',
+        part: stats.reviewed,
+        total: stats.total,
+        semanticLabel: '已点评 ${stats.reviewed} 件，共 ${stats.total} 件',
+      ),
+      focus: (_) => AppDataFocusCard(
+        tag: '下一步',
+        icon: Icons.add_photo_alternate_outlined,
+        tint: AppDataTint.purple,
+        title: '交今天的练习',
+        reason: '拍照上传，老师会逐一点评',
+        primaryLabel: '上传作品',
+        onPrimary: _upload,
       ),
     );
   }
@@ -118,33 +224,56 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
     StudentArtworksState state,
     StudentArtworksController controller,
   ) {
-    final stats = state.stats;
-    return AppRefreshIndicator(
+    return ArtworkDataScroll(
+      controller: _scrollController,
       onRefresh: controller.refresh,
-      child: AppPageBody(
-        controller: _scrollController,
-        builder: (context, wide) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppTitleBar(
-              title: '作品档案',
-              actions: [
-                AppPlainButton(
-                  label: '优秀作品墙',
-                  onTap: () => Navigator.of(
-                    context,
-                  ).pushNamed(RoutePaths.excellentArtworks),
-                ),
-                const SizedBox(width: AppSpace.s8),
-                AppButton(
-                  label: '上传作品',
-                  icon: Icons.add_photo_alternate_outlined,
-                  onTap: _upload,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.s12),
-            AppViewTabs<ArtworkStatusFilter>(
+      children: [
+        if (!state.loaded)
+          const ArtworkDataSkeleton()
+        else ...[
+          _hero(state, controller),
+          AppDataTiles(items: _tiles(state)),
+        ],
+        ArtworkCardColumns(
+          sideFirstWhenStacked: true,
+          main: _buildWorks(state, controller),
+          side: state.loaded
+              ? _InsightsSide(
+                  insights: state.insights,
+                  showSuggestions: _showSuggestions,
+                  onToggleSuggestions: () =>
+                      setState(() => _showSuggestions = !_showSuggestions),
+                )
+              : const AppSkeletonText(lines: 4, lineHeight: 20),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWorks(
+    StudentArtworksState state,
+    StudentArtworksController controller,
+  ) {
+    final stats = state.stats;
+    const gap = AppSpace.s16;
+    const columns = 3;
+    final revisedTabs = AppViewTabs<bool>(
+      dense: true,
+      items: const [
+        AppViewTab(value: false, label: '所有作品'),
+        AppViewTab(value: true, label: '有改画'),
+      ],
+      value: state.revisedOnly,
+      onChanged: (revised) =>
+          unawaited(controller.setFilter(state.filter, revisedOnly: revised)),
+    );
+    final header = Row(
+      children: [
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: AppViewTabs<ArtworkStatusFilter>(
+              dense: true,
               items: [
                 for (final filter in ArtworkStatusFilter.values)
                   AppViewTab(
@@ -160,47 +289,30 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
                   ),
               ],
               value: state.filter,
-              onChanged: (f) => unawaited(
-                controller.setFilter(f, revisedOnly: state.revisedOnly),
-              ),
+              onChanged: _setFilter,
             ),
-            const SizedBox(height: AppSpace.s24),
-            ArtworkColumns(
-              wide: wide,
-              sideFirstWhenStacked: true,
-              main: _buildWorks(state, controller, wide),
-              side: state.loaded
-                  ? _InsightsSide(
-                      insights: state.insights,
-                      showSuggestions: _showSuggestions,
-                      onToggleSuggestions: () =>
-                          setState(() => _showSuggestions = !_showSuggestions),
-                    )
-                  : const AppSkeletonText(lines: 4, lineHeight: 20),
-            ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(width: AppSpace.s12),
+        revisedTabs,
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        const SizedBox(height: AppSpace.s16),
+        _buildWorkBody(state, controller, gap: gap, columns: columns),
+      ],
     );
   }
 
-  Widget _buildWorks(
+  Widget _buildWorkBody(
     StudentArtworksState state,
-    StudentArtworksController controller,
-    bool wide,
-  ) {
-    final gap = AppPageBody.tileGap(wide);
-    const columns = 3;
-    final revisedTabs = AppViewTabs<bool>(
-      dense: true,
-      items: const [
-        AppViewTab(value: false, label: '所有作品'),
-        AppViewTab(value: true, label: '有改画'),
-      ],
-      value: state.revisedOnly,
-      onChanged: (revised) =>
-          unawaited(controller.setFilter(state.filter, revisedOnly: revised)),
-    );
+    StudentArtworksController controller, {
+    required double gap,
+    required int columns,
+  }) {
 
     if (state.items.isEmpty) {
       if (!state.loaded || state.loadingList) {
@@ -226,15 +338,11 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
           ),
         );
       }
-      final canUpload =
-          state.filter != ArtworkStatusFilter.reviewed && !state.revisedOnly;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (state.revisedOnly)
-            Align(alignment: Alignment.centerRight, child: revisedTabs),
           Padding(
-            padding: const EdgeInsets.only(top: 40, bottom: 24),
+            padding: const EdgeInsets.only(top: 24, bottom: 24),
             child: AppEmptyState(
               icon: Icons.photo_library_outlined,
               title: state.revisedOnly
@@ -251,8 +359,6 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
                       ArtworkStatusFilter.pending => '上传的作品在老师点评完成前会出现在这里',
                       ArtworkStatusFilter.reviewed => '全部老师点评完成后，作品会出现在这里',
                     },
-              actionLabel: canUpload ? '上传作品' : null,
-              onAction: canUpload ? _upload : null,
             ),
           ),
         ],
@@ -267,11 +373,10 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (index, (month, works)) in groups.indexed) ...[
-          if (index > 0) const SizedBox(height: AppSpace.s32),
+          if (index > 0) const SizedBox(height: AppSpace.s24),
           AppSectionTitle(
             title: ArtworkRules.monthLabel(month),
             note: '${works.length} 件',
-            trailing: index == 0 ? revisedTabs : null,
           ),
           const SizedBox(height: AppSpace.s12),
           AppTileGrid(
@@ -322,7 +427,6 @@ class _InsightsSide extends StatelessWidget {
         if (ArtworkRules.isHighlightTag(tag.color, positive: tag.positive)) tag,
     ];
     final hasData = insights.reviewedCount > 0;
-    final average = insights.averageScore;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -335,14 +439,6 @@ class _InsightsSide extends StatelessWidget {
         ),
         if (hasData) ...[
           const SizedBox(height: AppSpace.s8),
-          if (average != null) ...[
-            const AppRule(),
-            AppStatRow(
-              label: '平均分',
-              value: ArtworkRules.displayScore(average),
-              unit: '分',
-            ),
-          ],
           if (insights.bestSubject.isNotEmpty) ...[
             const AppRule(),
             ArtworkSideRow(label: '得分最高科目', value: insights.bestSubject),

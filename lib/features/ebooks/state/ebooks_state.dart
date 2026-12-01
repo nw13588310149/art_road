@@ -135,6 +135,34 @@ class EbooksState {
 
   bool get hasFilters => keyword.isNotEmpty || category != EbookCategory.allKey;
 
+  /// 书库里一共多少本：取「全部」分类的数；分类还没回来时用未筛选列表的总数。
+  int get libraryTotal {
+    for (final c in categories) {
+      if (c.key == EbookCategory.allKey) {
+        return c.count;
+      }
+    }
+    return hasFilters ? 0 : total;
+  }
+
+  /// 书库里有几个分类（不算「全部」）。
+  int get categoryCount =>
+      categories.where((c) => c.key != EbookCategory.allKey).length;
+
+  /// 接着读的那一本：最近读过、还没读完的；没有时是第一本编辑推荐。
+  EbookSummary? get lead {
+    final reading = shelf.reading;
+    if (reading.isNotEmpty) {
+      return reading.first;
+    }
+    for (final book in books) {
+      if (book.reading) {
+        return book;
+      }
+    }
+    return featured.isNotEmpty ? featured.first : null;
+  }
+
   List<EbookSummary> get shelfItems => switch (shelfFilter) {
     EbookShelfFilter.all => shelf.records,
     EbookShelfFilter.reading => shelf.reading,

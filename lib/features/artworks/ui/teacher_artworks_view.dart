@@ -6,19 +6,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/router/route_paths.dart';
 import '../../../core/art/art_subject.dart';
 import '../../../core/ui/ui.dart';
-import '../../../core/widgets/app_refresh_indicator.dart';
 import '../../shell/state/shell_controller.dart';
+import '../../shell/ui/shell_layout.dart';
+import '../../teaching_overview/data/teaching_overview_repository.dart';
 import '../data/artwork_models.dart';
 import '../data/artwork_rules.dart';
+import '../state/excellent_artworks_controller.dart';
 import '../state/lead_reviews_controller.dart';
 import '../state/teacher_artworks_controller.dart';
 import 'artwork_review_workspace.dart';
 import 'artwork_tag_manager_dialog.dart';
+import 'widgets/artwork_data_hero.dart';
 import 'widgets/artwork_page_parts.dart';
 import 'widgets/artwork_review_settings_dialog.dart';
 import 'widgets/artwork_widgets.dart';
 
-/// 教职「作品点评」/ 校长「全部作品」：待点评队列，一行一份，点开进入点评工作台。
+/// 教职「作品点评」/ 校长「全部作品」：数据页版式。渐变头图（已点评比例环 +
+/// 「开始点评」焦点卡，点评标签 / 点评设置是头图里的玻璃胶囊），数字卡是待点评、已超时、
+/// 复核池（组长）和优秀作品，下面白卡片里是队列，一行一份，点开进入点评工作台。
+/// 点评工作台铺白色底板，保持画布页原样。
 class TeacherArtworksView extends ConsumerStatefulWidget {
   const TeacherArtworksView({
     this.initialArtworkId,
@@ -176,15 +182,133 @@ class _TeacherArtworksViewState extends ConsumerState<TeacherArtworksView> {
             ),
           ),
           if (detailId != null)
-            ArtworkReviewWorkspace(
-              key: ValueKey(detailId),
-              artworkId: detailId,
-              onBack: _closeDetail,
-              onOpenArtwork: _openDetail,
+            ShellPageSurface(
+              clipBehavior: Clip.antiAlias,
+              child: ArtworkReviewWorkspace(
+                key: ValueKey(detailId),
+                artworkId: detailId,
+                onBack: _closeDetail,
+                onOpenArtwork: _openDetail,
+              ),
             ),
         ],
       ),
     );
+  }
+
+  String _summaryLine(ArtworkStats stats, {required bool principal}) {
+    if (stats.total == 0) {
+      return principal ? '还没有学生提交作品。' : '还没有分配给你的作品。';
+    }
+    if (stats.pending == 0) return '共 ${stats.total} 份作品，都已点评。';
+    final who = principal ? '全校' : '你';
+    if (stats.overdue > 0) {
+      return '$who还有 ${stats.pending} 份待点评，其中 ${stats.overdue} 份已超过约定时间。';
+    }
+    return '$who还有 ${stats.pending} 份待点评，都在约定时间内。';
+  }
+
+  void _openOverdueChain() {
+    Navigator.of(context).pushNamed(
+      RoutePaths.teachingOverview,
+      arguments: (
+        report: TeachingReport.reviewChain,
+        campus: '',
+        parameter: 'filter=overdue',
+      ),
+    );
+  }
+
+  Widget _focus(
+    ArtworkStats stats, {
+    required bool principal,
+    required bool canReport,
+  }) {
+    if (stats.pending == 0) {
+      return AppDataFocusCard(
+        empty: true,
+        icon: Icons.check_rounded,
+        tint: AppDataTint.teal,
+        title: '待点评都处理完了',
+        reason: stats.total == 0 ? '学生提交作品后会出现在这里' : '新提交的作品会出现在「待点评」',
+      );
+    }
+    final urgent = stats.overdue > 0;
+    if (principal) {
+      return AppDataFocusCard(
+        tag: urgent ? '超时 ${stats.overdue} 份' : '待点评',
+        urgent: urgent,
+        icon: Icons.schedule_rounded,
+        tint: urgent ? AppDataTint.amber : AppDataTint.purple,
+        title: urgent ? '有作品超过约定时间' : '老师正在点评',
+        reason: urgent ? '在作品点评链里看是哪几位老师' : '都在约定的点评时间内',
+        primaryLabel: urgent && canReport ? '看作品点评链' : null,
+        onPrimary: urgent && canReport ? _openOverdueChain : null,
+      );
+    }
+    return AppDataFocusCard(
+      tag: urgent ? '超时 ${stats.overdue} 份' : '下一步',
+      urgent: urgent,
+      icon: Icons.rate_review_outlined,
+      tint: urgent ? AppDataTint.amber : AppDataTint.purple,
+      title: urgent ? '先点评超时的作品' : '按提交先后逐份点评',
+      reason: '点评完一份自动打开下一份',
+      primaryLabel: _starting ? '正在打开' : '开始点评',
+      onPrimary: _starting ? null : () => unawaited(_startReview()),
+    );
+  }
+
+  List<AppDataTile> _tiles(
+    ArtworkStats stats, {
+    required int? leadPending,
+    required bool leader,
+    required ExcellentArtworksState excellent,
+  }) {
+    void showPending() =>
+        unawaited(_controller.setFilter(ArtworkStatusFilter.pending));
+    final excellentCount = excellent.loading
+        ? '—'
+        : '${excellent.items.length}${excellent.hasMore ? '+' : ''}';
+    return [
+      AppDataTile(
+        label: '待点评',
+        value: '${stats.pending}',
+        unit: '份',
+        caption: stats.pending == 0 ? '暂无待点评' : '按提交先后排列',
+        icon: Icons.rate_review_outlined,
+        tint: AppDataTint.purple,
+        onTap: showPending,
+      ),
+      AppDataTile(
+        label: '已超时',
+        value: '${stats.overdue}',
+        unit: '份',
+        caption: stats.overdue > 0 ? '超过约定的点评时间' : '都在约定时间内',
+        icon: Icons.schedule_rounded,
+        tint: AppDataTint.amber,
+        onTap: showPending,
+      ),
+      if (leader)
+        AppDataTile(
+          label: '复核池',
+          value: leadPending == null ? '—' : '$leadPending',
+          unit: leadPending == null ? '' : '份',
+          caption: '等你复核的作品',
+          icon: Icons.fact_check_outlined,
+          tint: AppDataTint.teal,
+          onTap: () => Navigator.of(context).pushNamed(RoutePaths.leadReviews),
+        ),
+      AppDataTile(
+        label: '优秀作品',
+        value: excellentCount,
+        unit: excellent.loading ? '' : '幅',
+        caption: '校长推优的全校作品',
+        icon: Icons.star_outline_rounded,
+        tint: AppDataTint.pink,
+        onTap: () =>
+            Navigator.of(context).pushNamed(RoutePaths.excellentArtworks),
+      ),
+    ];
   }
 
   Widget _buildList(TeacherArtworksState state) {
@@ -198,62 +322,71 @@ class _TeacherArtworksViewState extends ConsumerState<TeacherArtworksView> {
             ),
           )
         : null;
+    final excellent = ref.watch(excellentArtworksControllerProvider(''));
     final stats = state.stats;
-    return AppRefreshIndicator(
+    final hero = ArtworkDataHero(
+      title: isPrincipal ? '全部作品' : '作品点评',
+      line: _summaryLine(stats, principal: isPrincipal),
+      pills: [
+        if (isPrincipal)
+          ArtworkHeroLink(
+            icon: Icons.tune_rounded,
+            label: '点评设置',
+            onTap: () async {
+              await showReviewSettings(context);
+              if (mounted) await _controller.refresh();
+            },
+          )
+        else
+          ArtworkHeroLink(
+            icon: Icons.sell_outlined,
+            label: '点评标签',
+            onTap: () => showArtworkTagManager(context),
+          ),
+        AppDataGlassIconButton(
+          icon: Icons.refresh_rounded,
+          label: '刷新作品',
+          enabled: !state.loadingList,
+          onTap: () => unawaited(_controller.refresh()),
+        ),
+      ],
+      ring: (narrow) => artworkPercentRing(
+        narrow: narrow,
+        caption: '已点评',
+        part: stats.reviewed,
+        total: stats.total,
+        semanticLabel: '已点评 ${stats.reviewed} 份，共 ${stats.total} 份',
+      ),
+      focus: (_) => _focus(
+        stats,
+        principal: isPrincipal,
+        canReport: user.role == 'principal',
+      ),
+    );
+    return ArtworkDataScroll(
+      controller: _scrollController,
       onRefresh: _controller.refresh,
-      child: AppPageBody(
-        controller: _scrollController,
-        builder: (context, wide) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppTitleBar(
-              title: isPrincipal ? '全部作品' : '作品点评',
-              actions: [
-                if (isPrincipal)
-                  AppPlainButton(
-                    label: '点评设置',
-                    onTap: () async {
-                      await showReviewSettings(context);
-                      if (mounted) await _controller.refresh();
-                    },
-                  )
-                else
-                  AppPlainButton(
-                    label: '点评标签',
-                    onTap: () => showArtworkTagManager(context),
-                  ),
-                if (isLeader)
-                  AppPlainButton(
-                    label: leadPending == null || leadPending == 0
-                        ? '复核池'
-                        : '复核池 $leadPending',
-                    semanticLabel: leadPending == null || leadPending == 0
-                        ? '复核池'
-                        : '复核池，$leadPending 份待复核',
-                    onTap: () =>
-                        Navigator.of(context).pushNamed(RoutePaths.leadReviews),
-                  ),
-                AppPlainButton(
-                  label: '优秀作品墙',
-                  onTap: () => Navigator.of(
-                    context,
-                  ).pushNamed(RoutePaths.excellentArtworks),
-                ),
-                if (!isPrincipal) ...[
-                  const SizedBox(width: AppSpace.s8),
-                  AppButton(
-                    label: '开始点评',
-                    icon: Icons.rate_review_outlined,
-                    loading: _starting,
-                    onTap: _startReview,
-                  ),
-                ],
-              ],
+      children: [
+        if (!state.loaded)
+          const ArtworkDataSkeleton()
+        else ...[
+          hero,
+          AppDataTiles(
+            items: _tiles(
+              stats,
+              leadPending: leadPending,
+              leader: isLeader,
+              excellent: excellent,
             ),
-            const SizedBox(height: AppSpace.s12),
-            Row(
-              children: [
-                AppViewTabs<ArtworkStatusFilter>(
+          ),
+        ],
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ArtworkListHeader(
+                tabs: AppViewTabs<ArtworkStatusFilter>(
+                  dense: true,
                   items: [
                     for (final filter in _filters)
                       AppViewTab(
@@ -271,63 +404,60 @@ class _TeacherArtworksViewState extends ConsumerState<TeacherArtworksView> {
                   value: state.filter,
                   onChanged: (f) => unawaited(_controller.setFilter(f)),
                 ),
-                const Spacer(),
-                SizedBox(
-                  width: wide ? 260 : 220,
-                  child: AppSearchField(
-                    controller: _search,
-                    hint: '搜索学生、校区或作品',
-                    onChanged: _onSearchChanged,
-                    onCleared: _clearSearch,
-                    onSubmitted: (value) {
-                      _searchDebounce?.cancel();
-                      unawaited(_controller.setKeyword(value));
-                    },
-                  ),
+                search: AppSearchField(
+                  controller: _search,
+                  hint: '搜索学生、校区或作品',
+                  size: AppControlSize.sm,
+                  onChanged: _onSearchChanged,
+                  onCleared: _clearSearch,
+                  onSubmitted: (value) {
+                    _searchDebounce?.cancel();
+                    unawaited(_controller.setKeyword(value));
+                  },
                 ),
-              ],
-            ),
-            if (isPrincipal) ...[
-              const SizedBox(height: AppSpace.s12),
-              Row(
-                children: [
-                  Expanded(
-                    child: AppFilterBar<String>(
-                      items: [
-                        const AppFilterItem(value: '', label: '全部科目'),
-                        for (final subject in ArtSubject.values)
-                          AppFilterItem(
-                            value: subject.label,
-                            label: subject.label,
-                          ),
-                      ],
-                      value: state.subject,
-                      onChanged: (value) =>
-                          unawaited(_controller.setScope(subject: value)),
-                    ),
-                  ),
-                  Builder(
-                    builder: (anchor) => Transform.translate(
-                      offset: const Offset(AppSpace.s12, 0),
-                      child: AppPlainButton(
-                        label: state.campus.isEmpty
-                            ? '全部校区'
-                            : '${state.campus}校区',
-                        icon: Icons.location_city_outlined,
-                        semanticLabel:
-                            '选择校区，当前${state.campus.isEmpty ? '全部校区' : '${state.campus}校区'}',
-                        onTap: () => _pickCampus(anchor, state.campus),
+              ),
+              if (isPrincipal) ...[
+                const SizedBox(height: AppSpace.s12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: AppFilterBar<String>(
+                        items: [
+                          const AppFilterItem(value: '', label: '全部科目'),
+                          for (final subject in ArtSubject.values)
+                            AppFilterItem(
+                              value: subject.label,
+                              label: subject.label,
+                            ),
+                        ],
+                        value: state.subject,
+                        onChanged: (value) =>
+                            unawaited(_controller.setScope(subject: value)),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                    Builder(
+                      builder: (anchor) => Transform.translate(
+                        offset: const Offset(AppSpace.s12, 0),
+                        child: AppPlainButton(
+                          label: state.campus.isEmpty
+                              ? '全部校区'
+                              : '${state.campus}校区',
+                          icon: Icons.location_city_outlined,
+                          semanticLabel:
+                              '选择校区，当前${state.campus.isEmpty ? '全部校区' : '${state.campus}校区'}',
+                          onTap: () => _pickCampus(anchor, state.campus),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: AppSpace.s8),
+              _buildQueue(state),
             ],
-            const SizedBox(height: AppSpace.s16),
-            _buildQueue(state),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 

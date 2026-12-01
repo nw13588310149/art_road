@@ -13,7 +13,8 @@ import '../state/teaching_student_query.dart';
 import 'artwork_sync_note.dart';
 import 'report_attendance.dart';
 import 'report_classes.dart';
-import 'report_parts.dart';
+import 'report_headline.dart';
+import 'report_hero.dart';
 import 'report_review_chain.dart';
 import 'report_teachers.dart';
 import 'teaching_student_list.dart';
@@ -53,9 +54,10 @@ const _peopleReports = [
   TeachingReport.myStudents,
 ];
 
-/// 教学报告：校长、组长和老师的各张报表共用的页面。页头、筛选和口径说明在上，
-/// 下面按报表排：履职表、老师档案、各班成绩、学生名单、点评链、到校与在岗。
-/// 长名单和点评链按需构建。
+/// 教学报告：校长、组长和老师的各张报表共用的页面，和全校学情同一套数据页版式。
+/// 渐变头图写报表名、学校 · 校区和口径，返回与刷新是头图上的玻璃钮，有数时中间一个环、
+/// 右边一张焦点卡；下面是这张报表的关键数字卡，再下面的白卡片按报表排：履职表、老师档案、
+/// 各班成绩、学生名单、点评链、到校与在岗。长名单和点评链按需构建。
 class TeachingReportPage extends ConsumerStatefulWidget {
   const TeachingReportPage({this.initial, super.key});
 
@@ -164,31 +166,13 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
         caption = [profile.name, who].where((p) => p.isNotEmpty).join(' · ');
       }
     }
-    if (report == TeachingReport.reviewChain) {
-      final only = switch (_chainFilter['filter']) {
-        'overdue' => '只看点评超时',
-        'leadOverdue' => '只看复核超时',
-        _ => '',
-      };
-      if (only.isNotEmpty) caption = '$caption · $only';
-    }
-
-    Widget? filter;
-    if (report == TeachingReport.teachers ||
-        report == TeachingReport.groupTeachers) {
-      filter = TeacherSubjectFilter(request: request);
-    } else if (people && hasData) {
-      filter = TeachingFollowFilter(scope: scope);
-    } else if (shownChain != null) {
-      filter = ReviewChainDateFilter(
-        dates: shownChain.dates,
-        value: _date ?? '',
-        onChanged: (date) => setState(() {
-          _date = date;
-          _page = 1;
-        }),
-      );
-    }
+    final only = report == TeachingReport.reviewChain
+        ? switch (_chainFilter['filter']) {
+            'overdue' => '只看点评超时',
+            'leadOverdue' => '只看复核超时',
+            _ => '',
+          }
+        : '';
 
     final syncNote = hasData && report != TeachingReport.attendance
         ? teachingReportSyncNote(
@@ -198,57 +182,102 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
           )
         : null;
 
-    return AppPageBody.slivers(
-      slivers: (context, wide) {
-        final header = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppTitleBar(
-              title: title,
-              caption: caption,
-              onBack: canPop ? () => Navigator.of(context).maybePop() : null,
-              actions: [
-                if (people && hasData) ...[
-                  TeachingStudentSearch(scope: scope, wide: wide),
-                  const SizedBox(width: AppSpace.s8),
-                ],
-                Transform.translate(
-                  offset: const Offset(AppSpace.s12, 0),
-                  child: AppIconAction(
-                    icon: Icons.refresh_rounded,
-                    semanticLabel: '刷新报表',
-                    onTap: ref.read(provider.notifier).refresh,
-                  ),
-                ),
-              ],
-            ),
-            if (filter != null) ...[
-              const SizedBox(height: AppSpace.s12),
-              filter,
-            ],
-            if (syncNote != null) ...[
-              SizedBox(height: filter == null ? AppSpace.s4 : AppSpace.s8),
-              Text(syncNote, style: AppText.caption12),
-            ],
-            const SizedBox(height: AppSpace.s24),
-          ],
-        );
-        return [
-          SliverToBoxAdapter(child: header),
-          ..._body(
+    final headline = state.hasError
+        ? null
+        : reportHeadline(
             context,
-            state: state,
+            ref,
             request: request,
             scope: scope,
-            wide: wide,
             chain: shownChain,
             profile: profile,
-            canPop: canPop,
+            chainFilter: _chainFilter['filter'] ?? '',
+            actions: (
+              openTeacher: _openTeacher,
+              openWork: (work) => _openWork(work.id),
+              setChainFilter: _setChainFilter,
+            ),
+          );
+    final loading = state.isLoading && !state.hasValue;
+
+    final hero = ReportHero(
+      title: title,
+      line: reportScopeLine(base, profile: profile),
+      note: syncNote ?? '',
+      pills: [
+        if (canPop)
+          AppDataGlassIconButton(
+            icon: Icons.arrow_back_rounded,
+            label: '返回',
+            onTap: () => Navigator.of(context).maybePop(),
           ),
-        ];
-      },
+        if (caption.isNotEmpty)
+          AppDataHeroPill(
+            icon: profile == null
+                ? Icons.apartment_rounded
+                : Icons.person_outline_rounded,
+            label: caption,
+          ),
+        if (only.isNotEmpty)
+          AppDataHeroPill(
+            icon: Icons.filter_alt_outlined,
+            label: only,
+            alert: true,
+          ),
+        AppDataGlassIconButton(
+          icon: Icons.refresh_rounded,
+          label: '刷新报表',
+          enabled: !state.isLoading,
+          onTap: () => ref.read(provider.notifier).refresh(),
+        ),
+      ],
+      ring: headline?.ring,
+      focus: headline?.focus,
+    );
+    final tiles = headline?.tiles;
+
+    return ColoredBox(
+      color: AppColors.page,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final wide = box.maxWidth >= AppPageBody.wideBreakpoint;
+          return CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: ClampingScrollPhysics(),
+            ),
+            slivers: [
+              SliverToBoxAdapter(child: hero),
+              reportGap,
+              if (tiles != null && tiles.isNotEmpty) ...[
+                SliverToBoxAdapter(child: AppDataTiles(items: tiles)),
+                reportGap,
+              ] else if (loading) ...[
+                const SliverToBoxAdapter(child: _TilesSkeleton()),
+                reportGap,
+              ],
+              ..._body(
+                context,
+                state: state,
+                request: request,
+                scope: scope,
+                wide: wide,
+                chain: shownChain,
+                profile: profile,
+                canPop: canPop,
+                people: people && hasData,
+              ),
+              reportGap,
+            ],
+          );
+        },
+      ),
     );
   }
+
+  void _setChainFilter(String filter) => setState(() {
+    _filter = filter;
+    _page = 1;
+  });
 
   List<Widget> _body(
     BuildContext context, {
@@ -259,6 +288,7 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
     required ReviewChainPage? chain,
     required TeacherProfile? profile,
     required bool canPop,
+    required bool people,
   }) {
     final report = request.report;
     final refresh = ref
@@ -268,23 +298,25 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
       final error = state.error;
       return [
         SliverToBoxAdapter(
-          child: SizedBox(
-            height: 360,
-            child: isForbiddenError(error)
-                ? AppEmptyState(
-                    icon: Icons.lock_outline_rounded,
-                    title: '没有查看这份报表的权限',
-                    description: '$error',
-                    actionLabel: canPop ? '返回' : null,
-                    onAction: canPop
-                        ? () => Navigator.of(context).maybePop()
-                        : null,
-                  )
-                : AppErrorState(
-                    title: '数据加载失败',
-                    description: '$error',
-                    onRetry: refresh,
-                  ),
+          child: AppCard(
+            child: SizedBox(
+              height: 320,
+              child: isForbiddenError(error)
+                  ? AppEmptyState(
+                      icon: Icons.lock_outline_rounded,
+                      title: '没有查看这份报表的权限',
+                      description: '$error',
+                      actionLabel: canPop ? '返回' : null,
+                      onAction: canPop
+                          ? () => Navigator.of(context).maybePop()
+                          : null,
+                    )
+                  : AppErrorState(
+                      title: '数据加载失败',
+                      description: '$error',
+                      onRetry: refresh,
+                    ),
+            ),
           ),
         ),
       ];
@@ -293,22 +325,19 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
       return [
         SliverOpacity(
           opacity: state.isLoading ? AppOpacity.disabled : 1,
-          sliver: SliverMainAxisGroup(
+          sliver: ReportSliverCard(
             slivers: [
               SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ReviewChainSummary(
-                      page: chain,
-                      filter: _chainFilter['filter'] ?? '',
-                      onFilter: (filter) => setState(() {
-                        _filter = filter;
-                        _page = 1;
-                      }),
-                    ),
-                    const ReportSectionGap(),
-                  ],
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.s12),
+                  child: ReviewChainDateFilter(
+                    dates: chain.dates,
+                    value: _date ?? '',
+                    onChanged: (date) => setState(() {
+                      _date = date;
+                      _page = 1;
+                    }),
+                  ),
                 ),
               ),
               ReviewChainListSliver(
@@ -322,16 +351,9 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
       ];
     }
     if (!state.hasValue || state.isLoading) {
-      return [
-        const SliverToBoxAdapter(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AppSkeleton(height: 72),
-              SizedBox(height: AppSpace.s24),
-              AppSkeleton(height: 260),
-            ],
-          ),
+      return const [
+        SliverToBoxAdapter(
+          child: AppCard(child: AppSkeletonText(lines: 8, lineHeight: 20)),
         ),
       ];
     }
@@ -341,33 +363,25 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
         if (attendance == null) return const [];
         final category = request.parameter;
         return [
-          SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AttendanceSummary(attendance: attendance),
-                const ReportSectionGap(),
+          if (category != 'teachers')
+            ReportSliverCard(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: TeachingStudentHeading(scope: scope, title: '未到校学生'),
+                ),
+                const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s4)),
+                TeachingStudentListSliver(
+                  scope: scope,
+                  allowFollowUp: false,
+                  emptyTitle: '今天应到的学生都已签到',
+                  emptyDescription: '老师签课时标为缺勤的学生会列在这里',
+                ),
               ],
             ),
-          ),
-          if (category != 'teachers') ...[
-            SliverToBoxAdapter(
-              child: TeachingStudentHeading(scope: scope, title: '未到校学生'),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s4)),
-            TeachingStudentListSliver(
-              scope: scope,
-              allowFollowUp: false,
-              emptyTitle: '今天应到的学生都已签到',
-              emptyDescription: '老师签课时标为缺勤的学生会列在这里',
-            ),
-          ],
+          if (category == '') reportGap,
           if (category != 'students')
             SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.only(
-                  top: category == 'teachers' ? 0 : AppSpace.s32,
-                ),
+              child: AppCard(
                 child: AbsentTeacherList(
                   teachers: attendance.teachers,
                   onOpen: _openTeacher,
@@ -377,11 +391,16 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
         ];
       case TeachingReport.teachers || TeachingReport.groupTeachers:
         return [
-          TeacherTableSliver(
-            request: request,
-            onOpenTeacher: report == TeachingReport.teachers
-                ? _openTeacher
-                : null,
+          ReportSliverCard(
+            slivers: [
+              SliverToBoxAdapter(child: TeacherSubjectFilter(request: request)),
+              TeacherTableSliver(
+                request: request,
+                onOpenTeacher: report == TeachingReport.teachers
+                    ? _openTeacher
+                    : null,
+              ),
+            ],
           ),
         ];
       case TeachingReport.teacher || TeachingReport.myPerformance:
@@ -409,19 +428,36 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
           TeachingReport.myAttention ||
           TeachingReport.myStudents:
         return [
-          SliverToBoxAdapter(
-            child: TeachingStudentHeading(scope: scope, title: '学生'),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s4)),
-          TeachingStudentListSliver(
-            scope: scope,
-            allowFollowUp: true,
-            emptyTitle: report == TeachingReport.myStudents
-                ? '还没有分到你班上的学生'
-                : '目前没有需要关注的学生',
-            emptyDescription: report == TeachingReport.myStudents
-                ? '学生分进你任课的班级后会列在这里'
-                : '成绩下滑、缺勤或长时间未交作品的学生会列在这里',
+          ReportSliverCard(
+            slivers: [
+              if (people)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpace.s12),
+                    child: Row(
+                      children: [
+                        Expanded(child: TeachingFollowFilter(scope: scope)),
+                        const SizedBox(width: AppSpace.s12),
+                        TeachingStudentSearch(scope: scope, wide: wide),
+                      ],
+                    ),
+                  ),
+                ),
+              SliverToBoxAdapter(
+                child: TeachingStudentHeading(scope: scope, title: '学生'),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s4)),
+              TeachingStudentListSliver(
+                scope: scope,
+                allowFollowUp: true,
+                emptyTitle: report == TeachingReport.myStudents
+                    ? '还没有分到你班上的学生'
+                    : '目前没有需要关注的学生',
+                emptyDescription: report == TeachingReport.myStudents
+                    ? '学生分进你任课的班级后会列在这里'
+                    : '成绩下滑、缺勤或长时间未交作品的学生会列在这里',
+              ),
+            ],
           ),
         ];
       default:
@@ -429,3 +465,24 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
     }
   }
 }
+
+/// 数字卡还没到时的占位。
+class _TilesSkeleton extends StatelessWidget {
+  const _TilesSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Row(
+      children: [
+        Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
+        SizedBox(width: AppSpace.s12),
+        Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
+        SizedBox(width: AppSpace.s12),
+        Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
+        SizedBox(width: AppSpace.s12),
+        Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
+      ],
+    );
+  }
+}
+

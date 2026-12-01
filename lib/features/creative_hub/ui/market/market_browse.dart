@@ -5,29 +5,28 @@ import '../../../../core/providers/app_providers.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/creative_models.dart';
 import '../../state/market_controller.dart';
-import '../creative_widgets.dart';
 import 'market_parts.dart';
 
 const _sorts = {'newest': '最近发布', 'priceAsc': '价格从低到高', 'priceDesc': '价格从高到低'};
 
-/// 「发现作品」的几组 sliver：科目筛选和搜索一行；分区标题写件数和演示交易，
-/// 右边是交易方式、只看收藏和排序；下面是作品网格，宽屏 4 列、窄屏 3 列，
-/// 每幅画在中性灰底上完整显示。
+/// 「发现作品」卡片里的两组 sliver：卡标题行写作品件数和搜索，第二行是交易方式、
+/// 只看收藏和排序（窄时）；下面是作品网格，宽屏 4 列、窄屏 3 列，每幅画在中性灰底上
+/// 完整显示。科目切换在头图的胶囊组里。
 List<Widget> marketBrowseSlivers({
   required bool wide,
   required TextEditingController search,
   required ValueChanged<MarketListing> onOpen,
 }) => [
-  SliverToBoxAdapter(
-    child: _BrowseControls(wide: wide, search: search),
-  ),
+  SliverToBoxAdapter(child: _BrowseControls(search: search)),
   _BrowseGrid(wide: wide, search: search, onOpen: onOpen),
 ];
 
 class _BrowseControls extends ConsumerWidget {
-  const _BrowseControls({required this.wide, required this.search});
-  final bool wide;
+  const _BrowseControls({required this.search});
   final TextEditingController search;
+
+  /// 标题、交易方式、收藏、排序和搜索放一行所需的宽度。
+  static const double _oneRowWidth = 900;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,95 +34,110 @@ class _BrowseControls extends ConsumerWidget {
     final controller = ref.read(commerceProvider.notifier);
     final count = ref.watch(marketVisibleProvider).length;
     final commerce = ref.watch(inAppCommerceEnabledProvider);
+    final heading = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            state.subject.isEmpty
+                ? '全部作品'
+                : '${marketSubjectLabel(state.subject)}作品',
+            style: AppText.title16,
+          ),
+        ),
+        const SizedBox(width: AppSpace.s8),
+        Text('$count 件', style: AppText.caption12),
+      ],
+    );
+    final field = SizedBox(
+      width: 220,
+      child: AppSearchField(
+        controller: search,
+        hint: '搜索作品或作者',
+        size: AppControlSize.sm,
+        onChanged: (v) => controller.filter(keyword: v),
+      ),
+    );
+    final kinds = commerce
+        ? AppViewTabs<String>(
+            dense: true,
+            items: const [
+              AppViewTab(value: '', label: '所有方式'),
+              AppViewTab(value: 'digital', label: '数字授权'),
+              AppViewTab(value: 'physical', label: '实物作品'),
+              AppViewTab(value: 'showcase', label: '仅展示'),
+            ],
+            value: state.kind,
+            onChanged: (v) => controller.filter(kind: v),
+          )
+        : null;
+    final toggles = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppPlainButton(
+          label: '收藏',
+          semanticLabel: state.savedOnly ? '只看收藏，已打开' : '只看收藏',
+          icon: state.savedOnly
+              ? Icons.bookmark_rounded
+              : Icons.bookmark_border_rounded,
+          color: state.savedOnly ? AppColors.ink : AppColors.textSecondary,
+          onTap: () => controller.filter(savedOnly: !state.savedOnly),
+        ),
+        if (commerce) ...[
+          const SizedBox(width: AppSpace.s12),
+          Builder(
+            builder: (anchor) => AppPlainButton(
+              label: _sorts[state.sort] ?? '最近发布',
+              icon: Icons.swap_vert_rounded,
+              semanticLabel: '排序：${_sorts[state.sort] ?? '最近发布'}',
+              onTap: () async {
+                final picked = await showAppMenu<String>(
+                  context: anchor,
+                  selected: state.sort,
+                  items: [
+                    for (final e in _sorts.entries)
+                      AppMenuItem(value: e.key, label: e.value),
+                  ],
+                );
+                if (picked != null) controller.filter(sort: picked);
+              },
+            ),
+          ),
+        ],
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: AppSpace.s12),
-        Row(
-          children: [
-            Expanded(
-              child: AppFilterBar<String>(
-                items: [
-                  const AppFilterItem(value: '', label: '全部'),
-                  for (final subject in creativeSubjects)
-                    AppFilterItem(
-                      value: subject,
-                      label: marketSubjectLabel(subject),
-                    ),
-                ],
-                value: state.subject,
-                onChanged: (v) => controller.filter(subject: v),
-              ),
-            ),
-            const SizedBox(width: AppSpace.s16),
-            SizedBox(
-              width: wide ? 260 : 220,
-              child: AppSearchField(
-                controller: search,
-                hint: '搜索作品或作者',
-                onChanged: (v) => controller.filter(keyword: v),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s16),
-        AppSectionTitle(
-          title: state.subject.isEmpty
-              ? '全部作品'
-              : '${marketSubjectLabel(state.subject)}作品',
-          note: commerce ? '$count 件 · $marketDemoNote' : '$count 件',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (commerce) ...[
-                AppViewTabs<String>(
-                  dense: true,
-                  items: const [
-                    AppViewTab(value: '', label: '所有方式'),
-                    AppViewTab(value: 'digital', label: '数字授权'),
-                    AppViewTab(value: 'physical', label: '实物作品'),
-                    AppViewTab(value: 'showcase', label: '仅展示'),
+        LayoutBuilder(
+          builder: (context, box) {
+            if (kinds == null || box.maxWidth >= _oneRowWidth) {
+              return Row(
+                children: [
+                  heading,
+                  if (kinds != null) ...[
+                    const SizedBox(width: AppSpace.s24),
+                    kinds,
                   ],
-                  value: state.kind,
-                  onChanged: (v) => controller.filter(kind: v),
-                ),
-                const SizedBox(height: 20, child: AppRule.vertical(gap: 25)),
+                  const Spacer(),
+                  toggles,
+                  const SizedBox(width: AppSpace.s12),
+                  field,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [heading, const Spacer(), field]),
+                const SizedBox(height: AppSpace.s12),
+                Row(children: [kinds, const Spacer(), toggles]),
               ],
-              AppPlainButton(
-                label: '收藏',
-                semanticLabel: state.savedOnly ? '只看收藏，已打开' : '只看收藏',
-                icon: state.savedOnly
-                    ? Icons.bookmark_rounded
-                    : Icons.bookmark_border_rounded,
-                color: state.savedOnly
-                    ? AppColors.ink
-                    : AppColors.textSecondary,
-                onTap: () => controller.filter(savedOnly: !state.savedOnly),
-              ),
-              if (commerce)
-                Transform.translate(
-                  offset: const Offset(AppSpace.s12, 0),
-                  child: Builder(
-                    builder: (anchor) => AppPlainButton(
-                      label: _sorts[state.sort] ?? '最近发布',
-                      icon: Icons.swap_vert_rounded,
-                      semanticLabel: '排序：${_sorts[state.sort] ?? '最近发布'}',
-                      onTap: () async {
-                        final picked = await showAppMenu<String>(
-                          context: anchor,
-                          selected: state.sort,
-                          items: [
-                            for (final e in _sorts.entries)
-                              AppMenuItem(value: e.key, label: e.value),
-                          ],
-                        );
-                        if (picked != null) controller.filter(sort: picked);
-                      },
-                    ),
-                  ),
-                ),
-            ],
-          ),
+            );
+          },
         ),
         if (state.error.isNotEmpty && state.listings.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s12),
