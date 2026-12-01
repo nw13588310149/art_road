@@ -194,19 +194,11 @@ class PrincipalReportList extends StatelessWidget {
         '${principalNumber(present)} / ${principalNumber(expected)}';
     final admission = admissions;
     final issues = learningIssues;
+    final overdue = data['overdueReviews'];
+    // 模考均分和点评及时率已经是上面的关键数字，这两行不再重复。
     final rows = <(String, String, String, VoidCallback)>[
-      (
-        '班级学情',
-        '各校区、各班的月考成绩',
-        principalNumber(data['examMean']),
-        () => onOpen(TeachingReport.classes),
-      ),
-      (
-        '老师履职',
-        '点评及时率与课堂签课',
-        principalNumber(data['timelyReviewRate'], suffix: '%'),
-        () => onOpen(TeachingReport.teachers),
-      ),
+      ('班级学情', '各校区、各班的月考成绩', '', () => onOpen(TeachingReport.classes)),
+      ('老师履职', '点评及时率与课堂签课', '', () => onOpen(TeachingReport.teachers)),
       (
         '招生工作',
         '采单、沟通与成交进展',
@@ -235,34 +227,46 @@ class PrincipalReportList extends StatelessWidget {
         '${principalNumber(data['attentionCount'])} 人',
         () => onOpen(TeachingReport.attention),
       ),
+    ];
+    final today = <(String, String, String, VoidCallback)>[
       (
         '学生到校',
-        '今日已签到 / 应到',
+        '已签到 / 应到',
         ratio(attendance['studentPresent'], attendance['studentExpected']),
         () => onOpen(TeachingReport.attendance, 'students'),
       ),
       (
         '老师在岗',
-        '今日已签课 / 有课老师',
+        '已签课 / 有课老师',
         ratio(attendance['teacherPresent'], attendance['teacherExpected']),
         () => onOpen(TeachingReport.attendance, 'teachers'),
       ),
     ];
-    return Column(
+    Widget list(List<(String, String, String, VoidCallback)> items) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AppSectionTitle(title: '教学报表', note: '点一行查看明细'),
         const SizedBox(height: AppSpace.s4),
         const AppRule(),
-        for (final (name, description, value, onTap) in rows) ...[
+        for (final (name, description, value, onTap) in items) ...[
           _ReportRow(
             name: name,
             description: description,
             value: value,
+            warn: name == '作品点评链' && overdue is num && overdue > 0,
             onTap: onTap,
           ),
           const AppRule(),
         ],
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const AppSectionTitle(title: '教学报表', note: '点一行查看明细'),
+        list(rows),
+        const SizedBox(height: AppSpace.s24),
+        const AppSectionTitle(title: '今日到校'),
+        list(today),
       ],
     );
   }
@@ -274,20 +278,29 @@ class _ReportRow extends StatelessWidget {
     required this.description,
     required this.value,
     required this.onTap,
+    this.warn = false,
   });
 
   final String name;
   final String description;
+
+  /// 当前的数；为空时这一行只有名称和说明。
   final String value;
   final VoidCallback onTap;
+
+  /// 有超时要处理：数字前一个琥珀色圆点，数字用琥珀色。
+  final bool warn;
 
   static final _numeric = RegExp(r'^[\d.%/ —-]+$');
 
   @override
   Widget build(BuildContext context) {
+    final style = _numeric.hasMatch(value)
+        ? AppText.number(size: 14)
+        : AppText.body14;
     return AppPressable(
       onTap: onTap,
-      semanticLabel: '$name $value',
+      semanticLabel: value.isEmpty ? name : '$name $value',
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
@@ -314,14 +327,27 @@ class _ReportRow extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: AppSpace.s8),
-              Text(
-                value,
-                maxLines: 1,
-                style: _numeric.hasMatch(value)
-                    ? AppText.number(size: 14)
-                    : AppText.body14,
-              ),
+              if (value.isNotEmpty) ...[
+                const SizedBox(width: AppSpace.s8),
+                if (warn) ...[
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: AppColors.warning,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.s4),
+                ],
+                Text(
+                  value,
+                  maxLines: 1,
+                  style: warn
+                      ? style.copyWith(color: AppColors.warning)
+                      : style,
+                ),
+              ],
               const SizedBox(width: AppSpace.s4),
               const Icon(
                 Icons.chevron_right_rounded,
