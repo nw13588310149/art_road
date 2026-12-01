@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 
 import '../constants/app_constants.dart';
 
@@ -58,9 +58,12 @@ class MediaUrl {
     );
   }
 
-  /// 仅网页联调中将指定新后端的 /files 交给同源代理。
+  /// 仅网页版：这些文件域名不回跨域头，浏览器里改走页面同源代理
+  /// （`tool/serve_web.py` 转发 `/files/` 与 `/exam-cdn/`）。原生端不改写。
   static String _previewFileUrl(String value) {
-    if (!kIsWeb || _previewMediaOrigin.isEmpty) return value;
+    if (!kIsWeb) return value;
+    final proxied = webSameOriginUrl(value, Uri.base);
+    if (proxied != value || _previewMediaOrigin.isEmpty) return proxied;
     final allowed = Uri.tryParse(_previewMediaOrigin);
     final target = Uri.tryParse(value);
     if (allowed == null ||
@@ -81,5 +84,38 @@ class MediaUrl {
       query: target.hasQuery ? target.query : null,
       fragment: target.hasFragment ? target.fragment : null,
     ).toString();
+  }
+
+  static const _artApiHost = 'art-api.yyzl0931.com';
+  static const _examCdnHost = 'exam-cdn.yyzl0931.com';
+
+  /// 把新后端 `/files/...` 与阅卷 CDN 的绝对地址换成 [page] 同源路径：
+  /// `https://art-api…/files/x` → `<origin>/files/x`，
+  /// `https://exam-cdn…/x` → `<origin>/exam-cdn/x`。其它地址原样返回。
+  @visibleForTesting
+  static String webSameOriginUrl(String value, Uri page) {
+    final target = Uri.tryParse(value);
+    if (target == null ||
+        target.scheme != 'https' ||
+        target.userInfo.isNotEmpty ||
+        target.port != 443) {
+      return value;
+    }
+    final String path;
+    if (target.host == _artApiHost && target.path.startsWith('/files/')) {
+      path = target.path;
+    } else if (target.host == _examCdnHost && target.path.length > 1) {
+      path = '/exam-cdn${target.path}';
+    } else {
+      return value;
+    }
+    final origin = Uri(
+      scheme: page.scheme,
+      host: page.host,
+      port: page.hasPort ? page.port : null,
+    ).toString();
+    final query = target.hasQuery ? '?${target.query}' : '';
+    final fragment = target.hasFragment ? '#${target.fragment}' : '';
+    return '$origin$path$query$fragment';
   }
 }

@@ -3,7 +3,8 @@
 
 线上服务没有开放跨域，浏览器只能请求当前页面的地址。
 本脚本在 127.0.0.1:8787 提供页面，并把 /app、/school、/files、/websocket
-原样转到 https://art-api.yyzl0931.com。演示账号仍由页面里的演示数据应答，
+原样转到 https://art-api.yyzl0931.com，/exam-cdn/... 去掉前缀转到
+https://exam-cdn.yyzl0931.com。演示账号仍由页面里的演示数据应答，
 不会打到这里。
 """
 
@@ -20,7 +21,10 @@ from urllib.parse import urlsplit
 
 UPSTREAM_HOST = "art-api.yyzl0931.com"
 UPSTREAM_PORT = 443
-PROXY_PREFIXES = ("/app", "/school", "/files", "/websocket")
+# 阅卷图片 CDN 同样不回跨域头，网页版把它的地址改成 /exam-cdn/...，这里去掉前缀转过去。
+EXAM_CDN_PREFIX = "/exam-cdn"
+EXAM_CDN_HOST = "exam-cdn.yyzl0931.com"
+PROXY_PREFIXES = ("/app", "/school", "/files", "/websocket", EXAM_CDN_PREFIX)
 HOP_BY_HOP = {
     "connection",
     "keep-alive",
@@ -45,6 +49,13 @@ def should_proxy(path: str) -> bool:
         target == prefix or target.startswith(prefix + "/")
         for prefix in PROXY_PREFIXES
     )
+
+
+def upstream_for(path: str) -> tuple[str, str]:
+    """返回 (上游域名, 上游请求路径)。"""
+    if path.startswith(EXAM_CDN_PREFIX + "/"):
+        return EXAM_CDN_HOST, path[len(EXAM_CDN_PREFIX):]
+    return UPSTREAM_HOST, path
 
 
 class PreviewHandler(SimpleHTTPRequestHandler):
@@ -108,9 +119,18 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             for key, value in self.headers.items()
             if key.lower() not in HOP_BY_HOP and key.lower() != "accept-encoding"
         }
+        host, path = upstream_for(self.path)
+        if host == EXAM_CDN_HOST:
+            # CDN 是公开静态文件，不把本站的登录头带过去。
+            headers = {
+                key: value
+                for key, value in headers.items()
+                if key.lower() not in {"authorization", "cookie"}
+                and not key.lower().endswith("-token")
+            }
         try:
             status, upstream_headers, payload = self._fetch(
-                UPSTREAM_HOST, headers, body
+                host, path, headers, body
             )
         except OSError as error:
             message = f'{{"code":502,"msg":"线上服务暂时连不上","data":null}}'
@@ -133,11 +153,11 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(payload)
 
-    def _fetch(self, host: str, headers: dict, body: bytes | None):
+    def _fetch(self, host: str, path: str, headers: dict, body: bytes | None):
         conn = http.client.HTTPSConnection(host, UPSTREAM_PORT, timeout=60)
         try:
             conn.request(
-                self.command, self.path, body=body, headers={**headers, "Host": host}
+                self.command, path, body=body, headers={**headers, "Host": host}
             )
             response = conn.getresponse()
             return response.status, response.getheaders(), response.read()
