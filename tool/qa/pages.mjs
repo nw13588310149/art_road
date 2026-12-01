@@ -714,6 +714,10 @@ export const ROLES = [
       guideStep,
       noticeStep,
       { id: 'study', route: '/study' },
+      // 班级学情：考试在页头右侧的菜单里换，阅卷中的那场不能选。
+      { id: 'study-staff-exams', route: '/study', actions: [
+        { click: /^选择考试/, after: 900 }, { check: /阅卷中/ },
+      ] },
       // 月考讲评：选了素描后有「月考讲评」一行，李静的草稿可以继续录、发布。
       { id: 'critique-workspace', route: '/study', actions: [
         { click: /^素描$/, after: 1500 }, { check: '月考讲评' },

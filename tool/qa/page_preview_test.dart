@@ -465,6 +465,31 @@ final _shots = <_Shot>[
     '/study',
     args: {'examId': '26', 'view': 'critique', 'subjectId': '39'},
   ),
+  // 班级学情：考试菜单、选一科后的档位表、点开某位学生的成绩报告和成绩曲线。
+  const _Shot(
+    'study-staff-exams',
+    '/study',
+    roles: ['teacher'],
+    steps: ['2026 年 9 月月考'],
+  ),
+  const _Shot(
+    'study-staff-table',
+    '/study',
+    roles: ['teacher'],
+    steps: ['=色彩', 'label:档位分布：看数据表'],
+  ),
+  const _Shot(
+    'study-staff-report',
+    '/study',
+    roles: ['teacher'],
+    steps: ['scroll:1000', '林小雨'],
+  ),
+  const _Shot(
+    'study-staff-trend',
+    '/study',
+    roles: ['teacher'],
+    steps: ['scroll:1000', '林小雨', '成绩曲线'],
+  ),
   const _Shot(
     'critique-staff-entry',
     '/study',

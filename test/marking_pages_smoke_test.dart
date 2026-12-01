@@ -150,15 +150,50 @@ void _pageTests() {
       const StaffStudyView(args: StudyCenterArgs()),
       account: DemoAccounts.teacher,
     );
-    expect(find.text('班级学情'), findsNothing);
-    expect(find.text('参考人数'), findsOneWidget);
-    expect(find.textContaining('更多考试'), findsOneWidget);
-    if (_contentSize.width >= 814) {
-      expect(
-        tester.getTopLeft(find.text('参考人数')).dy,
-        tester.getTopLeft(find.text('满分')).dy,
-      );
-    }
+    expect(find.text('班级学情'), findsOneWidget);
+    expect(find.text('中位数'), findsOneWidget);
+    expect(find.textContaining('38 人参考'), findsOneWidget);
+    expect(find.text('分数段分布'), findsOneWidget);
+    expect(find.text('校区对比'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('最高分')).dy,
+      tester.getTopLeft(find.text('中位数')).dy,
+    );
+
+    // 考试在页头右边的菜单里换，阅卷中的那场写明且不能选。
+    await tester.tap(find.text('2026 年 9 月月考'));
+    await _settle(tester);
+    expect(find.text('2026 年 10 月月考（阅卷中）'), findsOneWidget);
+    await tester.tap(find.text('2026 年 8 月月考 · 08-23'));
+    await _settle(tester);
+    expect(find.text('2026 年 8 月月考'), findsOneWidget);
+    await tester.tap(find.text('2026 年 8 月月考'));
+    await _settle(tester);
+    await tester.tap(find.text('2026 年 9 月月考 · 09-20'));
+    await _settle(tester);
+
+    // 选一科：分布换成档位，多一行月考讲评。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppFilterBar<String>),
+        matching: find.text('素描'),
+      ),
+    );
+    await _settle(tester);
+    expect(find.text('档位分布'), findsOneWidget);
+    expect(find.text('月考讲评'), findsOneWidget);
+    expect(find.text('继续讲评'), findsOneWidget);
+    await tester.tap(find.byTooltip('档位分布：看数据表'));
+    await _settle(tester);
+    expect(find.text('A 档（90–100）'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppFilterBar<String>),
+        matching: find.text('总分'),
+      ),
+    );
+    await _settle(tester);
+
     await tester.drag(
       find.byType(CustomScrollView).first,
       const Offset(0, -700),
@@ -174,14 +209,24 @@ void _pageTests() {
     final rowName = find.byWidgetPredicate(
       (widget) => widget is Text && widget.data == '林小雨',
     );
-    await tester.ensureVisible(rowName);
+    expect(find.textContaining('匹配 1 / 38 人'), findsOneWidget);
+    await tester.dragUntilVisible(
+      rowName,
+      find.byType(CustomScrollView).first,
+      const Offset(0, -300),
+    );
     await _settle(tester);
     await tester.tap(rowName);
     await _settle(tester);
-    expect(find.textContaining('林小雨 · 2026-09-20'), findsOneWidget);
+    expect(find.text('林小雨 · 2026 年 9 月月考'), findsOneWidget);
+    expect(find.textContaining('点一科查看阅卷明细'), findsOneWidget);
     await tester.tap(find.text('成绩曲线'));
     await _settle(tester);
-    expect(find.textContaining('林小雨 · 近'), findsOneWidget);
+    expect(find.text('林小雨 · 成绩曲线'), findsOneWidget);
+    expect(find.textContaining('分数走势'), findsOneWidget);
+    await tester.tap(find.byTooltip('返回'));
+    await _settle(tester);
+    expect(find.text('林小雨 · 2026 年 9 月月考'), findsOneWidget);
     await _unmount(tester);
   });
 
@@ -211,7 +256,8 @@ void _pageTests() {
     // 演示作品按 DemoClock 往前排，首屏是哪个月取决于今天的日期。
     expect(
       find.byWidgetPredicate(
-        (w) => w is Text && RegExp(r'^\d{4} 年 \d{1,2} 月$').hasMatch(w.data ?? ''),
+        (w) =>
+            w is Text && RegExp(r'^\d{4} 年 \d{1,2} 月$').hasMatch(w.data ?? ''),
       ),
       findsWidgets,
     );

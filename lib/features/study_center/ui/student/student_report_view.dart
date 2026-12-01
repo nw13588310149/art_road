@@ -8,17 +8,22 @@ import '../../data/study_models.dart';
 import '../../state/study_center_args.dart';
 import '../../state/study_report_controller.dart';
 import '../paper/study_paper_viewer_page.dart';
+import '../staff/marking_detail_dialog.dart';
 import '../standard/grade_standard_dialog.dart';
 import '../widgets/study_common.dart';
 import 'student_study_parts.dart';
 
-/// 学生本人的单场成绩报告（详情页）：一行总分和名次，下面是完整的各科成绩表和
-/// 表现解读。教职查看学生的报告仍用 `StudyReportView`。
+/// 单场成绩报告（详情页）：一行总分和名次，下面是完整的各科成绩表和表现解读。
+///
+/// 学生本人看时一科点开原卷；教职从班级学情点开某位学生时（[archiveId] 不为空），
+/// 页头是「学生 · 考试」，一科点开阅卷明细。
 class StudentReportView extends ConsumerStatefulWidget {
   const StudentReportView({
     required this.examId,
     required this.onBack,
     required this.onOpenTrend,
+    this.archiveId = '',
+    this.studentName = '',
     this.initialAction,
     this.initialSubjectId = '',
     this.onInitialActionHandled,
@@ -28,6 +33,12 @@ class StudentReportView extends ConsumerStatefulWidget {
   final String examId;
   final VoidCallback onBack;
   final VoidCallback onOpenTrend;
+
+  /// 空串：学生本人；否则为教职查看的学生档案 id。
+  final String archiveId;
+
+  /// 教职查看时的学生姓名。
+  final String studentName;
 
   /// 报告加载后自动打开原卷或评分标准（来自路由参数）。
   final StudyCenterInitialView? initialAction;
@@ -41,7 +52,8 @@ class StudentReportView extends ConsumerStatefulWidget {
 class _StudentReportViewState extends ConsumerState<StudentReportView> {
   bool _initialActionScheduled = false;
 
-  StudyReportKey get _key => StudyReportKey(examId: widget.examId);
+  StudyReportKey get _key =>
+      StudyReportKey(examId: widget.examId, archiveId: widget.archiveId);
 
   void _scheduleInitialAction(StudyExamRecord exam) {
     final action = widget.initialAction;
@@ -118,10 +130,14 @@ class _StudentReportViewState extends ConsumerState<StudentReportView> {
       _scheduleInitialAction(exam);
     }
 
+    final staff = _key.isStaff;
+    final examName = exam?.examName ?? '成绩报告';
     return AppPageBody(
       builder: (context, wide) {
         final titleBar = AppTitleBar(
-          title: exam?.examName ?? '成绩报告',
+          title: staff && widget.studentName.isNotEmpty
+              ? '${widget.studentName} · $examName'
+              : examName,
           caption: exam == null
               ? ''
               : [
@@ -132,7 +148,7 @@ class _StudentReportViewState extends ConsumerState<StudentReportView> {
           onBack: widget.onBack,
           actions: [
             AppPlainButton(
-              label: '成长曲线',
+              label: staff ? '成绩曲线' : '成长曲线',
               icon: Icons.show_chart_rounded,
               onTap: widget.onOpenTrend,
             ),
@@ -152,6 +168,19 @@ class _StudentReportViewState extends ConsumerState<StudentReportView> {
                   ),
                 )
               : const _ReportSkeleton();
+        } else if (staff) {
+          body = _ReportBody(
+            report: report,
+            exam: exam,
+            staff: true,
+            onOpenPaper: (subject) => showMarkingDetailDialog(
+              context,
+              archiveId: widget.archiveId,
+              examId: exam.examId,
+              subject: subject,
+              studentName: widget.studentName,
+            ),
+          );
         } else {
           body = _ReportBody(
             report: report,
@@ -182,13 +211,17 @@ class _ReportBody extends StatelessWidget {
     required this.report,
     required this.exam,
     required this.onOpenPaper,
-    required this.onOpenStandard,
+    this.onOpenStandard,
+    this.staff = false,
   });
 
   final StudyExamReport report;
   final StudyExamRecord exam;
+
+  /// 学生本人打开原卷，教职打开阅卷明细。
   final ValueChanged<StudySubjectRecord> onOpenPaper;
-  final VoidCallback onOpenStandard;
+  final VoidCallback? onOpenStandard;
+  final bool staff;
 
   @override
   Widget build(BuildContext context) {
@@ -219,8 +252,10 @@ class _ReportBody extends StatelessWidget {
         const StudentSectionGap(),
         AppSectionTitle(
           title: '各科成绩',
-          note: '共 ${exam.subjects.length} 科 · 点一科查看原卷',
-          trailing: exam.subjects.isEmpty
+          note: staff
+              ? '共 ${exam.subjects.length} 科 · 点一科查看阅卷明细'
+              : '共 ${exam.subjects.length} 科 · 点一科查看原卷',
+          trailing: exam.subjects.isEmpty || onOpenStandard == null
               ? null
               : StudySubjectActions(
                   exam: exam,
@@ -230,17 +265,25 @@ class _ReportBody extends StatelessWidget {
                     subjectId: subject.subjectId,
                     critique: true,
                   ),
-                  onOpenStandard: onOpenStandard,
+                  onOpenStandard: onOpenStandard!,
                 ),
         ),
-        StudentSubjectTable(exam: exam, onOpenPaper: onOpenPaper, full: true),
+        StudentSubjectTable(
+          exam: exam,
+          onOpenPaper: onOpenPaper,
+          full: true,
+          openable: staff ? (subject) => subject.hasScore : null,
+          markUnread: !staff,
+        ),
         if (report.interpretations.isNotEmpty) ...[
           const StudentSectionGap(),
           const AppSectionTitle(title: '表现解读', note: '根据本次各科成绩整理'),
           const SizedBox(height: AppSpace.s4),
           StudentInterpretations(items: report.interpretations),
         ],
-        const StudentFootnote('成绩以阅卷系统最终结果为准，仅供本人查阅'),
+        StudentFootnote(
+          staff ? '成绩以阅卷系统最终结果为准，仅供机构内部查阅' : '成绩以阅卷系统最终结果为准，仅供本人查阅',
+        ),
       ],
     );
   }

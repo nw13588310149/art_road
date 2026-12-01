@@ -38,7 +38,7 @@
     - the 「下一步」 block (「先做这件」 when overdue) with the page's only primary button; that step is not repeated in the checklist;
     - a morning-to-night timeline checklist (优先处理 / 上午 / 下午 / 晚上 / 今天内完成) with a 「现在」 marker, tick, snooze, skip and personal steps, and a how-to drawer per step;
     - a side column with the progress ring, the four highlight numbers as rows, the charts, people to follow up and shortcuts.
-  - Analytics and reports stay in 学情. The principal's 全校学情 opens `PrincipalOverview` (metrics, trend, report entries).
+  - Analytics and reports stay in 学情. The principal's 全校学情 opens `PrincipalOverview` (three key metrics, the seven-day trend, recent works, the 教学报表 list and today's attendance).
 - Shared shell areas such as the left navigation and top bar stay reusable and stable.
 - Left nav keeps 首页、今日、小美同学、学情（教职）、电子书刊、校园资料（学校开启时）、优秀课件、素材中心、我的云盘、视频中心、智慧校园、个人中心, plus a fixed footer 「意见反馈」.
   - 今日 sits right below 首页: students see 「今日学习」, staff see 「今日工作」 (`todayNavLabel`). Its badge is the number of pending items (`todayPendingCountProvider`, applied in `ShellScaffold`).
@@ -64,6 +64,7 @@
 - Artwork teacher reviews are independent per assigned teacher; `teacherStageComplete` gates leader review. Principal scores remain separate from the teaching reference score.
 - A pin is added by tapping the painting (then typing) or by long-pressing it and speaking. Holding shows the full-screen `VoiceRecordOverlay` driven by one `VoiceRecordSession` per page (`artworks/ui/widgets/voice_record_*.dart`; release to upload, slide up to cancel, under one second is discarded); the mic button in the panel uses the same session. Pins with a voice note show `ArtworkMarkVoiceTag` (length, countdown while playing) through `ArtworkMarkPin.hasVoice` / `voiceSeconds`. The critique workspace reuses all of it. Tests and the page preview replace the microphone with `VoiceRecordSession.debugCreateCapture`.
 - Pins (定点点评) carry a student `response` (`FIXED` / `UNCLEAR`) set through `POST /app/artworks/{id}/marks/respond`; only a change to `UNCLEAR` notifies the teacher. A resubmitted version shows the previous version's pins read-only with a focused before/after compare.
+- 班级学情 (`StaffStudyView`) reads the class statistics (distribution, campus comparison, per-subject rows) from `staffStudyStatsProvider` and the ranking from `staffRankedRowsProvider` in `study_center/state/staff_study_stats.dart`; they recompute only when the rows, subject, grade rules or search change, so do not compute them in `build`. A student's report and score curve opened from there reuse `StudentReportView` / `StudentGrowthView` with `archiveId`.
 - 月考讲评 is one critique per exam + subject, stored in `DemoExamCritiqueStore` (`exam_critiques:v1`) and served by `marking_critique_fixtures.dart`:
  - representative papers (`shared`) are visible to every student in that exam; a personal critique only to its owner; drafts stay hidden until published;
  - whether someone may edit comes from the API's `access.canEdit` (subject teachers from the artwork teacher roster plus group leaders of that subject); the client never decides by role;

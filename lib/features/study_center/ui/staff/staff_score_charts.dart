@@ -5,108 +5,124 @@ import 'package:flutter/material.dart';
 import '../../../../core/art/art_tokens.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/study_logic.dart';
-import '../../data/study_models.dart';
-import '../widgets/study_common.dart';
 
-/// 班级成绩指标：参考人数 / 平均分 / 最高分 / 最低分 / 中位数 / 满分，数字统一墨色。
-class StaffStatTiles extends StatelessWidget {
-  const StaffStatTiles({
-    required this.summary,
-    required this.fullScore,
-    super.key,
-  });
-
-  final ScoreSummary summary;
-  final double? fullScore;
-
-  @override
-  Widget build(BuildContext context) {
-    final metrics = [
-      ('参考人数', '${summary.count}', '人'),
-      ('平均分', formatScore(summary.average), '分'),
-      ('最高分', formatScore(summary.max), '分'),
-      ('最低分', formatScore(summary.min), '分'),
-      ('中位数', formatScore(summary.median), '分'),
-      ('满分', formatScore(fullScore), '分'),
-    ];
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 720
-            ? 6
-            : (constraints.maxWidth >= 460 ? 3 : 2);
-        const gap = AppSpace.s12;
-        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final (label, value, unit) in metrics)
-              Container(
-                width: width,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.s12,
-                  vertical: AppSpace.s12,
-                ),
-                decoration: const BoxDecoration(
-                  color: AppColors.surfaceSubtle,
-                  borderRadius: AppRadius.br12,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: AppText.caption12),
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: 30,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: StudyNumberText(value, size: 24, unit: ' $unit'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// 分数段柱状图：柱顶标注人数，静态绘制。
-class ScoreDistributionChart extends StatelessWidget {
-  const ScoreDistributionChart({
+/// 分数段分布：一个系列，柱子用中性灰，柱顶标人数，纵轴从 0 起。可以切到数据表。
+class StaffDistributionSection extends StatefulWidget {
+  const StaffDistributionSection({
     required this.buckets,
-    this.color = AppColors.brand,
+    required this.byGrade,
+    required this.subjectLabel,
     super.key,
   });
 
   final List<ScoreBucket> buckets;
-  final Color color;
+  final bool byGrade;
+  final String subjectLabel;
+
+  @override
+  State<StaffDistributionSection> createState() =>
+      _StaffDistributionSectionState();
+}
+
+class _StaffDistributionSectionState extends State<StaffDistributionSection> {
+  bool _table = false;
+
+  static const _chartHeight = 220.0;
 
   @override
   Widget build(BuildContext context) {
-    if (buckets.isEmpty || buckets.every((bucket) => bucket.count == 0)) {
-      return const AppEmptyState(
-        icon: Icons.bar_chart_rounded,
-        title: '暂无分数数据',
-        description: '本场考试出分后会按分数段统计人数',
+    final buckets = widget.buckets;
+    final empty = buckets.isEmpty || buckets.every((b) => b.count == 0);
+    final title = widget.byGrade ? '档位分布' : '分数段分布';
+    final spoken = [
+      for (final bucket in buckets) '${_bucketName(bucket)} ${bucket.count} 人',
+    ].join('；');
+    final Widget body;
+    if (empty) {
+      body = const SizedBox(
+        height: _chartHeight,
+        child: AppEmptyState(
+          icon: Icons.bar_chart_rounded,
+          title: '暂无分数数据',
+          description: '本场考试出分后会按分数段统计人数',
+        ),
+      );
+    } else if (_table) {
+      body = AppDataTable(
+        semanticLabel: title,
+        columns: [
+          AppTableColumn(widget.byGrade ? '档位' : '分数段', flex: 3),
+          const AppTableColumn('人数', flex: 2, numeric: true),
+          const AppTableColumn('占比', flex: 2, numeric: true),
+        ],
+        rows: [
+          for (final bucket in buckets)
+            AppTableRow([
+              _bucketName(bucket),
+              '${bucket.count}',
+              '${bucket.percent}%',
+            ]),
+        ],
+      );
+    } else {
+      body = Semantics(
+        container: true,
+        label: '$title：$spoken',
+        child: ExcludeSemantics(
+          child: SizedBox(
+            height: _chartHeight,
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _DistributionPainter(buckets: buckets),
+            ),
+          ),
+        ),
       );
     }
-    return CustomPaint(
-      size: Size.infinite,
-      painter: _DistributionPainter(buckets: buckets, color: color),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionTitle(
+          title: title,
+          note: widget.byGrade
+              ? '按${widget.subjectLabel}档位统计人数'
+              : '按${widget.subjectLabel}分段统计人数',
+          trailing: empty
+              ? null
+              : Transform.translate(
+                  offset: const Offset(AppSpace.s12, 0),
+                  child: AppIconAction(
+                    icon: _table
+                        ? Icons.bar_chart_rounded
+                        : Icons.table_rows_outlined,
+                    size: 18,
+                    semanticLabel: _table ? '$title：看图表' : '$title：看数据表',
+                    onTap: () => setState(() => _table = !_table),
+                  ),
+                ),
+        ),
+        const SizedBox(height: AppSpace.s12),
+        body,
+      ],
     );
+  }
+
+  static String _bucketName(ScoreBucket bucket) {
+    if (bucket.grade.isEmpty) {
+      return '${bucket.rangeLabel.isEmpty ? bucket.label : bucket.rangeLabel} 分';
+    }
+    return bucket.rangeLabel.isEmpty
+        ? bucket.label
+        : '${bucket.label}（${bucket.rangeLabel}）';
   }
 }
 
 class _DistributionPainter extends CustomPainter {
-  _DistributionPainter({required this.buckets, required this.color});
+  _DistributionPainter({required this.buckets});
 
   final List<ScoreBucket> buckets;
-  final Color color;
 
+  static const _bar = AppColors.textPlaceholder;
   static const _padLeft = 28.0;
   static const _padRight = 4.0;
   static const _padTop = 22.0;
@@ -158,9 +174,9 @@ class _DistributionPainter extends CustomPainter {
     }
 
     final slot = plot.width / buckets.length;
-    final barWidth = math.min(44.0, slot * 0.56);
+    final barWidth = math.min(40.0, slot * 0.56);
     final radius = Radius.circular(math.min(4.0, barWidth / 4));
-    final barPaint = Paint()..color = color;
+    final barPaint = Paint()..color = _bar;
     for (var i = 0; i < buckets.length; i++) {
       final bucket = buckets[i];
       final centerX = plot.left + slot * (i + 0.5);
@@ -186,7 +202,7 @@ class _DistributionPainter extends CustomPainter {
               style: AppText.number(
                 size: 12,
                 color: bucket.count == 0
-                    ? AppColors.textPlaceholder
+                    ? AppColors.textTertiary
                     : AppColors.ink,
               ),
             ),
@@ -202,7 +218,7 @@ class _DistributionPainter extends CustomPainter {
           text: bucket.label,
           style: bucket.grade.isEmpty
               ? _axisStyle.copyWith(color: AppColors.textSecondary)
-              : AppText.caption12Strong,
+              : AppText.caption12.copyWith(color: AppColors.textSecondary),
         ),
         Offset(centerX, plot.bottom + _labelGap),
         const Alignment(0, -1),
@@ -247,289 +263,5 @@ class _DistributionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DistributionPainter oldDelegate) =>
-      oldDelegate.color != color || !identical(oldDelegate.buckets, buckets);
-}
-
-/// 校区对比：各校区平均分与全体均分的差值。校区按平均分排序，颜色不随名次变化。
-///
-/// 列表最高 [maxBodyHeight]。短名单按内容收高，超出后在卡片内滚动，不显示滚动条。
-class StaffCampusCard extends StatelessWidget {
-  const StaffCampusCard({
-    required this.groups,
-    required this.overallAverage,
-    required this.fullScore,
-    required this.subjectLabel,
-    this.color = AppColors.brand,
-    this.maxBodyHeight = 280,
-    super.key,
-  });
-
-  final List<GroupStat> groups;
-  final double? overallAverage;
-  final double? fullScore;
-  final String subjectLabel;
-  final Color color;
-  final double maxBodyHeight;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      title: '校区对比',
-      subtitle: '$subjectLabel均分 · 对比全体',
-      child: groups.isEmpty
-          ? const SizedBox(
-              height: 160,
-              child: AppEmptyState(
-                icon: Icons.apartment_rounded,
-                title: '暂无校区数据',
-                description: '学生档案填写所属校区后会按校区统计',
-              ),
-            )
-          : ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxBodyHeight),
-              child: ScrollConfiguration(
-                behavior: ScrollConfiguration.of(
-                  context,
-                ).copyWith(scrollbars: false),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  primary: false,
-                  padding: EdgeInsets.zero,
-                  physics: const ClampingScrollPhysics(),
-                  itemCount: groups.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(height: AppSpace.s16),
-                  itemBuilder: (context, index) => _CampusRow(
-                    rank: index + 1,
-                    group: groups[index],
-                    color: color,
-                    fullScore: fullScore,
-                    overallAverage: overallAverage,
-                  ),
-                ),
-              ),
-            ),
-    );
-  }
-}
-
-class _CampusRow extends StatelessWidget {
-  const _CampusRow({
-    required this.rank,
-    required this.group,
-    required this.color,
-    required this.fullScore,
-    required this.overallAverage,
-  });
-
-  final int rank;
-  final GroupStat group;
-  final Color color;
-  final double? fullScore;
-  final double? overallAverage;
-
-  @override
-  Widget build(BuildContext context) {
-    final average = group.average;
-    final full = fullScore;
-    final overall = overallAverage;
-    final delta = average == null || overall == null
-        ? null
-        : roundTo(average - overall, 1);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 22,
-              height: 22,
-              alignment: Alignment.center,
-              decoration: const BoxDecoration(
-                color: AppColors.surfaceSubtle,
-                borderRadius: AppRadius.br4,
-              ),
-              child: Text(
-                '$rank',
-                style: AppText.number(
-                  size: 12,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpace.s8),
-            Expanded(
-              child: Text(
-                group.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.body14Strong,
-              ),
-            ),
-            StudyNumberText(formatScore(average), unit: ' 分', size: 20),
-          ],
-        ),
-        const SizedBox(height: AppSpace.s8),
-        AppProgressBar(
-          value: average == null || full == null || full <= 0
-              ? 0
-              : average / full,
-          color: color,
-          height: 6,
-        ),
-        const SizedBox(height: AppSpace.s8),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${group.count} 人参考 · 最高 ${formatScore(group.max)} 分',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.caption12,
-              ),
-            ),
-            if (delta != null) StudyDeltaTag(value: delta),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-/// 各科平均分：点击切换到该科（再次点击回到总分）。
-class StaffSubjectAverages extends StatelessWidget {
-  const StaffSubjectAverages({
-    required this.exam,
-    required this.rows,
-    required this.selectedSubject,
-    required this.onSelect,
-    super.key,
-  });
-
-  final TeacherExam exam;
-  final List<ScoreQueryRow> rows;
-  final String selectedSubject;
-  final ValueChanged<String> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final tiles = [
-      for (final subject in exam.subjects)
-        _SubjectAverageTile(
-          subject: subject,
-          summary: summarizeScores(
-            rows
-                .map((row) => row.subjectNamed(subject.subjectName)?.score)
-                .whereType<double>(),
-          ),
-          topCount: rows
-              .where(
-                (row) => row.subjectNamed(subject.subjectName)?.grade == 'A',
-              )
-              .length,
-          selected: subject.subjectName == selectedSubject,
-          onTap: () => onSelect(
-            subject.subjectName == selectedSubject ? '' : subject.subjectName,
-          ),
-        ),
-    ];
-    return AppCard(
-      title: '各科平均分',
-      subtitle: '点击科目查看分布与排名，再次点击回到总分',
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (constraints.maxWidth < 640) {
-            return Column(
-              children: [
-                for (var i = 0; i < tiles.length; i++) ...[
-                  if (i > 0) const SizedBox(height: AppSpace.s12),
-                  tiles[i],
-                ],
-              ],
-            );
-          }
-          return Row(
-            children: [
-              for (var i = 0; i < tiles.length; i++) ...[
-                if (i > 0) const SizedBox(width: AppSpace.s12),
-                Expanded(child: tiles[i]),
-              ],
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _SubjectAverageTile extends StatelessWidget {
-  const _SubjectAverageTile({
-    required this.subject,
-    required this.summary,
-    required this.topCount,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final TeacherExamSubject subject;
-  final ScoreSummary summary;
-  final int topCount;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final name = subject.subjectName;
-    final accent = studySubjectColor(name);
-    final average = summary.average;
-    final full = subject.fullScore;
-    final rate = average == null || full == null || full <= 0
-        ? null
-        : average / full;
-    return AppPressable(
-      onTap: onTap,
-      selected: selected,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpace.s12),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.brandWash : AppColors.surfaceSubtle,
-          borderRadius: AppRadius.br12,
-          border: Border.all(
-            color: selected ? AppColors.brand : AppColors.surfaceSubtle,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                StudySubjectIcon(subjectName: name, size: 30),
-                const SizedBox(width: AppSpace.s8),
-                Expanded(child: Text(name, style: AppText.body14Strong)),
-                Text(
-                  '得分率 ${studyPercentText(rate)}',
-                  style: AppText.caption12,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.s12),
-            StudyNumberText(
-              formatScore(average),
-              unit: ' / ${formatScore(full)} 分',
-              size: 24,
-            ),
-            const SizedBox(height: AppSpace.s8),
-            AppProgressBar(value: rate ?? 0, color: accent, height: 6),
-            const SizedBox(height: AppSpace.s8),
-            Text(
-              '最高 ${formatScore(summary.max)} · 最低 ${formatScore(summary.min)} · A 档 $topCount 人',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.caption12,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+      !identical(oldDelegate.buckets, buckets);
 }

@@ -46,10 +46,7 @@ void main() {
         expect(find.text('教学趋势'), findsOneWidget);
         expect(find.text('近期作品'), findsOneWidget);
         // 演示作品数据是完整的：口径说明按 artworkSync 切换。
-        expect(
-          find.textContaining('作品数据已与机构端同步（最近 30 天，'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('作品数据已与机构端同步（最近 30 天，'), findsOneWidget);
         expect(find.textContaining('仅统计已同步作品'), findsNothing);
 
         // 报表入口：每行一份报表。
@@ -70,12 +67,26 @@ void main() {
           expect(find.text(moved), findsNothing, reason: moved);
         }
 
-        // 两行卡片正好一屏，最下面的管理入口不用滚动。
+        // 首屏能看到关键数字、趋势和报表入口；常用管理在报表下面。
+        expect(find.text('全校学情'), findsOneWidget);
+        for (final first in ['今日新交作品', '教学趋势', '教学报表', '班级学情']) {
+          expect(
+            tester.getBottomRight(find.text(first)).dy,
+            lessThan(size.height),
+            reason: first,
+          );
+        }
+        // 趋势是灰线、最新一点标紫，可以切到数据表。
+        await tester.tap(find.byTooltip('教学趋势：看数据表'));
+        await tester.pump();
+        expect(find.byTooltip('教学趋势：看图表'), findsOneWidget);
         expect(find.text('常用管理'), findsOneWidget);
-        expect(
-          tester.getBottomRight(find.text('教师管理')).dy,
-          lessThan(size.height),
+        await tester.scrollUntilVisible(
+          find.text('教师管理'),
+          200,
+          scrollable: find.byType(Scrollable).first,
         );
+        expect(find.text('教师管理'), findsOneWidget);
         expect(find.byTooltip('刷新教学数据'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
