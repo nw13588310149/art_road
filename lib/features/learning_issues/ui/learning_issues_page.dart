@@ -247,7 +247,7 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
                           ? null
                           : AppSearchField(
                               controller: _search,
-                              hint: school ? '搜索学生、问题、老师' : '搜索学生、问题',
+                              hint: school ? '搜学生、问题、老师' : '搜索学生、问题',
                               size: AppControlSize.sm,
                               onChanged: _filter.setKeyword,
                               onCleared: _clearSearch,
