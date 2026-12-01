@@ -208,7 +208,13 @@ void _pageTests() {
     await _settle(tester);
     expect(find.text('提交作品'), findsNothing);
 
-    expect(find.text('2026 年 11 月'), findsOneWidget);
+    // 演示作品按 DemoClock 往前排，首屏是哪个月取决于今天的日期。
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Text && RegExp(r'^\d{4} 年 \d{1,2} 月$').hasMatch(w.data ?? ''),
+      ),
+      findsWidgets,
+    );
     await tester.scrollUntilVisible(
       find.text('石膏头像结构练习'),
       160,
