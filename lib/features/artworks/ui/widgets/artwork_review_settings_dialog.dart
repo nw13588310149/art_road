@@ -87,6 +87,7 @@ class _ReviewSettingsDialogState extends ConsumerState<_ReviewSettingsDialog> {
       _ready = true;
     }
     return AppDialog(
+      plain: true,
       title: '点评设置',
       actions: [
         AppButton(

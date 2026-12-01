@@ -1440,6 +1440,20 @@ class _DesignSystemPageState extends State<DesignSystemPage> {
               ),
             ),
           ),
+          AppButton(
+            label: '新页面素色弹窗',
+            variant: AppButtonVariant.secondary,
+            size: AppButtonSize.sm,
+            onTap: () => showAppDialog<void>(
+              context: context,
+              builder: (dialogContext) => const AppDialog(
+                plain: true,
+                title: '档位说明',
+                message:
+                    'A 档 90 分以上，B 档 80–89 分，C 档 70–79 分，D 档 60–69 分，E 档 60 分以下。',
+              ),
+            ),
+          ),
         ]),
         _group('抽屉 AppDrawer', [
           AppButton(

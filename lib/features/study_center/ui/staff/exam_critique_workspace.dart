@@ -585,6 +585,7 @@ class _PublishDialogState extends State<_PublishDialog> {
       if (widget.personalCount > 0) '${widget.personalCount} 份个人讲评只给对应的学生',
     ].join('；');
     return AppDialog(
+      plain: true,
       title: '发布讲评',
       message: reach.isEmpty ? '发布后学生会在「学情」看到讲评。' : '$reach。',
       actions: [

@@ -117,7 +117,10 @@ class _DrawerRow extends StatelessWidget {
                 width: 44,
                 child: Text(
                   '$page',
-                  style: AppText.number(size: 14, color: AppColors.textTertiary),
+                  style: AppText.number(
+                    size: 14,
+                    color: AppColors.textTertiary,
+                  ),
                 ),
               ),
               Expanded(
@@ -188,6 +191,7 @@ class _EbookJumpDialogState extends State<EbookJumpDialog> {
       borderSide: BorderSide(color: color),
     );
     return AppDialog(
+      plain: true,
       title: '跳到指定页',
       message: '共 ${widget.pageCount} 页',
       actions: [

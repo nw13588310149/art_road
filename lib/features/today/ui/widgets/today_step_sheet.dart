@@ -265,6 +265,7 @@ class _AddStepDialogState extends State<_AddStepDialog> {
   @override
   Widget build(BuildContext context) {
     return AppDialog(
+      plain: true,
       title: '添加安排',
       message: '给今天加一件自己要做的事，做完后打勾。',
       actions: [
@@ -340,6 +341,7 @@ class _PracticeDialogState extends State<_PracticeDialog> {
   @override
   Widget build(BuildContext context) {
     return AppDialog(
+      plain: true,
       title: '记录练习',
       message: '刚才练了多久？记下来后会计入今天的练习时长。',
       actions: [

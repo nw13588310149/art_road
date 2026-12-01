@@ -114,6 +114,7 @@ Future<ToolboxSample?> showToolboxSamplePicker(
   return showAppDialog<ToolboxSample>(
     context: context,
     builder: (dialogContext) => AppDialog(
+      plain: true,
       title: '选择示例画作',
       width: AppSize.dialogWide,
       child: SampleGrid(

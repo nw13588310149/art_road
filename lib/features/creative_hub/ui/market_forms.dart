@@ -95,6 +95,7 @@ class _MarketFormState extends State<_MarketForm> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: AppDialog(
+      plain: true,
       title: widget.title,
       message: widget.explanation,
       width: 520,

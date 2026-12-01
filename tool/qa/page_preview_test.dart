@@ -423,6 +423,7 @@ final _shots = <_Shot>[
       '=我的订单',
     ],
   ),
+  const _Shot('market-report', '/market', steps: ['午后的静物', '举报作品或权属问题']),
   const _Shot('market-new', '/market', steps: ['发布作品']),
   const _Shot(
     'market-new-digital',
@@ -542,6 +543,39 @@ final _shots = <_Shot>[
     '/study',
     roles: ['headTeacher'],
     steps: ['=色彩', '查看讲评', '水果组是画面'],
+  ),
+
+  // 新页面里的居中弹窗（AppDialog(plain: true)）。
+  const _Shot(
+    'dialog-critique-publish',
+    '/study',
+    roles: ['teacher'],
+    steps: ['=素描', '继续讲评', '发布讲评'],
+  ),
+  const _Shot(
+    'dialog-marking-detail',
+    '/study',
+    roles: ['teacher'],
+    steps: ['scroll:1000', '林小雨', '=素描'],
+  ),
+  const _Shot('dialog-today-add', '/today', steps: ['添加安排']),
+  const _Shot(
+    'dialog-tag-manager',
+    '/artworks',
+    roles: ['teacher'],
+    steps: ['点评标签'],
+  ),
+  const _Shot(
+    'dialog-review-settings',
+    '/artworks',
+    roles: ['principal'],
+    steps: ['点评设置'],
+  ),
+  const _Shot(
+    'dialog-toolbox-samples',
+    '/toolbox',
+    args: _bust,
+    steps: ['=示例画作'],
   ),
 
   // 教学报告：校长从全校学情点进去，老师和组长从今日点进去。
