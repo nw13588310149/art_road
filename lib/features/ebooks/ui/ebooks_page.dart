@@ -248,27 +248,26 @@ class _EbooksPageState extends ConsumerState<EbooksPage> {
               ],
             ),
           ),
-          SliverToBoxAdapter(
-            child: browse
-                ? EbookLibraryView(
-                    state: state,
-                    wide: wide,
-                    onOpen: open,
-                    onRead: read,
-                    onRetry: () => unawaited(_controller.refresh()),
-                    onClearSearch: _clearSearch,
-                    onShowAll: () => _applyFilter(
-                      () => _controller.setCategory(EbookCategory.allKey),
-                    ),
-                  )
-                : EbookShelfView(
-                    state: state,
-                    wide: wide,
-                    onOpen: open,
-                    onRetry: () => unawaited(_controller.refreshShelf()),
-                    onBrowse: () => _setView(EbooksView.browse),
-                  ),
-          ),
+          if (browse)
+            EbookLibraryView(
+              state: state,
+              wide: wide,
+              onOpen: open,
+              onRead: read,
+              onRetry: () => unawaited(_controller.refresh()),
+              onClearSearch: _clearSearch,
+              onShowAll: () => _applyFilter(
+                () => _controller.setCategory(EbookCategory.allKey),
+              ),
+            )
+          else
+            EbookShelfView(
+              state: state,
+              wide: wide,
+              onOpen: open,
+              onRetry: () => unawaited(_controller.refreshShelf()),
+              onBrowse: () => _setView(EbooksView.browse),
+            ),
         ],
       ),
     );

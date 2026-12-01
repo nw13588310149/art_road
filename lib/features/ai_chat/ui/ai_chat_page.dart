@@ -2286,7 +2286,11 @@ class _MessageListItem {
   final String text;
 }
 
-class AiChatAnswerText extends StatelessWidget {
+/// 一条回答的正文：按段落、标题、列表、引用排版。
+///
+/// 排好的结果按内容缓存，列表重建时内容没变的消息（流式时除最后一条外的全部）
+/// 直接复用，不再重新解析。
+class AiChatAnswerText extends StatefulWidget {
   const AiChatAnswerText(
     this.text, {
     this.streaming = false,
@@ -2300,8 +2304,37 @@ class AiChatAnswerText extends StatelessWidget {
   final String placeholder;
   final bool muted;
 
+  /// 解析正文的次数，测试用。
+  @visibleForTesting
+  static int debugParseCount = 0;
+
   @override
-  Widget build(BuildContext context) {
+  State<AiChatAnswerText> createState() => _AiChatAnswerTextState();
+}
+
+class _AiChatAnswerTextState extends State<AiChatAnswerText> {
+  Widget? _built;
+
+  @override
+  void didUpdateWidget(covariant AiChatAnswerText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text ||
+        oldWidget.streaming != widget.streaming ||
+        oldWidget.placeholder != widget.placeholder ||
+        oldWidget.muted != widget.muted) {
+      _built = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _built ??= _compose();
+
+  Widget _compose() {
+    final text = widget.text;
+    final streaming = widget.streaming;
+    final placeholder = widget.placeholder;
+    final muted = widget.muted;
+    AiChatAnswerText.debugParseCount++;
     final blocks = _parseBlocks(text);
     final baseStyle = TextStyle(
       color: muted ? _textSecondary : _textPrimary,

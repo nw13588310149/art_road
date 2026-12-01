@@ -2517,18 +2517,18 @@ class _LibraryTable extends StatelessWidget {
             )
           else
             Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    for (final r in records)
-                      _LibraryRow(
-                        record: r,
-                        onTap: () => onTapRecord(r),
-                        onApprove: () => onApprove(r),
-                        onReject: () => onReject(r),
-                      ),
-                  ],
-                ),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                itemCount: records.length,
+                itemBuilder: (context, i) {
+                  final r = records[i];
+                  return _LibraryRow(
+                    record: r,
+                    onTap: () => onTapRecord(r),
+                    onApprove: () => onApprove(r),
+                    onReject: () => onReject(r),
+                  );
+                },
               ),
             ),
         ],

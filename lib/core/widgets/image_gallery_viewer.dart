@@ -153,12 +153,10 @@ class _ImageGalleryViewerState extends ConsumerState<ImageGalleryViewer> {
   }
 
   ImageProvider _provider(BuildContext context, String src) {
-    final viewport = MediaQuery.sizeOf(context);
-    final extent =
-        (math.max(viewport.width, viewport.height) *
-                MediaQuery.devicePixelRatioOf(context))
-            .ceil()
-            .clamp(1, 4096);
+    final extent = imageViewerDecodeExtent(
+      MediaQuery.sizeOf(context),
+      MediaQuery.devicePixelRatioOf(context),
+    );
     return _providers.putIfAbsent(
       '$src@$extent',
       () =>

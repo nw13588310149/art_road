@@ -32,6 +32,8 @@ export 'app_icon_button.dart';
 export 'app_icon_input_field.dart';
 export 'app_icon_tile.dart';
 export 'app_image.dart';
+export 'app_image_decode.dart';
+export 'app_sliver_overlay.dart';
 export 'image_ask_marker.dart';
 export 'app_image_tile.dart';
 export 'app_input_field.dart';

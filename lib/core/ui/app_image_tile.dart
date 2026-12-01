@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import 'app_colors.dart';
@@ -173,24 +175,46 @@ class AppMasonryGrid extends StatelessWidget {
   /// 图下说明区的估算高度，只用来分列。
   final double captionExtent;
 
+  /// 每列的宽度：可用宽度扣掉间距平分，向下取整。
+  static double columnWidth(double available, int columns, double gap) =>
+      ((available - gap * (columns - 1)) / columns).floorToDouble();
+
+  /// 把第 0 到 itemCount - 1 格依次放进当前估算最短的一列，返回每列的格子序号。
+  static List<List<int>> distribute({
+    required int itemCount,
+    required int columns,
+    required double width,
+    required double gap,
+    required double captionExtent,
+    required double Function(int index) aspectRatioOf,
+  }) {
+    final buckets = List.generate(columns, (_) => <int>[]);
+    final heights = List<double>.filled(columns, 0);
+    for (var i = 0; i < itemCount; i++) {
+      var target = 0;
+      for (var c = 1; c < columns; c++) {
+        if (heights[c] < heights[target] - 0.5) target = c;
+      }
+      buckets[target].add(i);
+      final ratio = aspectRatioOf(i);
+      heights[target] += width / (ratio > 0 ? ratio : 1) + captionExtent + gap;
+    }
+    return buckets;
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, box) {
-        final width = ((box.maxWidth - gap * (columns - 1)) / columns)
-            .floorToDouble();
-        final buckets = List.generate(columns, (_) => <int>[]);
-        final heights = List<double>.filled(columns, 0);
-        for (var i = 0; i < itemCount; i++) {
-          var target = 0;
-          for (var c = 1; c < columns; c++) {
-            if (heights[c] < heights[target] - 0.5) target = c;
-          }
-          buckets[target].add(i);
-          final ratio = aspectRatioOf(i);
-          heights[target] +=
-              width / (ratio > 0 ? ratio : 1) + captionExtent + gap;
-        }
+        final width = columnWidth(box.maxWidth, columns, gap);
+        final buckets = distribute(
+          itemCount: itemCount,
+          columns: columns,
+          width: width,
+          gap: gap,
+          captionExtent: captionExtent,
+          aspectRatioOf: aspectRatioOf,
+        );
         return Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -209,6 +233,79 @@ class AppMasonryGrid extends StatelessWidget {
                 ),
               ),
             ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// [AppMasonryGrid] 的 sliver 版：分列、列宽和间距完全一样，但每列是一个惰性列表，
+/// 只构建滚到附近的格子。整页一起滚、条数会一页页加长的瀑布流用它，
+/// 直接放进 `CustomScrollView` / `AppPageBody.slivers`。
+class SliverAppMasonryGrid extends StatelessWidget {
+  const SliverAppMasonryGrid({
+    required this.itemCount,
+    required this.itemBuilder,
+    required this.aspectRatioOf,
+    required this.columns,
+    this.gap = 28,
+    this.captionExtent = AppImageTile.captionExtent,
+    super.key,
+  });
+
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final double Function(int index) aspectRatioOf;
+  final int columns;
+  final double gap;
+  final double captionExtent;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.crossAxisExtent;
+        final width = AppMasonryGrid.columnWidth(available, columns, gap);
+        final buckets = AppMasonryGrid.distribute(
+          itemCount: itemCount,
+          columns: columns,
+          width: width,
+          gap: gap,
+          captionExtent: captionExtent,
+          aspectRatioOf: aspectRatioOf,
+        );
+        final leftover = math.max(
+          0.0,
+          available - width * columns - gap * (columns - 1),
+        );
+        Widget column(int c) => SliverList.separated(
+          itemCount: buckets[c].length,
+          itemBuilder: (context, n) => itemBuilder(context, buckets[c][n]),
+          separatorBuilder: (_, _) => SizedBox(height: gap),
+        );
+        // 最后一列吃掉取整剩下的宽度（右侧留白），前面各列定宽；
+        // SliverCrossAxisGroup 不允许出现宽度为 0 的子 sliver。
+        return SliverCrossAxisGroup(
+          slivers: [
+            for (var c = 0; c < columns - 1; c++)
+              SliverConstrainedCrossAxis(
+                maxExtent: c == 0 ? width : width + gap,
+                sliver: SliverPadding(
+                  padding: EdgeInsets.only(left: c == 0 ? 0 : gap),
+                  sliver: column(c),
+                ),
+              ),
+            SliverCrossAxisExpanded(
+              flex: 1,
+              sliver: SliverPadding(
+                padding: EdgeInsets.only(
+                  left: columns > 1 ? gap : 0,
+                  right: leftover,
+                ),
+                sliver: column(columns - 1),
+              ),
+            ),
           ],
         );
       },
@@ -244,6 +341,53 @@ class AppTileGrid extends StatelessWidget {
           children: [
             for (final child in children) SizedBox(width: width, child: child),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// [AppTileGrid] 的 sliver 版：格宽、行距和顶端对齐一样，按行惰性构建。
+/// 整页一起滚、条数会一页页加长的封面网格用它。
+class SliverAppTileGrid extends StatelessWidget {
+  const SliverAppTileGrid({
+    required this.itemCount,
+    required this.itemBuilder,
+    required this.columns,
+    this.gap = 28,
+    super.key,
+  });
+
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final int columns;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final width = AppMasonryGrid.columnWidth(
+          constraints.crossAxisExtent,
+          columns,
+          gap,
+        );
+        return SliverList.separated(
+          itemCount: (itemCount + columns - 1) ~/ columns,
+          separatorBuilder: (_, _) => SizedBox(height: gap),
+          itemBuilder: (context, row) {
+            final start = row * columns;
+            final end = math.min(start + columns, itemCount);
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = start; i < end; i++) ...[
+                  if (i > start) SizedBox(width: gap),
+                  SizedBox(width: width, child: itemBuilder(context, i)),
+                ],
+              ],
+            );
+          },
         );
       },
     );

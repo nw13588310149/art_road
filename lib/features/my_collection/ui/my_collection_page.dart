@@ -11,7 +11,8 @@ import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/anchored_popup_menu.dart';
 import '../../../core/widgets/class_share_drawer.dart';
 import '../../../core/widgets/course_empty_placeholder.dart';
-import '../../../core/ui/ui.dart' show showAppConfirm;
+import '../../../core/ui/ui.dart'
+    show BoxDecodeImage, DecodeSizeBuilder, showAppConfirm;
 import '../../ebooks/data/ebook_collection.dart';
 import '../../shell/ui/shell_layout.dart';
 import '../../video_tutorial/data/video_publisher_data.dart';
@@ -1098,11 +1099,20 @@ class _CollectionImage extends StatelessWidget {
     if (url.isEmpty) {
       return _fallback();
     }
-    return CachedNetworkImage(
-      imageUrl: url,
-      fit: fit,
-      placeholder: (_, _) => _fallback(),
-      errorWidget: (_, _, _) => _fallback(),
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+    return DecodeSizeBuilder(
+      builder: (context, constraints) => Image(
+        image: BoxDecodeImage.wrap(
+          CachedNetworkImageProvider(url),
+          box: constraints.biggest,
+          devicePixelRatio: dpr,
+          fit: fit,
+        ),
+        fit: fit,
+        frameBuilder: (context, image, frame, synchronous) =>
+            frame == null && !synchronous ? _fallback() : image,
+        errorBuilder: (_, _, _) => _fallback(),
+      ),
     );
   }
 
