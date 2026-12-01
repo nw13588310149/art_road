@@ -45,6 +45,12 @@ void main() {
         expect(find.text('今日新交作品'), findsOneWidget);
         expect(find.text('教学趋势'), findsOneWidget);
         expect(find.text('近期作品'), findsOneWidget);
+        // 演示作品数据是完整的：口径说明按 artworkSync 切换。
+        expect(
+          find.textContaining('作品数据已与机构端同步（最近 30 天，'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('仅统计已同步作品'), findsNothing);
 
         // 报表入口：每行一份报表。
         expect(find.text('教学报表'), findsOneWidget);

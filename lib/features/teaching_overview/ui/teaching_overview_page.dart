@@ -9,6 +9,7 @@ import '../../artworks/data/artwork_models.dart';
 import '../../shell/state/shell_controller.dart';
 import '../data/teaching_overview_repository.dart';
 import '../state/teaching_overview_controller.dart';
+import 'artwork_sync_note.dart';
 import 'teaching_trend_chart.dart';
 import 'teaching_student_list.dart';
 
@@ -126,7 +127,11 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
-                        '作品数量、点评超时、点评及时率及批改率仅统计已同步作品；复核超时按复核池记录统计，签到按课堂记录统计。',
+                        teachingReportSyncNote(
+                          raw is Map && raw.containsKey('artworkSync')
+                              ? ArtworkSyncStatus.tryParse(raw['artworkSync'])
+                              : ref.watch(artworkSyncStatusProvider).valueOrNull,
+                        ),
                         style: AppText.body13,
                       ),
                     ),

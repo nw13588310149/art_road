@@ -13,6 +13,7 @@ import '../../learning_issues/state/learning_issue_controller.dart';
 import '../../smart_campus/state/smart_campus_controller.dart';
 import '../data/teaching_overview_repository.dart';
 import '../state/teaching_overview_controller.dart';
+import 'artwork_sync_note.dart';
 import 'teaching_overview_page.dart';
 import 'teaching_trend_chart.dart';
 
@@ -96,7 +97,9 @@ class _PrincipalOverviewState extends ConsumerState<PrincipalOverview> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                '作品提交、点评超时、点评及时率及批改率仅统计已同步作品；复核池按实际复核记录统计。',
+                principalOverviewSyncNote(
+                  ArtworkSyncStatus.tryParse(data['artworkSync']),
+                ),
                 style: AppText.body13,
               ),
             ),
