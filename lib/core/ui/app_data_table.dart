@@ -42,6 +42,7 @@ class AppTableRow {
 ///
 /// 成绩表、科目表、名单都用它。数字列右对齐、用数字字体，同一列的数字对齐。
 /// 行高不小于 48；整行可点的表格每行末尾一个浅灰箭头。
+/// 行多（几十行以上）且整页用 sliver 滚动时用 [AppDataTableSliver]，行按需构建。
 class AppDataTable extends StatelessWidget {
   const AppDataTable({
     required this.columns,
@@ -65,9 +66,80 @@ class AppDataTable extends StatelessWidget {
     final table = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _TableHeader(columns: columns, tappable: tappable),
+        for (final row in rows) ...[
+          _TableLine(columns: columns, row: row, tappable: tappable),
+          const AppRule(),
+        ],
+      ],
+    );
+    final label = semanticLabel;
+    return label == null
+        ? table
+        : Semantics(container: true, label: label, child: table);
+  }
+}
+
+/// 和 [AppDataTable] 同一个样子的表格，放在 `CustomScrollView` 里，行按需构建。
+///
+/// [rowBuilder] 按序号给出一行；[tappable] 为 true 时每行末尾留出箭头的位置，
+/// 和表头对齐（行本身有没有箭头看它的 `onTap`）。
+class AppDataTableSliver extends StatelessWidget {
+  const AppDataTableSliver({
+    required this.columns,
+    required this.rowCount,
+    required this.rowBuilder,
+    this.tappable = false,
+    super.key,
+  });
+
+  final List<AppTableColumn> columns;
+  final int rowCount;
+  final AppTableRow Function(int index) rowBuilder;
+  final bool tappable;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: _TableHeader(columns: columns, tappable: tappable),
+        ),
+        SliverList.builder(
+          itemCount: rowCount,
+          itemBuilder: (context, index) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _TableLine(
+                columns: columns,
+                row: rowBuilder(index),
+                tappable: tappable,
+              ),
+              const AppRule(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TableHeader extends StatelessWidget {
+  const _TableHeader({required this.columns, required this.tappable});
+
+  final List<AppTableColumn> columns;
+  final bool tappable;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         SizedBox(
-          height: headerHeight,
-          child: _line([
+          height: AppDataTable.headerHeight,
+          child: _cellsLine(columns, [
             for (final column in columns)
               Text(
                 column.label,
@@ -79,25 +151,34 @@ class AppDataTable extends StatelessWidget {
           ], trailing: tappable ? const SizedBox(width: 24) : null),
         ),
         const AppRule(),
-        for (final row in rows) ...[_row(row, tappable), const AppRule()],
       ],
     );
-    final label = semanticLabel;
-    return label == null
-        ? table
-        : Semantics(container: true, label: label, child: table);
   }
+}
 
-  Widget _row(AppTableRow row, bool tappable) {
+class _TableLine extends StatelessWidget {
+  const _TableLine({
+    required this.columns,
+    required this.row,
+    required this.tappable,
+  });
+
+  final List<AppTableColumn> columns;
+  final AppTableRow row;
+  final bool tappable;
+
+  @override
+  Widget build(BuildContext context) {
     final cells = <Widget>[
       for (final (index, column) in columns.indexed)
-        _cell(index < row.cells.length ? row.cells[index] : '', column, row),
+        _cell(index < row.cells.length ? row.cells[index] : '', column),
     ];
     final line = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: rowHeight),
+      constraints: const BoxConstraints(minHeight: AppDataTable.rowHeight),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: AppSpace.s12),
-        child: _line(
+        child: _cellsLine(
+          columns,
           cells,
           trailing: tappable
               ? SizedBox(
@@ -121,7 +202,7 @@ class AppDataTable extends StatelessWidget {
     return onTap == null ? line : AppPressable(onTap: onTap, child: line);
   }
 
-  Widget _cell(Object value, AppTableColumn column, AppTableRow row) {
+  Widget _cell(Object value, AppTableColumn column) {
     if (value is Widget) {
       return Align(
         alignment: column.numeric
@@ -143,19 +224,23 @@ class AppDataTable extends StatelessWidget {
       style: style,
     );
   }
+}
 
-  Widget _line(List<Widget> cells, {Widget? trailing}) {
-    return Row(
-      children: [
-        for (final (index, column) in columns.indexed) ...[
-          if (index > 0) const SizedBox(width: AppSpace.s16),
-          if (column.width != null)
-            SizedBox(width: column.width, child: cells[index])
-          else
-            Expanded(flex: column.flex, child: cells[index]),
-        ],
-        ?trailing,
+Widget _cellsLine(
+  List<AppTableColumn> columns,
+  List<Widget> cells, {
+  Widget? trailing,
+}) {
+  return Row(
+    children: [
+      for (final (index, column) in columns.indexed) ...[
+        if (index > 0) const SizedBox(width: AppSpace.s16),
+        if (column.width != null)
+          SizedBox(width: column.width, child: cells[index])
+        else
+          Expanded(flex: column.flex, child: cells[index]),
       ],
-    );
-  }
+      ?trailing,
+    ],
+  );
 }

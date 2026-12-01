@@ -2,15 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/router/route_paths.dart';
-import '../../../core/art/art_subject.dart';
 import '../../../core/network/api_failure.dart';
 import '../../../core/ui/ui.dart';
-import '../../artworks/data/artwork_models.dart';
 import '../../shell/state/shell_controller.dart';
 import '../data/teaching_overview_repository.dart';
+import '../data/teaching_report_models.dart';
 import '../state/teaching_overview_controller.dart';
+import '../state/teaching_report_stats.dart';
+import '../state/teaching_student_query.dart';
 import 'artwork_sync_note.dart';
-import 'teaching_trend_chart.dart';
+import 'report_attendance.dart';
+import 'report_classes.dart';
+import 'report_parts.dart';
+import 'report_review_chain.dart';
+import 'report_teachers.dart';
 import 'teaching_student_list.dart';
 
 TeachingRequest _request(
@@ -31,6 +36,26 @@ Future<void> openTeachingReport(
   );
 }
 
+/// 页头上的报表名称，和入口上的叫法一致（全校学情里的「班级学情」「学生到校」「老师在岗」）。
+String teachingReportTitle(TeachingRequest request) => switch (request.report) {
+  TeachingReport.classes => '班级学情',
+  TeachingReport.attendance => switch (request.parameter) {
+    'students' => '学生到校',
+    'teachers' => '老师在岗',
+    _ => request.report.title,
+  },
+  _ => request.report.title,
+};
+
+const _peopleReports = [
+  TeachingReport.attention,
+  TeachingReport.myAttention,
+  TeachingReport.myStudents,
+];
+
+/// 教学报告：校长、组长和老师的各张报表共用的页面。页头、筛选和口径说明在上，
+/// 下面按报表排：履职表、老师档案、各班成绩、学生名单、点评链、到校与在岗。
+/// 长名单和点评链按需构建。
 class TeachingReportPage extends ConsumerStatefulWidget {
   const TeachingReportPage({this.initial, super.key});
 
@@ -43,10 +68,10 @@ class TeachingReportPage extends ConsumerStatefulWidget {
 class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
   TeachingRequest? _base;
   String? _date;
-  String _subject = '';
-  String _sort = '';
-  bool _descending = true;
   int _page = 1;
+
+  /// 换日期、翻页时新的一页还没到，先留着上一页并压暗。
+  ReviewChainPage? _lastChain;
 
   @override
   void didChangeDependencies() {
@@ -57,642 +82,338 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
         (args is TeachingRequest ? args : _request(TeachingReport.classes, ''));
   }
 
+  TeachingRequest get _current {
+    final base = _base!;
+    if (base.report != TeachingReport.reviewChain) return base;
+    final filter = base.parameter.isEmpty
+        ? <String, String>{}
+        : Uri.splitQueryString(base.parameter);
+    return _request(
+      base.report,
+      base.campus,
+      Uri(
+        queryParameters: {...filter, 'date': ?_date, 'current': '$_page'},
+      ).query,
+    );
+  }
+
+  Future<void> _openTeacher(String id) => openTeachingReport(
+    context,
+    TeachingReport.teacher,
+    campus: _base!.campus,
+    parameter: id,
+  );
+
+  Future<void> _openWork(String id) async {
+    await Navigator.of(
+      context,
+    ).pushNamed(RoutePaths.artworks, arguments: {'artworkId': id});
+    if (mounted) ref.invalidate(teachingOverviewProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
     final base = _base!;
-    final filter =
-        base.report == TeachingReport.reviewChain && base.parameter.isNotEmpty
-        ? Uri.splitQueryString(base.parameter)
-        : <String, String>{};
-    final request = base.report == TeachingReport.reviewChain
-        ? _request(
-            base.report,
-            base.campus,
-            Uri(
-              queryParameters: {...filter, 'date': ?_date, 'current': '$_page'},
-            ).query,
-          )
-        : base;
+    final request = _current;
     final provider = teachingOverviewProvider(request);
     final state = ref.watch(provider);
     final schoolName = ref.watch(
       shellControllerProvider.select((s) => s.schoolName),
     );
-    return Padding(
-      padding: const EdgeInsets.all(AppSpace.s16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpace.s16,
-        children: [
-          Row(
-            children: [
-              AppIconButton.back(onTap: () => Navigator.of(context).maybePop()),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(base.report.title, style: AppText.title24),
-                    const SizedBox(height: 4),
-                    Text(
-                      [
-                        if (schoolName.isNotEmpty) schoolName,
-                        base.campus.isEmpty ? '全部校区' : '当前校区',
-                      ].join(' · '),
-                      style: AppText.body13,
-                    ),
-                  ],
-                ),
-              ),
-              AppIconButton(
-                icon: Icons.refresh,
-                semanticLabel: '刷新报表',
-                onTap: ref.read(provider.notifier).refresh,
-              ),
-            ],
-          ),
-          Expanded(
-            child: state.when(
-              loading: () => const Center(child: AppLoadingIndicator()),
-              error: (error, _) => isForbiddenError(error)
-                  ? const AppForbiddenState()
-                  : AppErrorState(
-                      title: '数据加载失败',
-                      description: '$error',
-                      onRetry: ref.read(provider.notifier).refresh,
-                    ),
-              data: (raw) => ListView(
-                children: [
-                  if (base.report != TeachingReport.attendance)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Text(
-                        teachingReportSyncNote(
-                          raw is Map && raw.containsKey('artworkSync')
-                              ? ArtworkSyncStatus.tryParse(raw['artworkSync'])
-                              : ref.watch(artworkSyncStatusProvider).valueOrNull,
-                        ),
-                        style: AppText.body13,
-                      ),
-                    ),
-                  switch (base.report) {
-                    TeachingReport.attendance => _attendance(
-                      teachingRow(raw),
-                      base.parameter,
-                    ),
-                    TeachingReport.teachers || TeachingReport.groupTeachers =>
-                      _teachers(teachingRows(raw), base),
-                    TeachingReport.teacher ||
-                    TeachingReport.myPerformance => _teacher(teachingRow(raw)),
-                    TeachingReport.classes ||
-                    TeachingReport.groupClasses => _classes(teachingRows(raw)),
-                    TeachingReport.attention ||
-                    TeachingReport.myAttention ||
-                    TeachingReport.myStudents => _people(
-                      teachingRows(raw),
-                      base.parameter,
-                    ),
-                    TeachingReport.reviewChain => _chain(
-                      teachingRow(raw),
-                      base,
-                    ),
-                    _ => const SizedBox.shrink(),
-                  },
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    final scope = (request: request, classId: '');
+    final report = base.report;
+    final people = _peopleReports.contains(report);
+    final raw = state.valueOrNull;
+    final hasData = state.hasValue && !state.hasError;
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
 
-  Widget _attendance(TeachingRow data, String category) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: AppSpace.s12,
-    children: [
-      if (category != 'teachers')
-        AppCard(
-          title:
-              '今日未到校学生 · ${(data['studentExpected'] as int? ?? 0) - (data['studentPresent'] as int? ?? 0)} 人',
-          child: _people(teachingRows(data['students']), ''),
-        ),
-      if (category != 'students')
-        AppCard(
-          title:
-              '今日未签到老师 · ${(data['teacherExpected'] as int? ?? 0) - (data['teacherPresent'] as int? ?? 0)} 人',
-          child: Column(
-            children: [
-              if (teachingRows(data['teachers']).isEmpty)
-                Text('暂无未签到老师', style: AppText.body13),
-              for (final teacher in teachingRows(data['teachers']))
-                AppListRow(
-                  title: teachingText(teacher['name']),
-                  subtitle: teachingText(teacher['subject']),
-                  onTap: () => openTeachingReport(
-                    context,
-                    TeachingReport.teacher,
-                    campus: _base!.campus,
-                    parameter: teachingText(teacher['id']),
-                  ),
-                ),
-            ],
-          ),
-        ),
-    ],
-  );
+    final chain = report == TeachingReport.reviewChain
+        ? ref.watch(reviewChainProvider(request))
+        : null;
+    if (chain != null) _lastChain = chain;
+    final shownChain = chain ?? (state.isLoading ? _lastChain : null);
 
-  static const _metrics = <(String, String, String)>[
-    ('timely', '点评及时率', '%'),
-    ('quality', '点评质量', ' 星'),
-    ('punctual', '签到准时率', '%'),
-    ('taskCount', '作品任务', ' 个'),
-    ('taskReviewRate', '批改率', '%'),
-    ('scoreChange', '成绩变化', ' 分'),
-    ('adjustRate', '调分率', '%'),
-  ];
+    final profile =
+        report == TeachingReport.teacher ||
+            report == TeachingReport.myPerformance
+        ? ref.watch(teacherProfileProvider(request))
+        : null;
 
-  Widget _teachers(List<TeachingRow> rows, TeachingRequest base) {
-    final columns = base.report == TeachingReport.groupTeachers
-        ? [
-            ..._metrics.where(
-              (metric) =>
-                  ['timely', 'quality', 'adjustRate'].contains(metric.$1),
-            ),
-            ('reviewCount', '本周点评', ' 份'),
-            ('adjustAverage', '平均调分', ' 分'),
-          ]
-        : _metrics;
-    final filtered = rows
-        .where((row) => _subject.isEmpty || row['subject'] == _subject)
-        .toList();
-    if (_sort.isNotEmpty) {
-      filtered.sort((a, b) {
-        final first = a[_sort] as num?;
-        final second = b[_sort] as num?;
-        if (first == null) return second == null ? 0 : 1;
-        if (second == null) return -1;
-        return _descending ? second.compareTo(first) : first.compareTo(second);
-      });
+    var title = teachingReportTitle(base);
+    var caption = [
+      if (schoolName.isNotEmpty) schoolName,
+      base.campus.isEmpty ? '全部校区' : '当前校区',
+    ].join(' · ');
+    if (profile != null) {
+      final who = [
+        profile.subject,
+        profile.campus,
+      ].where((part) => part.isNotEmpty).join(' · ');
+      if (report == TeachingReport.teacher) {
+        title = profile.name.isEmpty ? title : profile.name;
+        caption = who;
+      } else {
+        caption = [profile.name, who].where((p) => p.isNotEmpty).join(' · ');
+      }
     }
-    return AppCard(
-      title: '履职概览',
-      subtitle: '及时率与签到为近 7 天；作品与质量为近 30 天。成绩变化对比最近两次模考。',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: AppSpace.s12,
-        children: [
-          Wrap(
-            spacing: AppSpace.s8,
-            children: [
-              AppChip(
-                label: '全部科目',
-                selected: _subject.isEmpty,
-                onTap: () => setState(() => _subject = ''),
-              ),
-              for (final subject in <String>{
-                ...ArtSubject.values.map((subject) => subject.label),
-                ...rows.map((row) => teachingText(row['subject'])),
-              })
-                AppChip(
-                  label: subject,
-                  selected: subject == _subject,
-                  onTap: () => setState(() => _subject = subject),
-                ),
-            ],
-          ),
-          if (filtered.isEmpty)
-            Text('暂无履职数据', style: AppText.body13)
-          else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                horizontalMargin: AppSpace.s8,
-                columnSpacing: AppSpace.s12,
-                sortColumnIndex: _sort.isEmpty
-                    ? null
-                    : columns.indexWhere((metric) => metric.$1 == _sort) + 1,
-                sortAscending: !_descending,
-                columns: [
-                  const DataColumn(label: Text('老师')),
-                  for (final (key, label, _) in columns)
-                    DataColumn(
-                      label: Text(label),
-                      numeric: true,
-                      onSort: (_, ascending) => setState(() {
-                        _sort = key;
-                        _descending = !ascending;
-                      }),
-                    ),
-                ],
-                rows: [
-                  for (final row in filtered)
-                    DataRow(
-                      cells: [
-                        DataCell(
-                          Text(teachingText(row['name'])),
-                          onTap: base.report == TeachingReport.teachers
-                              ? () => openTeachingReport(
-                                  context,
-                                  TeachingReport.teacher,
-                                  campus: base.campus,
-                                  parameter: teachingText(row['id']),
-                                )
-                              : null,
-                        ),
-                        for (final (key, _, suffix) in columns)
-                          DataCell(Text(_number(row[key], suffix: suffix))),
-                      ],
-                    ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+    if (report == TeachingReport.reviewChain) {
+      final filter = base.parameter.isEmpty
+          ? const <String, String>{}
+          : Uri.splitQueryString(base.parameter);
+      final only = switch (filter['filter']) {
+        'overdue' => '只看点评超时',
+        'leadOverdue' => '只看复核超时',
+        _ => '',
+      };
+      if (only.isNotEmpty) caption = '$caption · $only';
+    }
 
-  Widget _teacher(TeachingRow row) => Column(
-    spacing: AppSpace.s12,
-    children: [
-      AppCard(
-        title: '${row['name']} · ${row['subject']}',
-        subtitle: '点评仅统计本人记录，缺少样本时显示 —。',
-        child: Wrap(
-          spacing: AppSpace.s12,
-          runSpacing: AppSpace.s8,
-          children: [
-            for (final (key, label, suffix) in _metrics)
-              AppTag(label: '$label ${_number(row[key], suffix: suffix)}'),
-          ],
-        ),
-      ),
-      AppCard(
-        title: '近 7 天点评及时率',
-        child: SizedBox(
-          height: 172,
-          child: TeachingTrendChart(
-            rows: teachingRows(row['trend']),
-            percent: true,
-          ),
-        ),
-      ),
-      AppCard(
-        title: '点评质量',
-        subtitle:
-            '近 30 天 · ${row['reviewSampleCount'] ?? 0} 份个人点评 · ${row['qualitySampleCount'] ?? 0} 条组长质量评价',
-        child: Wrap(
-          spacing: AppSpace.s12,
-          runSpacing: AppSpace.s8,
-          children: [
-            AppTag(label: '评语字数 ${_number(row['commentLength'])}'),
-            AppTag(label: '批注率 ${_number(row['annotationRate'], suffix: '%')}'),
-            AppTag(
-              label: '分项填写率 ${_number(row['dimensionRate'], suffix: '%')}',
-            ),
-          ],
-        ),
-      ),
-      AppCard(
-        title: '点评样本',
-        subtitle: '最近已点评作品，点击查看原作和点评依据',
-        child: Column(
-          children: [
-            for (final work in teachingRows(row['reviews']))
-              _workCard(ArtworkSummary.fromJson(work)),
-          ],
-        ),
-      ),
-      AppCard(
-        title: '课堂签到记录',
-        child: Column(
-          children: [
-            for (final sign in teachingRows(row['signs']))
-              AppListRow(
-                title: '${sign['date']} · ${sign['course']}',
-                subtitle: '开课 ${sign['start']} · 签到 ${sign['time'] ?? '—'}',
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
-
-  Widget _classes(List<TeachingRow> rows) => Column(
-    spacing: AppSpace.s12,
-    children: [
-      if (rows.length > 1)
-        AppCard(
-          title: '校区学情对比',
-          subtitle: '最近一次模考均分 · 点击柱形查看分数',
-          child: SizedBox(
-            height: 210,
-            child: TeachingComparisonChart(
-              rows: [
-                for (final row in rows)
-                  {
-                    'label': row['campus'],
-                    'value': teachingRows(row['exams']).lastOrNull?['mean'],
-                  },
-              ],
-            ),
-          ),
-        ),
-      for (final row in rows)
-        AppCard(
-          title: '${row['name']} · ${row['campus']}',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: AppSpace.s12,
-            children: [
-              SizedBox(
-                height: 180,
-                child: TeachingTrendChart(
-                  unit: '分',
-                  rows: [
-                    for (final exam in teachingRows(row['exams']))
-                      {...exam, 'value': exam['mean']},
-                  ],
-                ),
-              ),
-              for (final subject in teachingRows(row['dimensions']))
-                Wrap(
-                  spacing: AppSpace.s8,
-                  runSpacing: AppSpace.s4,
-                  children: [
-                    AppTag.subject(teachingText(subject['subject'])),
-                    for (final dimension in teachingRows(subject['items']))
-                      AppTag(
-                        label:
-                            '${dimension['name']} ${_number(dimension['level'])}',
-                      ),
-                  ],
-                ),
-              if (row['students'] != null)
-                AppButton(
-                  label: '查看班级学生',
-                  variant: AppButtonVariant.secondary,
-                  onTap: () => showAppDrawer<void>(
-                    context: context,
-                    builder: (context) => AppDrawer(
-                      title: teachingText(row['name']),
-                      child: _people(teachingRows(row['students']), ''),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-    ],
-  );
-
-  Widget _people(List<TeachingRow> rows, String selected) =>
-      TeachingStudentList(
-        rows: rows,
-        selected: selected,
-        request: _base!,
-        onSelect: _showStudent,
-        allowFollowUp: [
-          TeachingReport.attention,
-          TeachingReport.myAttention,
-          TeachingReport.myStudents,
-        ].contains(_base!.report),
+    Widget? filter;
+    if (report == TeachingReport.teachers ||
+        report == TeachingReport.groupTeachers) {
+      filter = TeacherSubjectFilter(request: request);
+    } else if (people && hasData) {
+      filter = TeachingFollowFilter(scope: scope);
+    } else if (shownChain != null) {
+      filter = ReviewChainDateFilter(
+        dates: shownChain.dates,
+        value: _date ?? '',
+        onChanged: (date) => setState(() {
+          _date = date;
+          _page = 1;
+        }),
       );
+    }
 
-  void _showStudent(TeachingRow row) {
-    showAppDrawer<void>(
-      context: context,
-      builder: (context) => AppDrawer(
-        title: teachingText(row['name']),
-        child: Column(
+    final syncNote = hasData && report != TeachingReport.attendance
+        ? teachingReportSyncNote(
+            raw is Map && raw.containsKey('artworkSync')
+                ? ArtworkSyncStatus.tryParse(raw['artworkSync'])
+                : ref.watch(artworkSyncStatusProvider).valueOrNull,
+          )
+        : null;
+
+    return AppPageBody.slivers(
+      slivers: (context, wide) {
+        final header = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              '${row['className']} · ${row['campus']}',
-              style: AppText.body14,
-            ),
-            const SizedBox(height: AppSpace.s12),
-            Text('已提交作品 ${row['workCount']} 份', style: AppText.body14Strong),
-            if (row['latestWork'] != null)
-              AppListRow(
-                title: '近次提交',
-                subtitle: teachingText(row['latestWork']),
-              ),
-            if (row['goalTarget'] != null)
-              AppListRow(
-                title: '目标综合分 ${_number(row['goalTarget'], suffix: ' 分')}',
-                subtitle: row['goalGap'] == null
-                    ? '暂无综合分预估'
-                    : '目标与预估相差 ${_change(row['goalGap'])} 分',
-              ),
-            const SizedBox(height: AppSpace.s12),
-            SizedBox(
-              height: 160,
-              child: TeachingTrendChart(
-                rows: [
-                  for (final exam in teachingRows(row['exams']))
-                    {...exam, 'value': exam['mean']},
+            AppTitleBar(
+              title: title,
+              caption: caption,
+              onBack: canPop ? () => Navigator.of(context).maybePop() : null,
+              actions: [
+                if (people && hasData) ...[
+                  TeachingStudentSearch(scope: scope, wide: wide),
+                  const SizedBox(width: AppSpace.s8),
                 ],
-              ),
+                Transform.translate(
+                  offset: const Offset(AppSpace.s12, 0),
+                  child: AppIconAction(
+                    icon: Icons.refresh_rounded,
+                    semanticLabel: '刷新报表',
+                    onTap: ref.read(provider.notifier).refresh,
+                  ),
+                ),
+              ],
             ),
-            for (final exam in teachingRows(row['exams']).reversed)
-              AppListRow(
-                title: teachingText(exam['name']),
-                subtitle: '${exam['date']} · 总排名 ${exam['rank'] ?? '—'}',
-                trailing: Text(
-                  _number(exam['mean'], suffix: ' 分'),
-                  style: AppText.body14,
+            if (filter != null) ...[
+              const SizedBox(height: AppSpace.s12),
+              filter,
+            ],
+            if (syncNote != null) ...[
+              SizedBox(height: filter == null ? AppSpace.s4 : AppSpace.s8),
+              Text(syncNote, style: AppText.caption12),
+            ],
+            const SizedBox(height: AppSpace.s24),
+          ],
+        );
+        return [
+          SliverToBoxAdapter(child: header),
+          ..._body(
+            context,
+            state: state,
+            request: request,
+            scope: scope,
+            wide: wide,
+            chain: shownChain,
+            profile: profile,
+            canPop: canPop,
+          ),
+        ];
+      },
+    );
+  }
+
+  List<Widget> _body(
+    BuildContext context, {
+    required AsyncValue<Object?> state,
+    required TeachingRequest request,
+    required TeachingStudentScope scope,
+    required bool wide,
+    required ReviewChainPage? chain,
+    required TeacherProfile? profile,
+    required bool canPop,
+  }) {
+    final report = request.report;
+    final refresh = ref
+        .read(teachingOverviewProvider(request).notifier)
+        .refresh;
+    if (state.hasError) {
+      final error = state.error;
+      return [
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 360,
+            child: isForbiddenError(error)
+                ? AppEmptyState(
+                    icon: Icons.lock_outline_rounded,
+                    title: '没有查看这份报表的权限',
+                    description: '$error',
+                    actionLabel: canPop ? '返回' : null,
+                    onAction: canPop
+                        ? () => Navigator.of(context).maybePop()
+                        : null,
+                  )
+                : AppErrorState(
+                    title: '数据加载失败',
+                    description: '$error',
+                    onRetry: refresh,
+                  ),
+          ),
+        ),
+      ];
+    }
+    if (report == TeachingReport.reviewChain && chain != null) {
+      return [
+        SliverOpacity(
+          opacity: state.isLoading ? AppOpacity.disabled : 1,
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ReviewChainSummary(page: chain),
+                    const ReportSectionGap(),
+                  ],
                 ),
               ),
-            if (teachingRows(row['dimensions']).isEmpty)
-              const Text('暂无有效分项样本，任课老师完成分项点评后显示。'),
-            for (final subject in teachingRows(row['dimensions']))
-              _studentDimensions(subject),
-            for (final work in teachingRows(row['works']))
-              _workCard(ArtworkSummary.fromJson(work)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _studentDimensions(TeachingRow subject) {
-    final items = teachingRows(subject['items']);
-    final hasSample = items.any((item) => item['level'] is num);
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpace.s12),
-      child: AppCard(
-        title: '${teachingText(subject['subject'])} · 分项观察',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              hasSample
-                  ? '5 级评价 · 最近 ${subject['sampleCount'] ?? 0} 份作品 · ${subject['reviewCount'] ?? 0} 条任课点评'
-                  : '暂无有效分项样本，任课老师完成分项点评后显示。',
-              style: AppText.caption12,
-            ),
-            if (hasSample) ...[
-              const SizedBox(height: AppSpace.s4),
-              Text(
-                '${teachingText(subject['fromDate'])}—${teachingText(subject['toDate'])}',
-                style: AppText.caption12,
-              ),
-              const SizedBox(height: AppSpace.s4),
-              Text('同一作品多位老师取均值，再按作品等权统计。', style: AppText.caption12),
-              const SizedBox(height: AppSpace.s12),
-              Wrap(
-                spacing: AppSpace.s8,
-                runSpacing: AppSpace.s8,
-                children: [
-                  for (final dimension in items)
-                    AppTag(
-                      label:
-                          '${dimension['name']} ${_number(dimension['level'])} / 5',
-                    ),
-                ],
+              ReviewChainListSliver(
+                page: chain,
+                onOpen: (work) => _openWork(work.id),
+                onPage: (page) => setState(() => _page = page),
               ),
             ],
-          ],
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _chain(TeachingRow data, TeachingRequest base) {
-    final records = teachingRows(data['records']);
-    final total = data['total'] as int? ?? 0;
-    final size = data['size'] as int? ?? 24;
-    final date = teachingText(data['date']);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: AppSpace.s12,
-      children: [
-        AppCard(
-          title: '点评链概览',
-          child: Wrap(
-            spacing: AppSpace.s8,
-            runSpacing: AppSpace.s8,
+      ];
+    }
+    if (!state.hasValue || state.isLoading) {
+      return [
+        const SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppTag(label: '提交 $total 份'),
-              AppTag(label: '已点评 ${data['reviewed']}'),
-              AppTag(label: '复核中 ${data['inReview']}'),
-              AppTag(label: '已复核 ${data['done']}'),
-              AppTag(label: '点评超时 ${data['overdue']}', tone: AppTone.danger),
-              AppTag(
-                label: '复核超时 ${data['leadOverdue']}',
-                tone: AppTone.danger,
-              ),
+              AppSkeleton(height: 72),
+              SizedBox(height: AppSpace.s24),
+              AppSkeleton(height: 260),
             ],
           ),
         ),
-        Wrap(
-          spacing: AppSpace.s4,
-          runSpacing: AppSpace.s4,
-          children: [
-            AppChip(
-              label: '全部日期',
-              selected: date.isEmpty,
-              onTap: () => _selectDate(''),
-            ),
-            for (final day in _strings(data['dates']))
-              AppChip(
-                label: _shortDay(day),
-                selected: date == day,
-                onTap: () => _selectDate(day),
-              ),
-          ],
-        ),
-        if (records.isEmpty)
-          const AppEmptyState(
-            icon: Icons.brush_outlined,
-            title: '暂无作品',
-            description: '可以切换日期查看其他作品',
-          ),
-        if (records.isNotEmpty)
-          AppCard(
-            padding: EdgeInsets.zero,
+      ];
+    }
+    switch (report) {
+      case TeachingReport.attendance:
+        final attendance = ref.watch(teachingAttendanceProvider(request));
+        if (attendance == null) return const [];
+        final category = request.parameter;
+        return [
+          SliverToBoxAdapter(
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final work in records)
-                  _workRow(ArtworkSummary.fromJson(work)),
+                AttendanceSummary(attendance: attendance),
+                const ReportSectionGap(),
               ],
             ),
           ),
-        Center(
-          child: Wrap(
-            spacing: AppSpace.s12,
-            children: [
-              AppButton(
-                label: '上一页',
-                variant: AppButtonVariant.secondary,
-                onTap: _page > 1 ? () => setState(() => _page--) : null,
+          if (category != 'teachers') ...[
+            SliverToBoxAdapter(
+              child: TeachingStudentHeading(scope: scope, title: '未到校学生'),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s4)),
+            TeachingStudentListSliver(
+              scope: scope,
+              allowFollowUp: false,
+              emptyTitle: '今天应到的学生都已签到',
+              emptyDescription: '老师签课时标为缺勤的学生会列在这里',
+            ),
+          ],
+          if (category != 'students')
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: category == 'teachers' ? 0 : AppSpace.s32,
+                ),
+                child: AbsentTeacherList(
+                  teachers: attendance.teachers,
+                  onOpen: _openTeacher,
+                ),
               ),
-              AppButton(
-                label: '下一页',
-                variant: AppButtonVariant.secondary,
-                onTap: _page * size < total
-                    ? () => setState(() => _page++)
-                    : null,
-              ),
-            ],
+            ),
+        ];
+      case TeachingReport.teachers || TeachingReport.groupTeachers:
+        return [
+          TeacherTableSliver(
+            request: request,
+            onOpenTeacher: report == TeachingReport.teachers
+                ? _openTeacher
+                : null,
           ),
-        ),
-      ],
-    );
+        ];
+      case TeachingReport.teacher || TeachingReport.myPerformance:
+        if (profile == null) return const [];
+        return [
+          SliverToBoxAdapter(
+            child: TeacherProfileView(
+              profile: profile,
+              wide: wide,
+              onOpenWork: (work) => _openWork(work.id),
+            ),
+          ),
+        ];
+      case TeachingReport.classes || TeachingReport.groupClasses:
+        return [
+          SliverToBoxAdapter(
+            child: TeachingClassesView(
+              classes: ref.watch(teachingClassesProvider(request)) ?? const [],
+              request: request,
+              wide: wide,
+            ),
+          ),
+        ];
+      case TeachingReport.attention ||
+          TeachingReport.myAttention ||
+          TeachingReport.myStudents:
+        return [
+          SliverToBoxAdapter(
+            child: TeachingStudentHeading(scope: scope, title: '学生'),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s4)),
+          TeachingStudentListSliver(
+            scope: scope,
+            allowFollowUp: true,
+            emptyTitle: report == TeachingReport.myStudents
+                ? '还没有分到你班上的学生'
+                : '目前没有需要关注的学生',
+            emptyDescription: report == TeachingReport.myStudents
+                ? '学生分进你任课的班级后会列在这里'
+                : '成绩下滑、缺勤或长时间未交作品的学生会列在这里',
+          ),
+        ];
+      default:
+        return const [];
+    }
   }
-
-  void _selectDate(String date) => setState(() {
-    _date = date;
-    _page = 1;
-  });
-
-  Widget _workCard(ArtworkSummary work) =>
-      AppCard(padding: EdgeInsets.zero, child: _workRow(work));
-
-  Widget _workRow(ArtworkSummary work) => AppListRow(
-    onTap: () async {
-      await Navigator.of(
-        context,
-      ).pushNamed(RoutePaths.artworks, arguments: {'artworkId': work.id});
-      if (mounted) ref.invalidate(teachingOverviewProvider);
-    },
-    divider: true,
-    chevron: true,
-    leading: SizedBox.square(
-      dimension: 56,
-      child: AppImage(src: work.coverUrl, borderRadius: AppRadius.br8),
-    ),
-    title: work.title,
-    subtitle:
-        '${work.studentName} · ${work.subject} · ${work.reviewedCount}/${work.teacherCount} 位任课老师已点评',
-    trailing: AppTag(
-      label: work.overdue
-          ? '点评超时'
-          : work.leadOverdue
-          ? '复核超时'
-          : work.hasPrincipalComment
-          ? '校长已点评'
-          : work.leadStatus == ArtworkLeadStatus.done
-          ? '组长已点评'
-          : work.reviewed
-          ? '已点评'
-          : '待点评',
-      tone: work.overdue || work.leadOverdue
-          ? AppTone.warning
-          : AppTone.neutral,
-    ),
-  );
 }
-
-List<String> _strings(Object? raw) =>
-    raw is List ? raw.whereType<String>().toList() : const [];
-String _shortDay(String date) =>
-    date.length >= 10 ? date.substring(5, 10) : date;
-String _number(Object? raw, {String suffix = ''}) {
-  if (raw is! num) return '—';
-  return '${raw.toStringAsFixed(raw % 1 == 0 ? 0 : 1)}$suffix';
-}
-
-String _change(Object? raw) =>
-    raw is num && raw > 0 ? '+${_number(raw)}' : _number(raw);

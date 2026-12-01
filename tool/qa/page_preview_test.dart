@@ -577,6 +577,47 @@ final _shots = <_Shot>[
     args: _report(TeachingReport.groupClasses),
     roles: const ['groupLeader'],
   ),
+  const _Shot(
+    'report-teacher',
+    '/study',
+    roles: ['principal'],
+    steps: ['老师履职', '李静'],
+  ),
+  const _Shot(
+    'report-classes-students',
+    '/study',
+    roles: ['principal'],
+    steps: ['班级学情', '查看班级学生'],
+  ),
+  const _Shot(
+    'report-attention-student',
+    '/study',
+    roles: ['principal'],
+    steps: ['需要关注的学生', '冯俊熙'],
+  ),
+  const _Shot(
+    'report-follow-up',
+    '/study',
+    roles: ['principal'],
+    steps: ['需要关注的学生', 'tip:记录跟进：冯俊熙'],
+  ),
+  _Shot(
+    'report-attendance-teachers',
+    '/teaching-overview',
+    args: (
+      report: TeachingReport.attendance,
+      campus: '',
+      parameter: 'teachers',
+    ),
+    roles: const ['principal'],
+  ),
+  // 管理员没有教学报表的权限，看到的是无权限状态。
+  _Shot(
+    'report-admin',
+    '/teaching-overview',
+    args: _report(TeachingReport.teachers),
+    roles: const ['admin'],
+  ),
 
   // 作品
   const _Shot(
