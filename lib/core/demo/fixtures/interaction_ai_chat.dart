@@ -96,7 +96,8 @@ void registerAiChatFixtures(DemoRouter r) {
     final imageContextMap = imageContext is Map
         ? imageContext.map((key, value) => MapEntry('$key', value))
         : const <String, dynamic>{};
-    if (imageContextMap.isNotEmpty) {
+    // 和服务端一致：只有这一轮真的有图交给模型时 imageContext 才生效。
+    if (imageContextMap.isNotEmpty && (hasImageNow || hadImageBefore)) {
       session['hasImageContext'] = true;
       final subject = '${imageContextMap['subject'] ?? ''}'.trim();
       if (subject.isNotEmpty) {
@@ -104,7 +105,6 @@ void registerAiChatFixtures(DemoRouter r) {
       }
     }
     final useImageCritique =
-        imageContextMap.isNotEmpty ||
         session['hasImageContext'] == true ||
         hasImageNow ||
         hadImageBefore;
