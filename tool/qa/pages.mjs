@@ -746,7 +746,7 @@ export const ROLES = [
         id: 'artwork-marks-teacher-responses',
         route: '/artworks',
         actions: [
-          { click: /^已点评$/, after: 1500 },
+          { click: /^已点评/, after: 1500 },
           { click: /石膏头像结构练习/, after: 2500 },
           { click: /^继续标记$/, role: 'button', after: 900 },
           { check: '3 处 · 1 处没看懂' }, { check: /学生标了没看懂/ },
@@ -821,7 +821,7 @@ export const ROLES = [
         id: 'artwork-lead-workspace',
         route: '/artworks/lead-reviews',
         actions: [
-          { click: /^复核$/, after: 1600 },
+          { click: /静物素描小稿/, nth: 0, after: 1600 },
           { check: '点评质量（必选）' },
           { check: '提交复核', role: 'button' },
         ],
@@ -1011,7 +1011,7 @@ export const ROLES = [
       {
         id: 'artwork-all',
         route: '/artworks',
-        actions: [{ check: '全部作品' }, { check: /共 \d+ 件|暂无/ }],
+        actions: [{ check: '全部作品' }, { check: /^待点评 \d+|暂无/ }],
       },
       { id: 'artwork-review-settings', route: '/artworks', actions: [
         { click: /^点评设置$/, after: 1200 }, { check: '教学组长' },
