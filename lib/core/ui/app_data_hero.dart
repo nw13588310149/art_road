@@ -190,36 +190,43 @@ class AppDataHeroRing extends StatelessWidget {
           height: size,
           child: CustomPaint(
             painter: _HeroRingPainter(ratio),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  caption,
-                  style: AppText.caption12.copyWith(
-                    color: AppColors.onBrand.withValues(alpha: 0.8),
-                  ),
-                ),
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: primary,
-                        style: AppText.displayNumber(
-                          size: 32,
-                          color: AppColors.onBrand,
-                        ),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      caption,
+                      style: AppText.caption12.copyWith(
+                        color: AppColors.onBrand.withValues(alpha: 0.8),
                       ),
+                    ),
+                    Text.rich(
                       TextSpan(
-                        text: secondary,
-                        style: AppText.number(
-                          size: 14,
-                          color: AppColors.onBrand.withValues(alpha: 0.8),
-                        ),
+                        children: [
+                          TextSpan(
+                            text: primary,
+                            style: AppText.displayNumber(
+                              size: 32,
+                              color: AppColors.onBrand,
+                            ),
+                          ),
+                          TextSpan(
+                            text: secondary,
+                            style: AppText.number(
+                              size: 14,
+                              color: AppColors.onBrand.withValues(alpha: 0.8),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

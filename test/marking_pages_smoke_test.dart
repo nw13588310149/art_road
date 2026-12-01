@@ -194,10 +194,8 @@ void _pageTests() {
     );
     await _settle(tester);
 
-    await tester.drag(
-      find.byType(CustomScrollView).first,
-      const Offset(0, -700),
-    );
+    final scrollable = find.byType(Scrollable).first;
+    await tester.drag(scrollable, const Offset(0, -700));
     await _settle(tester);
     expect(find.text('总分排名'), findsOneWidget);
     final search = find.descendant(
@@ -212,7 +210,7 @@ void _pageTests() {
     expect(find.textContaining('匹配 1 / 38 人'), findsOneWidget);
     await tester.dragUntilVisible(
       rowName,
-      find.byType(CustomScrollView).first,
+      scrollable,
       const Offset(0, -300),
     );
     await _settle(tester);

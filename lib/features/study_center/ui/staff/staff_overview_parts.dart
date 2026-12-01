@@ -3,116 +3,74 @@ import 'package:flutter/material.dart';
 import '../../../../core/art/art_tokens.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/study_logic.dart';
-import '../../data/study_models.dart';
 import '../../state/staff_study_stats.dart';
 import '../student/student_study_parts.dart';
 import '../widgets/study_common.dart';
 
-/// 这场考试、这一科的一行概况：平均分是这一屏的大数字，旁边是最高、最低和中位数。
-class StaffHeadline extends StatelessWidget {
-  const StaffHeadline({
-    required this.exam,
+/// 班级学情四张数字卡：均分 / 最高 / 最低 / 中位数。
+class StaffStudyTiles extends StatelessWidget {
+  const StaffStudyTiles({
     required this.stats,
     this.loading = false,
+    this.onOpenRanking,
     super.key,
   });
 
-  final TeacherExam exam;
   final StaffStudyStats stats;
   final bool loading;
+  final VoidCallback? onOpenRanking;
 
   @override
   Widget build(BuildContext context) {
     final summary = stats.summary;
-    final meta = [
-      studyDateText(exam.examTime),
-      '${loading ? exam.participantCount : summary.count} 人参考',
-      stats.subjectLabel,
-    ].join(' · ');
-    if (loading) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(meta, style: AppText.caption12),
-          const SizedBox(height: AppSpace.s8),
-          const AppSkeleton(width: 280, height: 40),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(meta, style: AppText.caption12),
-        const SizedBox(height: AppSpace.s8),
-        Wrap(
-          spacing: AppSpace.s32,
-          runSpacing: AppSpace.s16,
-          crossAxisAlignment: WrapCrossAlignment.end,
-          children: [
-            _Metric(
-              label: '平均分',
-              value: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: formatScore(summary.average),
-                      style: AppText.displayNumber(),
-                    ),
-                    if (stats.fullScore != null)
-                      TextSpan(
-                        text: ' / ${formatScore(stats.fullScore)} 分',
-                        style: AppText.body13,
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            IntrinsicHeight(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Metric(label: '最高分', value: _score(summary.max)),
-                  const AppRule.vertical(gap: AppSpace.s32 + 1),
-                  _Metric(label: '最低分', value: _score(summary.min)),
-                  const AppRule.vertical(gap: AppSpace.s32 + 1),
-                  _Metric(label: '中位数', value: _score(summary.median)),
-                ],
-              ),
-            ),
-          ],
+    final full = stats.fullScore;
+    final average = summary.average;
+    final ratio = average == null || full == null || full <= 0
+        ? null
+        : (average / full).clamp(0.0, 1.0).toDouble();
+    final countLabel = loading
+        ? '加载中'
+        : '${summary.count} 人 · ${stats.subjectLabel}';
+
+    return AppDataTiles(
+      items: [
+        AppDataTile(
+          label: '平均分',
+          value: loading ? '—' : formatScore(average),
+          unit: '分',
+          caption: full == null ? countLabel : '满分 ${formatScore(full)} · $countLabel',
+          icon: Icons.insights_outlined,
+          tint: AppDataTint.purple,
+          ratio: loading ? null : ratio,
+          onTap: onOpenRanking,
         ),
-      ],
-    );
-  }
-
-  static Widget _score(double? value) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(text: formatScore(value), style: AppText.number(size: 20)),
-        if (value != null) TextSpan(text: ' 分', style: AppText.caption12),
-      ],
-    ),
-    maxLines: 1,
-  );
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({required this.label, required this.value});
-
-  final String label;
-  final Widget value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisAlignment: MainAxisAlignment.end,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label, style: AppText.caption12),
-        const SizedBox(height: AppSpace.s4),
-        value,
+        AppDataTile(
+          label: '最高分',
+          value: loading ? '—' : formatScore(summary.max),
+          unit: '分',
+          caption: countLabel,
+          icon: Icons.arrow_upward_rounded,
+          tint: AppDataTint.teal,
+          onTap: onOpenRanking,
+        ),
+        AppDataTile(
+          label: '最低分',
+          value: loading ? '—' : formatScore(summary.min),
+          unit: '分',
+          caption: countLabel,
+          icon: Icons.arrow_downward_rounded,
+          tint: AppDataTint.amber,
+          onTap: onOpenRanking,
+        ),
+        AppDataTile(
+          label: '中位数',
+          value: loading ? '—' : formatScore(summary.median),
+          unit: '分',
+          caption: countLabel,
+          icon: Icons.horizontal_rule_rounded,
+          tint: AppDataTint.blue,
+          onTap: onOpenRanking,
+        ),
       ],
     );
   }

@@ -5,12 +5,12 @@ import '../../../../core/ui/ui.dart';
 import '../../data/study_logic.dart';
 import '../../data/study_models.dart';
 
-/// 成绩排名（Sliver）：分区标题右边搜索姓名 / 准考证号，整行点开学生的成绩报告。
+/// 成绩排名：分区标题右边搜索姓名 / 准考证号，整行点开学生的成绩报告。
 ///
-/// 和 `AppDataTable` 同一个样子（12 号表头、行间细线、数字右对齐），行是按需构建的，
-/// 二百人也不卡。
-class StaffStudentListSliver extends StatelessWidget {
-  const StaffStudentListSliver({
+/// 和 `AppDataTable` 同一个样子（12 号表头、行间细线、数字右对齐）。
+/// 放在数据页的 [AppCard] 里，随页面一起滚动。
+class StaffStudentRanking extends StatelessWidget {
+  const StaffStudentRanking({
     required this.rows,
     required this.subjectName,
     required this.totalCount,
@@ -45,53 +45,46 @@ class StaffStudentListSliver extends StatelessWidget {
       if (overflowCount > 0) '仅统计前 $totalCount 名',
       '点一行查看成绩报告',
     ].join(' · ');
-    return SliverMainAxisGroup(
-      slivers: [
-        SliverToBoxAdapter(
-          child: AppSectionTitle(
-            title: subjectName.isEmpty ? '总分排名' : '$subjectName排名',
-            note: note,
-            trailing: SizedBox(
-              width: wide ? 260 : 220,
-              child: _SearchField(
-                initial: keyword,
-                onChanged: onKeywordChanged,
-              ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSectionTitle(
+          title: subjectName.isEmpty ? '总分排名' : '$subjectName排名',
+          note: note,
+          trailing: SizedBox(
+            width: wide ? 260 : 220,
+            child: _SearchField(
+              initial: keyword,
+              onChanged: onKeywordChanged,
             ),
           ),
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s8)),
+        const SizedBox(height: AppSpace.s8),
         if (rows.isEmpty)
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 200,
-              child: keyword.trim().isEmpty
-                  ? const AppEmptyState(
-                      icon: Icons.person_search_outlined,
-                      title: '暂无成绩',
-                      description: '本场考试出分后会按名次列出学生',
-                    )
-                  : AppEmptyState(
-                      icon: Icons.person_search_outlined,
-                      title: '没有找到与「${keyword.trim()}」相关的学生',
-                      description: '换个姓名或准考证号试试',
-                      actionLabel: '清除搜索',
-                      onAction: () => onKeywordChanged(''),
-                    ),
-            ),
+          SizedBox(
+            height: 200,
+            child: keyword.trim().isEmpty
+                ? const AppEmptyState(
+                    icon: Icons.person_search_outlined,
+                    title: '暂无成绩',
+                    description: '本场考试出分后会按名次列出学生',
+                  )
+                : AppEmptyState(
+                    icon: Icons.person_search_outlined,
+                    title: '没有找到与「${keyword.trim()}」相关的学生',
+                    description: '换个姓名或准考证号试试',
+                    actionLabel: '清除搜索',
+                    onAction: () => onKeywordChanged(''),
+                  ),
           )
         else ...[
-          SliverToBoxAdapter(
-            child: _ListHead(showGrade: subjectName.isNotEmpty),
-          ),
-          SliverList.builder(
-            itemCount: rows.length,
-            itemBuilder: (context, index) => _StudentRow(
-              row: rows[index],
+          _ListHead(showGrade: subjectName.isNotEmpty),
+          for (final row in rows)
+            _StudentRow(
+              row: row,
               subjectName: subjectName,
-              onTap: () => onOpen(rows[index]),
+              onTap: () => onOpen(row),
             ),
-          ),
         ],
       ],
     );
