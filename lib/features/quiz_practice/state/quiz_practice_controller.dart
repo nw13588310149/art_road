@@ -42,8 +42,15 @@ class QuizPracticeController extends StateNotifier<QuizPracticeState> {
       return;
     }
 
-    final summaries = _parseSummaries(response.data);
-    state = state.copyWith(loading: false, summaries: summaries);
+    final data = response.data;
+    final summaries = _parseSummaries(data);
+    final bankEmpty = data is Map && data['empty'] == true;
+    state = state.copyWith(
+      loading: false,
+      summaries: summaries,
+      bankEmpty: bankEmpty,
+    );
+    if (bankEmpty) return;
 
     unawaited(compute(warmupQuizQuestionParser, null));
 
@@ -60,8 +67,11 @@ class QuizPracticeController extends StateNotifier<QuizPracticeState> {
       ...randomDone.map((s) => s.type),
     };
     if (toCreate.isEmpty) return;
+    // 先初始化一类：题库为空时后端每次都会拒绝，不再对其余几类重复请求。
+    await _initializePractice(toCreate.first);
+    if (!mounted || state.bankEmpty) return;
     await Future.wait(
-      toCreate.map(_initializePractice),
+      toCreate.skip(1).map(_initializePractice),
       eagerError: false,
     );
   }
@@ -105,7 +115,13 @@ class QuizPracticeController extends StateNotifier<QuizPracticeState> {
       schoolId: _schoolId,
       practiceType: type.apiKey,
     );
-    if (!mounted || !response.isSuccess) return;
+    if (!mounted) return;
+    if (!response.isSuccess) {
+      if (response.msg.contains(quizBankEmptyMessage)) {
+        state = state.copyWith(bankEmpty: true);
+      }
+      return;
+    }
     final updated = _parseSinglePractice(type, response.data);
     if (updated == null) return;
 

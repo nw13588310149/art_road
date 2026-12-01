@@ -72,6 +72,13 @@ class QuizPracticeView extends ConsumerWidget {
     final Widget body;
     if (state.summaries.isEmpty && state.loading) {
       body = const Center(child: AppLoadingIndicator());
+    } else if (state.bankEmpty) {
+      body = AppEmptyState(
+        title: quizBankEmptyMessage,
+        description: '画室添加题目后，这里就能开始练习',
+        actionLabel: '刷新',
+        onAction: controller.refresh,
+      );
     } else if (_isEmpty(state) && state.errorMessage.isNotEmpty) {
       body = AppErrorState(
         title: '题库加载失败',

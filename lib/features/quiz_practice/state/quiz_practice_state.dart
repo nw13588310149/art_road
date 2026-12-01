@@ -5,6 +5,9 @@ import '../../../core/ui/app_colors.dart';
 /// 首页「题库」入口固定 schoolId；校园课件题库传真实 schoolId（String 避免 Web 大整数精度丢失）。
 const kPublicQuizSchoolId = '0';
 
+/// 题库没有题目时后端初始化练习返回的提示，也用作空状态标题。
+const quizBankEmptyMessage = '题库暂时还没有题目';
+
 /// 1.0 中的 4 类练习：sequence/random/exam/error。
 enum QuizPracticeType { sequence, random, exam, error }
 
@@ -146,11 +149,15 @@ class QuizPracticeState {
     required this.loading,
     required this.summaries,
     required this.errorMessage,
+    this.bankEmpty = false,
   });
 
   final bool loading;
   final List<QuizPracticeSummary> summaries;
   final String errorMessage;
+
+  /// 题库里一道题都没有（汇总带 `empty: true`，或初始化练习时后端这样回）。
+  final bool bankEmpty;
 
   QuizPracticeSummary? summaryOf(QuizPracticeType type) {
     for (final s in summaries) {
@@ -164,6 +171,7 @@ class QuizPracticeState {
     List<QuizPracticeSummary>? summaries,
     String? errorMessage,
     bool clearErrorMessage = false,
+    bool? bankEmpty,
   }) {
     return QuizPracticeState(
       loading: loading ?? this.loading,
@@ -171,6 +179,7 @@ class QuizPracticeState {
       errorMessage: clearErrorMessage
           ? ''
           : (errorMessage ?? this.errorMessage),
+      bankEmpty: bankEmpty ?? this.bankEmpty,
     );
   }
 
