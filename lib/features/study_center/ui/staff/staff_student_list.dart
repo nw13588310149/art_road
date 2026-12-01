@@ -4,9 +4,11 @@ import '../../../../core/art/art_tokens.dart';
 import '../../../../core/ui/ui.dart';
 import '../../data/study_logic.dart';
 import '../../data/study_models.dart';
-import '../widgets/study_common.dart';
 
-/// 成绩排名（Sliver）：搜索姓名 / 准考证号，点击进入学生成绩报告。
+/// 成绩排名（Sliver）：分区标题右边搜索姓名 / 准考证号，整行点开学生的成绩报告。
+///
+/// 和 `AppDataTable` 同一个样子（12 号表头、行间细线、数字右对齐），行是按需构建的，
+/// 二百人也不卡。
 class StaffStudentListSliver extends StatelessWidget {
   const StaffStudentListSliver({
     required this.rows,
@@ -15,6 +17,7 @@ class StaffStudentListSliver extends StatelessWidget {
     required this.keyword,
     required this.onKeywordChanged,
     required this.onOpen,
+    required this.wide,
     this.overflowCount = 0,
     super.key,
   });
@@ -31,140 +34,118 @@ class StaffStudentListSliver extends StatelessWidget {
   final String keyword;
   final ValueChanged<String> onKeywordChanged;
   final ValueChanged<ScoreQueryRow> onOpen;
+  final bool wide;
 
   @override
   Widget build(BuildContext context) {
-    final subtitle = [
+    final note = [
       keyword.trim().isEmpty
           ? '共 $totalCount 人'
           : '匹配 ${rows.length} / $totalCount 人',
       if (overflowCount > 0) '仅统计前 $totalCount 名',
+      '点一行查看成绩报告',
     ].join(' · ');
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.crossAxisExtent >= 640;
-        return DecoratedSliver(
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: AppRadius.br12,
-            border: Border.all(color: AppColors.lineSoft),
-          ),
-          sliver: SliverMainAxisGroup(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpace.card,
-                    AppSpace.card,
-                    AppSpace.card,
-                    AppSpace.s12,
-                  ),
-                  child: AppSectionHeader(
-                    title: subjectName.isEmpty ? '总分排名' : '$subjectName排名',
-                    subtitle: subtitle,
-                    trailing: SizedBox(
-                      width: 240,
-                      child: _SearchField(
-                        initial: keyword,
-                        onChanged: onKeywordChanged,
-                      ),
-                    ),
-                  ),
-                ),
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: AppSectionTitle(
+            title: subjectName.isEmpty ? '总分排名' : '$subjectName排名',
+            note: note,
+            trailing: SizedBox(
+              width: wide ? 260 : 220,
+              child: _SearchField(
+                initial: keyword,
+                onChanged: onKeywordChanged,
               ),
-              if (rows.isEmpty)
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 180,
-                    child: keyword.trim().isEmpty
-                        ? const AppEmptyState(
-                            icon: Icons.person_search_outlined,
-                            title: '暂无成绩',
-                            description: '本场考试出分后会按名次列出学生',
-                          )
-                        : AppEmptyState(
-                            icon: Icons.person_search_outlined,
-                            title: '没有找到匹配的学生',
-                            description: '换个姓名或准考证号试试',
-                            actionLabel: '清除搜索',
-                            onAction: () => onKeywordChanged(''),
-                          ),
-                  ),
-                )
-              else ...[
-                SliverToBoxAdapter(
-                  child: _ListHead(
-                    wide: wide,
-                    showGrade: subjectName.isNotEmpty,
-                  ),
-                ),
-                SliverList.builder(
-                  itemCount: rows.length,
-                  itemBuilder: (context, index) => _StudentRow(
-                    row: rows[index],
-                    subjectName: subjectName,
-                    wide: wide,
-                    showDivider: index > 0,
-                    onTap: () => onOpen(rows[index]),
-                  ),
-                ),
-              ],
-              const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s12)),
-            ],
+            ),
           ),
-        );
-      },
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s8)),
+        if (rows.isEmpty)
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 200,
+              child: keyword.trim().isEmpty
+                  ? const AppEmptyState(
+                      icon: Icons.person_search_outlined,
+                      title: '暂无成绩',
+                      description: '本场考试出分后会按名次列出学生',
+                    )
+                  : AppEmptyState(
+                      icon: Icons.person_search_outlined,
+                      title: '没有找到与「${keyword.trim()}」相关的学生',
+                      description: '换个姓名或准考证号试试',
+                      actionLabel: '清除搜索',
+                      onAction: () => onKeywordChanged(''),
+                    ),
+            ),
+          )
+        else ...[
+          SliverToBoxAdapter(
+            child: _ListHead(showGrade: subjectName.isNotEmpty),
+          ),
+          SliverList.builder(
+            itemCount: rows.length,
+            itemBuilder: (context, index) => _StudentRow(
+              row: rows[index],
+              subjectName: subjectName,
+              onTap: () => onOpen(rows[index]),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
 
-const _rowPadding = EdgeInsets.symmetric(horizontal: 28);
 const _rankWidth = 44.0;
-const _avatarSpace = 48.0;
+const _avatarSize = 32.0;
 const _scoreWidth = 96.0;
-const _gradeWidth = 56.0;
+const _gradeWidth = 64.0;
 const _chevronWidth = 24.0;
+const _gap = AppSpace.s16;
 
 class _ListHead extends StatelessWidget {
-  const _ListHead({required this.wide, required this.showGrade});
+  const _ListHead({required this.showGrade});
 
-  final bool wide;
   final bool showGrade;
 
   @override
   Widget build(BuildContext context) {
     final style = AppText.caption12;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: AppSpace.card),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.s12,
-        vertical: AppSpace.s8,
-      ),
-      decoration: const BoxDecoration(
-        color: AppColors.surfaceSubtle,
-        borderRadius: AppRadius.br8,
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: _rankWidth,
-            child: Text('名次', style: style),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: AppDataTable.headerHeight,
+          child: Row(
+            children: [
+              SizedBox(
+                width: _rankWidth,
+                child: Text('名次', style: style),
+              ),
+              const SizedBox(width: _avatarSize + AppSpace.s12),
+              Expanded(flex: 4, child: Text('学生', style: style)),
+              const SizedBox(width: _gap),
+              Expanded(flex: 3, child: Text('校区', style: style)),
+              const SizedBox(width: _gap),
+              SizedBox(
+                width: _scoreWidth,
+                child: Text('成绩', textAlign: TextAlign.right, style: style),
+              ),
+              if (showGrade) ...[
+                const SizedBox(width: _gap),
+                SizedBox(
+                  width: _gradeWidth,
+                  child: Text('档位', textAlign: TextAlign.right, style: style),
+                ),
+              ],
+              const SizedBox(width: _chevronWidth),
+            ],
           ),
-          const SizedBox(width: _avatarSpace),
-          Expanded(flex: 4, child: Text('学生', style: style)),
-          if (wide) Expanded(flex: 3, child: Text('校区', style: style)),
-          SizedBox(
-            width: _scoreWidth,
-            child: Text('成绩', textAlign: TextAlign.right, style: style),
-          ),
-          if (showGrade)
-            SizedBox(
-              width: _gradeWidth,
-              child: Text('档位', textAlign: TextAlign.center, style: style),
-            ),
-          const SizedBox(width: _chevronWidth),
-        ],
-      ),
+        ),
+        const AppRule(),
+      ],
     );
   }
 }
@@ -173,15 +154,11 @@ class _StudentRow extends StatelessWidget {
   const _StudentRow({
     required this.row,
     required this.subjectName,
-    required this.wide,
-    required this.showDivider,
     required this.onTap,
   });
 
   final ScoreQueryRow row;
   final String subjectName;
-  final bool wide;
-  final bool showDivider;
   final VoidCallback onTap;
 
   @override
@@ -192,142 +169,148 @@ class _StudentRow extends StatelessWidget {
         ? ''
         : row.subjectNamed(subjectName)?.grade ?? '';
     final organizationRank = row.organizationRanking;
-    final studentMeta = [
-      if (!wide && row.organizationName.isNotEmpty) row.organizationName,
-      if (row.admissionNo.isNotEmpty) '准考证号 ${row.admissionNo}',
-    ].join(' · ');
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (showDivider)
-          const Padding(
-            padding: _rowPadding,
-            child: Divider(height: 1, thickness: 1, color: AppColors.lineSoft),
-          ),
         AppPressable(
           onTap: onTap,
           semanticLabel: '查看${row.studentName}的成绩报告',
-          child: Padding(
-            padding: _rowPadding.add(
-              const EdgeInsets.symmetric(vertical: AppSpace.s8),
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: _rankWidth,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: _RankBadge(rank: rank),
-                  ),
-                ),
-                AppAvatar(name: row.studentName, url: row.avatarUrl, size: 36),
-                const SizedBox(width: _avatarSpace - 36),
-                Expanded(
-                  flex: 4,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        row.studentName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.body14Strong,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s8),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: _rankWidth,
+                    child: Text(
+                      rank == null ? '—' : '$rank',
+                      style: AppText.number(
+                        size: 14,
+                        color: rank == null
+                            ? AppColors.textTertiary
+                            : AppColors.ink,
                       ),
-                      if (studentMeta.isNotEmpty)
-                        Text(
-                          studentMeta,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.caption12,
-                        ),
-                    ],
+                    ),
                   ),
-                ),
-                if (wide)
+                  AppAvatar(
+                    name: row.studentName,
+                    url: row.avatarUrl,
+                    size: _avatarSize,
+                  ),
+                  const SizedBox(width: AppSpace.s12),
+                  Expanded(
+                    flex: 4,
+                    child: _TwoLines(
+                      title: row.studentName,
+                      caption: row.admissionNo.isEmpty
+                          ? ''
+                          : '准考证号 ${row.admissionNo}',
+                      strong: true,
+                    ),
+                  ),
+                  const SizedBox(width: _gap),
                   Expanded(
                     flex: 3,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          row.organizationName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppText.body13,
-                        ),
-                        if (subjectName.isEmpty && organizationRank != null)
-                          Text(
-                            '校区第 $organizationRank 名',
-                            style: AppText.caption12,
-                          ),
-                      ],
+                    child: _TwoLines(
+                      title: row.organizationName,
+                      caption: subjectName.isEmpty && organizationRank != null
+                          ? '校区第 $organizationRank 名'
+                          : '',
                     ),
                   ),
-                SizedBox(
-                  width: _scoreWidth,
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: StudyNumberText(
-                      formatScore(score),
-                      unit: ' 分',
-                      size: 16,
-                    ),
-                  ),
-                ),
-                if (subjectName.isNotEmpty)
+                  const SizedBox(width: _gap),
                   SizedBox(
-                    width: _gradeWidth,
-                    child: Center(child: StudyGradeTag(grade: grade)),
+                    width: _scoreWidth,
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: formatScore(score),
+                            style: AppText.number(
+                              size: 16,
+                              color: score == null
+                                  ? AppColors.textTertiary
+                                  : AppColors.ink,
+                            ),
+                          ),
+                          if (score != null)
+                            TextSpan(text: ' 分', style: AppText.caption12),
+                        ],
+                      ),
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                    ),
                   ),
-                const SizedBox(
-                  width: _chevronWidth,
-                  child: Icon(
-                    Icons.chevron_right_rounded,
-                    color: AppColors.textPlaceholder,
-                    size: 20,
+                  if (subjectName.isNotEmpty) ...[
+                    const SizedBox(width: _gap),
+                    SizedBox(
+                      width: _gradeWidth,
+                      child: Text(
+                        grade.isEmpty ? '—' : '$grade 档',
+                        textAlign: TextAlign.right,
+                        style: grade.isEmpty
+                            ? AppText.body14.copyWith(
+                                color: AppColors.textTertiary,
+                              )
+                            : AppText.body14,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(
+                    width: _chevronWidth,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: AppColors.textPlaceholder,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
+        const AppRule(),
       ],
     );
   }
 }
 
-class _RankBadge extends StatelessWidget {
-  const _RankBadge({required this.rank});
+class _TwoLines extends StatelessWidget {
+  const _TwoLines({
+    required this.title,
+    required this.caption,
+    this.strong = false,
+  });
 
-  final int? rank;
+  final String title;
+  final String caption;
+  final bool strong;
 
   @override
   Widget build(BuildContext context) {
-    final value = rank;
-    if (value == null) {
-      return Text(
-        '—',
-        style: AppText.number(size: 14, color: AppColors.textTertiary),
-      );
-    }
-    if (value <= 3) {
-      return Container(
-        width: 26,
-        height: 26,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          color: AppColors.brandWash,
-          shape: BoxShape.circle,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: strong ? AppText.body14Strong : AppText.body14,
         ),
-        child: Text(
-          '$value',
-          style: AppText.number(size: 13, color: AppColors.brandDeep),
-        ),
-      );
-    }
-    return Text(
-      '$value',
-      style: AppText.number(size: 14, color: AppColors.textSecondary),
+        if (caption.isNotEmpty)
+          Text(
+            caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption12,
+          ),
+      ],
     );
   }
 }
@@ -369,6 +352,7 @@ class _SearchFieldState extends State<_SearchField> {
       hint: '搜索姓名 / 准考证号',
       size: AppControlSize.sm,
       onChanged: widget.onChanged,
+      onCleared: () => widget.onChanged(''),
     );
   }
 }

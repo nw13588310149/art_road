@@ -283,12 +283,20 @@ class StudentSubjectTable extends StatelessWidget {
     required this.exam,
     required this.onOpenPaper,
     this.full = false,
+    this.openable,
+    this.markUnread = true,
     super.key,
   });
 
   final StudyExamRecord exam;
   final ValueChanged<StudySubjectRecord> onOpenPaper;
   final bool full;
+
+  /// 哪些行可点；默认是有原卷的科目。
+  final bool Function(StudySubjectRecord subject)? openable;
+
+  /// 学生本人看时，没听过的讲评写「讲评 · 新」；教职看学生的报告时只写「讲评」。
+  final bool markUnread;
 
   @override
   Widget build(BuildContext context) {
@@ -319,23 +327,34 @@ class StudentSubjectTable extends StatelessWidget {
       ],
       rows: [
         for (final subject in subjects)
-          AppTableRow([
-            subject.critiqueAvailable
-                ? _SubjectWithCritique(subject: subject)
-                : subject.subjectName,
-            subject.hasScore
-                ? (subject.grade.isEmpty ? '—' : '${subject.grade} 档')
-                : '待出分',
-            StudyScoreCell(score: subject.score, maxScore: subject.maxScore),
-            if (full) _rateText(subject.rate),
-            StudyRankCell(rank: subject.ranking, total: exam.participantCount),
-            if (full)
+          AppTableRow(
+            [
+              subject.critiqueAvailable
+                  ? _SubjectWithCritique(
+                      subject: subject,
+                      markUnread: markUnread,
+                    )
+                  : subject.subjectName,
+              subject.hasScore
+                  ? (subject.grade.isEmpty ? '—' : '${subject.grade} 档')
+                  : '待出分',
+              StudyScoreCell(score: subject.score, maxScore: subject.maxScore),
+              if (full) _rateText(subject.rate),
               StudyRankCell(
-                rank: subject.organizationRanking,
-                total: exam.organizationParticipantCount,
+                rank: subject.ranking,
+                total: exam.participantCount,
               ),
-            StudyDeltaText(subject.scoreChange),
-          ], onTap: subject.paperAvailable ? () => onOpenPaper(subject) : null),
+              if (full)
+                StudyRankCell(
+                  rank: subject.organizationRanking,
+                  total: exam.organizationParticipantCount,
+                ),
+              StudyDeltaText(subject.scoreChange),
+            ],
+            onTap: (openable?.call(subject) ?? subject.paperAvailable)
+                ? () => onOpenPaper(subject)
+                : null,
+          ),
       ],
     );
   }
@@ -345,13 +364,14 @@ class StudentSubjectTable extends StatelessWidget {
 }
 
 class _SubjectWithCritique extends StatelessWidget {
-  const _SubjectWithCritique({required this.subject});
+  const _SubjectWithCritique({required this.subject, required this.markUnread});
 
   final StudySubjectRecord subject;
+  final bool markUnread;
 
   @override
   Widget build(BuildContext context) {
-    final unread = subject.critiqueUnread;
+    final unread = markUnread && subject.critiqueUnread;
     return Semantics(
       label: '${subject.subjectName}，有老师讲评${unread ? '，还没听' : ''}',
       excludeSemantics: true,

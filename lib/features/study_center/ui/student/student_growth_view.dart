@@ -14,12 +14,25 @@ import 'student_study_parts.dart';
 /// 学生本人的成长曲线：按科目筛选，分数和名次两种走势，下面是同一组数据的表格。
 ///
 /// 从总览切过来时页头是「学情」加视图切换；从成绩报告点进来时（[onBack] 不为空）
-/// 是带返回的「成长曲线」。
+/// 是带返回的「成长曲线」。教职从班级学情看某位学生时传 [archiveId] 和 [title]
+/// （「林小雨 · 成绩曲线」）。
 class StudentGrowthView extends ConsumerWidget {
-  const StudentGrowthView({required this.onSelectTab, this.onBack, super.key});
+  const StudentGrowthView({
+    this.onSelectTab,
+    this.onBack,
+    this.archiveId = '',
+    this.title = '成长曲线',
+    super.key,
+  });
 
-  final ValueChanged<StudentStudyTab> onSelectTab;
+  final ValueChanged<StudentStudyTab>? onSelectTab;
   final VoidCallback? onBack;
+
+  /// 空串：学生本人；否则为教职查看的学生档案 id。
+  final String archiveId;
+
+  /// 带返回时页头的名称。
+  final String title;
 
   static const _defaultTabs = <GrowthTab>[
     GrowthTab(label: '总分'),
@@ -30,7 +43,7 @@ class StudentGrowthView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = studyGrowthControllerProvider('');
+    final provider = studyGrowthControllerProvider(archiveId);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     ref.listen<StudyGrowthState>(provider, (previous, next) {
@@ -98,11 +111,11 @@ class StudentGrowthView extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (back != null)
-              AppTitleBar(title: '成长曲线', onBack: back)
+              AppTitleBar(title: title, onBack: back)
             else
               StudentStudyTitleBar(
                 selected: StudentStudyTab.growth,
-                onSelect: onSelectTab,
+                onSelect: onSelectTab ?? (_) {},
               ),
             const SizedBox(height: AppSpace.s12),
             AppFilterBar<String>(
