@@ -174,9 +174,10 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             self.log_error("websocket %s", error)
             return
 
+        # 线上的长连接只接受不带 Origin 的握手（iPad 原生不带），浏览器带的本机 Origin 会被 403，转发时去掉。
         lines = [f"{self.command} {self.path} HTTP/1.1", f"Host: {UPSTREAM_HOST}"]
         for key, value in self.headers.items():
-            if key.lower() in {"host", "content-length"}:
+            if key.lower() in {"host", "content-length", "origin"}:
                 continue
             lines.append(f"{key}: {value}")
         try:
