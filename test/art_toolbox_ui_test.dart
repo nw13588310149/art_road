@@ -99,7 +99,8 @@ void main() {
         await _pumpToolbox(tester, size: size);
         expect(find.text('画室工具箱'), findsOneWidget);
         for (final group in ArtToolGroup.values) {
-          expect(find.text(group.label), findsOneWidget);
+          // 数字卡标题与工具分组标题各有一处。
+          expect(find.text(group.label), findsAtLeastNWidgets(2));
         }
         for (final tool in ArtTool.values) {
           final item = find.text(tool.label);
@@ -212,7 +213,8 @@ void main() {
   ) async {
     final image = await _sampleImage(tester);
     await _pumpToolbox(tester, size: const Size(950, 740), image: image);
-    expect(find.text('测试图'), findsOneWidget);
+    // 头图摘要、数字卡、焦点卡与当前画作栏都会写画名。
+    expect(find.text('测试图'), findsAtLeastNWidgets(1));
     await tester.tap(find.text(ArtTool.mirror.label));
     await tester.pump();
     await tester.tap(find.text('切换工具'));
@@ -220,12 +222,12 @@ void main() {
     await tester.tap(find.text(ArtTool.grid.label));
     await tester.pumpAndSettle();
     expect(find.text(ArtTool.grid.label), findsOneWidget);
-    expect(find.text('测试图'), findsOneWidget);
+    expect(find.text('测试图'), findsAtLeastNWidgets(1));
     expect(find.text('选一张画作，开始使用「构图网格」'), findsNothing);
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
-    expect(find.text('看画分析'), findsOneWidget);
-    expect(find.text('测试图'), findsOneWidget);
+    expect(find.text('看画分析'), findsAtLeastNWidgets(1));
+    expect(find.text('测试图'), findsAtLeastNWidgets(1));
     expect(tester.takeException(), isNull);
   });
 

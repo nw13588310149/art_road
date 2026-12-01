@@ -14,6 +14,7 @@ import 'package:the_road_of_art_flutter/features/artworks/ui/student_artworks_vi
 import 'package:the_road_of_art_flutter/features/artworks/ui/teacher_artworks_view.dart';
 import 'package:the_road_of_art_flutter/features/gallery/ui/gallery_page.dart';
 import 'package:the_road_of_art_flutter/features/study_center/state/study_center_args.dart';
+import 'package:the_road_of_art_flutter/features/study_center/ui/staff/staff_study_hero.dart';
 import 'package:the_road_of_art_flutter/features/study_center/ui/staff/staff_study_view.dart';
 import 'package:the_road_of_art_flutter/features/study_center/ui/student/student_study_view.dart';
 
@@ -175,7 +176,7 @@ void _pageTests() {
     // 选一科：分布换成档位，多一行月考讲评。
     await tester.tap(
       find.descendant(
-        of: find.byType(AppFilterBar<String>),
+        of: find.byType(StaffHeroSubjectTabs),
         matching: find.text('素描'),
       ),
     );
@@ -188,16 +189,14 @@ void _pageTests() {
     expect(find.text('A 档（90–100）'), findsOneWidget);
     await tester.tap(
       find.descendant(
-        of: find.byType(AppFilterBar<String>),
+        of: find.byType(StaffHeroSubjectTabs),
         matching: find.text('总分'),
       ),
     );
     await _settle(tester);
 
-    await tester.drag(
-      find.byType(CustomScrollView).first,
-      const Offset(0, -700),
-    );
+    final scrollable = find.byType(Scrollable).first;
+    await tester.drag(scrollable, const Offset(0, -700));
     await _settle(tester);
     expect(find.text('总分排名'), findsOneWidget);
     final search = find.descendant(
@@ -212,7 +211,7 @@ void _pageTests() {
     expect(find.textContaining('匹配 1 / 38 人'), findsOneWidget);
     await tester.dragUntilVisible(
       rowName,
-      find.byType(CustomScrollView).first,
+      scrollable,
       const Offset(0, -300),
     );
     await _settle(tester);

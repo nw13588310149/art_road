@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/art/art_tokens.dart';
 import '../../../../core/ui/ui.dart';
+import '../../../today/ui/today_style.dart';
 import '../../data/study_logic.dart';
 
-/// 分数段分布：一个系列，柱子用中性灰，柱顶标人数，纵轴从 0 起。可以切到数据表。
+/// 分数段分布：一个系列，用今日图表的配色，人数最多的一档用品牌紫渐变，
+/// 其余用浅紫；柱顶标人数，纵轴从 0 起。可以切到数据表，表里同一档加粗。
 class StaffDistributionSection extends StatefulWidget {
   const StaffDistributionSection({
     required this.buckets,
@@ -34,9 +36,14 @@ class _StaffDistributionSectionState extends State<StaffDistributionSection> {
     final buckets = widget.buckets;
     final empty = buckets.isEmpty || buckets.every((b) => b.count == 0);
     final title = widget.byGrade ? '档位分布' : '分数段分布';
+    final peak = buckets.fold<int>(0, (m, b) => math.max(m, b.count));
     final spoken = [
       for (final bucket in buckets) '${_bucketName(bucket)} ${bucket.count} 人',
     ].join('；');
+    final peakNames = [
+      for (final bucket in buckets)
+        if (peak > 0 && bucket.count == peak) _bucketName(bucket),
+    ].join('、');
     final Widget body;
     if (empty) {
       body = const SizedBox(
@@ -57,23 +64,22 @@ class _StaffDistributionSectionState extends State<StaffDistributionSection> {
         ],
         rows: [
           for (final bucket in buckets)
-            AppTableRow([
-              _bucketName(bucket),
-              '${bucket.count}',
-              '${bucket.percent}%',
-            ]),
+            AppTableRow(
+              [_bucketName(bucket), '${bucket.count}', '${bucket.percent}%'],
+              emphasis: peak > 0 && bucket.count == peak,
+            ),
         ],
       );
     } else {
       body = Semantics(
         container: true,
-        label: '$title：$spoken',
+        label: '$title：$spoken。人数最多：$peakNames',
         child: ExcludeSemantics(
           child: SizedBox(
             height: _chartHeight,
             child: CustomPaint(
               size: Size.infinite,
-              painter: _DistributionPainter(buckets: buckets),
+              painter: _DistributionPainter(buckets: buckets, peak: peak),
             ),
           ),
         ),
@@ -118,11 +124,13 @@ class _StaffDistributionSectionState extends State<StaffDistributionSection> {
 }
 
 class _DistributionPainter extends CustomPainter {
-  _DistributionPainter({required this.buckets});
+  _DistributionPainter({required this.buckets, required this.peak});
 
   final List<ScoreBucket> buckets;
 
-  static const _bar = AppColors.textPlaceholder;
+  /// 最多的人数；等于它的柱子画成重点。
+  final int peak;
+
   static const _padLeft = 28.0;
   static const _padRight = 4.0;
   static const _padTop = 22.0;
@@ -152,10 +160,9 @@ class _DistributionPainter extends CustomPainter {
       return;
     }
 
-    final maxCount = buckets.fold<int>(0, (m, b) => math.max(m, b.count));
     final axis = niceAxis(
       0,
-      math.max(1, maxCount).toDouble(),
+      math.max(1, peak).toDouble(),
       integer: true,
       floor: 0,
     );
@@ -176,7 +183,7 @@ class _DistributionPainter extends CustomPainter {
     final slot = plot.width / buckets.length;
     final barWidth = math.min(40.0, slot * 0.56);
     final radius = Radius.circular(math.min(4.0, barWidth / 4));
-    final barPaint = Paint()..color = _bar;
+    final mutedPaint = Paint()..color = TodayPalette.brandMuted;
     for (var i = 0; i < buckets.length; i++) {
       final bucket = buckets[i];
       final centerX = plot.left + slot * (i + 0.5);
@@ -190,7 +197,10 @@ class _DistributionPainter extends CustomPainter {
         );
         canvas.drawRRect(
           RRect.fromRectAndCorners(rect, topLeft: radius, topRight: radius),
-          barPaint,
+          bucket.count == peak
+              ? (Paint()
+                  ..shader = TodayPalette.barGradient.createShader(rect))
+              : mutedPaint,
         );
       }
       _paintText(
@@ -263,5 +273,5 @@ class _DistributionPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DistributionPainter oldDelegate) =>
-      !identical(oldDelegate.buckets, buckets);
+      !identical(oldDelegate.buckets, buckets) || oldDelegate.peak != peak;
 }

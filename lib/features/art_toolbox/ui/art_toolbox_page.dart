@@ -26,8 +26,8 @@ import 'widgets/image_tool_frame.dart';
 
 /// 画室工具箱：看画分析、练习训练、备考助手三组共 17 个工具。
 ///
-/// 首页和各工具页都放在外壳给的白色底板上，版式按 `docs/新页面设计语言.md`：
-/// 首页是两栏（三组工具 + 当前画作），工具页是画布加面板。
+/// 首页按「今日工作」数据页版式（渐变头图 + 数字卡 + 两栏 AppCard），自铺
+/// [AppColors.page]（路由在 `_routesWithOwnSurface`）；各工具页仍是画布加面板。
 ///
 /// 路由参数（均可选）：`{'tool': String, 'imageUrl': String, 'title': String, 'returnToSource': bool}`。
 /// `tool` 接受 [ArtTool.tryParse] 能识别的 key、中文名或简称（如 `grid`、`明度`、`三庭五眼`），
@@ -41,7 +41,7 @@ class ArtToolboxPage extends ConsumerStatefulWidget {
     super.key,
   });
 
-  /// 全局工作台直接占满画布，普通路由仍使用外壳的白色底板。
+  /// 全局工作台直接占满画布；普通路由由页面自铺数据页底色。
   final bool embedded;
   final ArtTool? initialTool;
   final ValueChanged<ArtTool?>? onToolChanged;
@@ -185,10 +185,10 @@ class _ArtToolboxPageState extends ConsumerState<ArtToolboxPage> {
       ),
     );
     if (widget.embedded) {
-      // 全局工作台没有外壳的白色内容板，这里补上同样的白底圆角板。
+      // 全局工作台没有外壳底板，这里补上数据页同色的圆角板。
       return ClipRRect(
         borderRadius: AppRadius.br16,
-        child: ColoredBox(color: AppColors.surface, child: content),
+        child: ColoredBox(color: AppColors.page, child: content),
       );
     }
     return content;

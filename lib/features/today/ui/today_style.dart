@@ -22,13 +22,8 @@ abstract final class TodayPalette {
   /// 没有填充的底：进度条、还没做的事。
   static const track = Color(0xFFEEF0F6);
 
-  /// 头图的渐变：从深一档的品牌紫到浅一档。
-  static const heroGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF5A47E6), Color(0xFF715EFE), Color(0xFF9A8BFF)],
-    stops: [0, 0.55, 1],
-  );
+  /// 头图的渐变：与数据页共用件同一条。
+  static const heroGradient = AppDataLook.heroGradient;
 
   /// 重点柱子的渐变。
   static const barGradient = LinearGradient(
@@ -69,28 +64,11 @@ abstract final class TodayPalette {
   };
 }
 
-/// 图标底色的四种色调，和首页九宫格图标是同一家：紫、粉、青，加一个琥珀。
-/// 只用来给图标分组上色，不承载数据含义。
-enum TodayTint {
-  purple(Color(0xFF715EFE), Color(0xFFEFECFF)),
-  pink(Color(0xFFF2557F), Color(0xFFFFECF1)),
-  teal(Color(0xFF0FA89A), Color(0xFFE0F6F2)),
-  amber(Color(0xFFDD8A00), Color(0xFFFFF2D8)),
-  blue(Color(0xFF3B7CF5), Color(0xFFE7F0FF));
+/// 兼容旧名：数据页色调已迁到 [AppDataTint]。
+typedef TodayTint = AppDataTint;
 
-  const TodayTint(this.color, this.soft);
-
-  final Color color;
-  final Color soft;
-
-  static TodayTint parse(String name) => switch (name) {
-    'pink' => TodayTint.pink,
-    'teal' => TodayTint.teal,
-    'amber' => TodayTint.amber,
-    'blue' => TodayTint.blue,
-    _ => TodayTint.purple,
-  };
-}
+/// 兼容旧名：图标底座已迁到 [AppDataIconChip]。
+typedef TodayIconChip = AppDataIconChip;
 
 /// 一件事的图标，按类型取。
 IconData todayStepIcon(String kind) => switch (kind) {
@@ -232,39 +210,3 @@ Color todayStatusColor(TodayStepStatus status) => switch (status) {
   TodayStepStatus.overdue => TodayPalette.bad,
   _ => AppColors.textTertiary,
 };
-
-/// 图标底座：圆角方块 + 线性图标，颜色取一种色调。
-class TodayIconChip extends StatelessWidget {
-  const TodayIconChip({
-    required this.icon,
-    required this.tint,
-    this.size = 40,
-    this.muted = false,
-    super.key,
-  });
-
-  final IconData icon;
-  final TodayTint tint;
-  final double size;
-
-  /// 已完成或今天不做的事：图标变灰。
-  final bool muted;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: muted ? AppColors.surfaceSubtle : tint.soft,
-        borderRadius: size >= 36 ? AppRadius.br12 : AppRadius.br8,
-      ),
-      child: Icon(
-        icon,
-        size: size * 0.5,
-        color: muted ? AppColors.textTertiary : tint.color,
-      ),
-    );
-  }
-}

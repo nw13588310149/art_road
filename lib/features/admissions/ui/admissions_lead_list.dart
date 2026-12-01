@@ -4,12 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/ui.dart';
 import '../data/admissions_models.dart';
 import '../state/admissions_controller.dart';
-import 'admissions_next_up.dart';
 import 'admissions_parts.dart';
 import 'admissions_side_panel.dart';
 
-/// 主栏：按当前页签显示。
-/// - 今天要联系：最先联系的那位（[hero]）单独放在最上面，下面是今天还要联系的其他人；
+/// 主栏列表：按当前页签显示。
+/// - 今天要联系：头图焦点卡已展示下一位（[hero]），这里只列其余人；
 /// - 全部线索：按「该什么时候联系」分组，分区标题右边可以按阶段细分；
 /// - 公共池：沟通三次仍未报名、等待认领的线索。
 class AdmissionsLeadList extends ConsumerWidget {
@@ -28,6 +27,8 @@ class AdmissionsLeadList extends ConsumerWidget {
   final AdmissionsOverview overview;
   final AdmissionsFilter filter;
   final bool teacher;
+
+  /// 头图焦点卡上的下一位；列表里跳过，避免重复。
   final AdmissionsLead? hero;
   final ValueChanged<String> onOpen;
   final VoidCallback onCreate;
@@ -49,17 +50,6 @@ class AdmissionsLeadList extends ConsumerWidget {
         const AppSectionTitle(title: '招生老师', note: '沟通次数按近 7 天统计'),
         const SizedBox(height: AppSpace.s4),
         AdmissionsOwnerTable(owners: overview.owners),
-        const _Gap(),
-      ]);
-    }
-
-    if (hero case final lead?) {
-      children.addAll([
-        AdmissionsNextUp(
-          lead: lead,
-          today: overview.date,
-          onOpen: () => onOpen(lead.id),
-        ),
         const _Gap(),
       ]);
     }
