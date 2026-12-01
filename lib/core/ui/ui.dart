@@ -21,6 +21,8 @@ export 'app_compare_view.dart';
 export 'app_compare_zoom_box.dart';
 export 'app_course_card.dart';
 export 'app_data_hero.dart';
+export 'app_data_hero_tabs.dart';
+export 'app_data_image_focus.dart';
 export 'app_data_look.dart';
 export 'app_data_page.dart';
 export 'app_data_table.dart';

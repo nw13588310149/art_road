@@ -4,11 +4,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/ui/ui.dart';
 import '../../shell/state/shell_controller.dart';
+import '../../shell/ui/shell_layout.dart';
 import '../data/creative_models.dart';
 import '../data/market_repository.dart';
 import '../state/market_controller.dart';
-import 'market/market_browse.dart';
 import 'market/market_detail.dart';
+import 'market/market_home.dart';
 import 'market/market_moderation.dart';
 import 'market/market_order_list.dart';
 import 'market/market_seller.dart';
@@ -38,8 +39,9 @@ class MarketplacePage extends ConsumerWidget {
 /// 页头上的几个视图；其余（作品、订单、发布）是从这些视图点进去的下一层。
 const _tabViews = {'discover', 'orders', 'seller', 'moderation'};
 
-/// 集市：页头「集市」+ 发现作品 / 我的订单 / 创作者工作台（校长、管理员多集市审核），
-/// 唯一的主按钮「发布作品」。点进去的作品、订单和发布表单各占整页，返回回到来处。
+/// 集市：发现作品是数据页（头图里切换视图和科目，焦点卡里是待付款 / 待发货的订单或
+/// 「发布作品」）；我的订单 / 创作者工作台 / 集市审核（校长、管理员）沿用页头加白色底板。
+/// 点进去的作品、订单和发布表单各占整页，返回回到来处。
 class _DemoMarketplacePage extends ConsumerStatefulWidget {
   const _DemoMarketplacePage();
   @override
@@ -122,11 +124,11 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
   Widget build(BuildContext context) {
     final Widget content;
     if (_view == 'editor') {
-      content = MarketplaceEditor(initial: _editing, onClose: _back);
+      content = _surface(MarketplaceEditor(initial: _editing, onClose: _back));
     } else if (_view == 'order' && _order != null) {
-      content = MarketOrderPage(orderId: _order!, onBack: _back);
+      content = _surface(MarketOrderPage(orderId: _order!, onBack: _back));
     } else if (_view == 'detail' && _selected != null) {
-      content = _detail(_selected!);
+      content = _surface(_detail(_selected!));
     } else {
       content = _tabs();
     }
@@ -138,6 +140,10 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
       child: content,
     );
   }
+
+  /// 发现作品是数据页，铺在外壳底色上；其余视图和子页保持原来的白色底板。
+  Widget _surface(Widget child) =>
+      ShellPageSurface(clipBehavior: Clip.antiAlias, child: child);
 
   Widget _detail(String id) {
     final cached = ref.watch(
@@ -203,6 +209,25 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
       ],
       if (manager) const AppViewTab(value: 'moderation', label: '集市审核'),
     ];
+    void select(String v) => setState(() => _view = v);
+    if (view == 'discover') {
+      return MarketHome(
+        views: [
+          for (final tab in tabs)
+            AppDataHeroTab(value: tab.value, label: tab.label),
+        ],
+        view: view,
+        onView: select,
+        search: _search,
+        onOpen: _open,
+        onOpenOrder: _openOrder,
+        onPublish: () => _edit(),
+      );
+    }
+    return _surface(_tabPage(tabs, view, commerce));
+  }
+
+  Widget _tabPage(List<AppViewTab<String>> tabs, String view, bool commerce) {
     return AppPageBody.slivers(
       slivers: (context, wide) => [
         SliverToBoxAdapter(
@@ -266,7 +291,7 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
             const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s12)),
             ...marketModerationSlivers(),
           ],
-          _ => marketBrowseSlivers(wide: wide, search: _search, onOpen: _open),
+          _ => const <Widget>[],
         },
       ],
     );

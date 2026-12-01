@@ -146,6 +146,8 @@ void main() {
         ),
       );
       await settle(tester);
+      await tester.ensureVisible(find.text('石膏像的光'));
+      await tester.pump();
       await tester.tap(find.text('石膏像的光'));
       await settle(tester);
       await Scrollable.ensureVisible(
