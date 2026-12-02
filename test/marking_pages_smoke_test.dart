@@ -14,7 +14,6 @@ import 'package:the_road_of_art_flutter/features/artworks/ui/student_artworks_vi
 import 'package:the_road_of_art_flutter/features/artworks/ui/teacher_artworks_view.dart';
 import 'package:the_road_of_art_flutter/features/gallery/ui/gallery_page.dart';
 import 'package:the_road_of_art_flutter/features/study_center/state/study_center_args.dart';
-import 'package:the_road_of_art_flutter/features/study_center/ui/staff/staff_study_hero.dart';
 import 'package:the_road_of_art_flutter/features/study_center/ui/staff/staff_study_view.dart';
 import 'package:the_road_of_art_flutter/features/study_center/ui/student/student_study_view.dart';
 
@@ -151,9 +150,20 @@ void _pageTests() {
       const StaffStudyView(args: StudyCenterArgs()),
       account: DemoAccounts.teacher,
     );
-    expect(find.text('班级学情'), findsOneWidget);
+    // 普通页头，没有渐变头图；均分在第一张数字卡，满分和参考人数写在它的说明行。
+    expect(find.byType(AppDataHero), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(AppTitleBar),
+        matching: find.text('班级学情'),
+      ),
+      findsOneWidget,
+    );
+    // 一处是数字卡，一处是各科表的列名。
+    expect(find.text('平均分'), findsNWidgets(2));
     expect(find.text('中位数'), findsOneWidget);
-    expect(find.textContaining('38 人参考'), findsOneWidget);
+    expect(find.text('满分 300 · 38 人参考'), findsOneWidget);
+    expect(find.text('继续讲评'), findsNothing);
     expect(find.text('分数段分布'), findsOneWidget);
     expect(find.text('校区对比'), findsOneWidget);
     expect(
@@ -173,23 +183,32 @@ void _pageTests() {
     await tester.tap(find.text('2026 年 9 月月考 · 09-20'));
     await _settle(tester);
 
-    // 选一科：分布换成档位，多一行月考讲评。
+    // 选一科：分布换成档位，科目行右边写月考讲评的状态，入口是页头里唯一的主按钮。
     await tester.tap(
       find.descendant(
-        of: find.byType(StaffHeroSubjectTabs),
+        of: find.byType(AppFilterBar<String>),
         matching: find.text('素描'),
       ),
     );
     await _settle(tester);
     expect(find.text('档位分布'), findsOneWidget);
     expect(find.text('月考讲评'), findsOneWidget);
-    expect(find.text('继续讲评'), findsOneWidget);
+    expect(find.text('草稿 2 张'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AppTitleBar),
+        matching: find.widgetWithText(AppButton, '继续讲评'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(AppButton), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('档位分布：看数据表'));
     await _settle(tester);
     expect(find.text('A 档（90–100）'), findsOneWidget);
     await tester.tap(
       find.descendant(
-        of: find.byType(StaffHeroSubjectTabs),
+        of: find.byType(AppFilterBar<String>),
         matching: find.text('总分'),
       ),
     );

@@ -380,8 +380,9 @@ void main() {
       expect(c.read(pageToolsProvider).running, isTrue);
       await tester.tap(find.bySemanticsLabel('打开完整工具箱，17 个工具'));
       await tester.pumpAndSettle();
-      // 数字卡与工具分组标题都会出现。
-      expect(find.text('看画分析'), findsAtLeastNWidgets(1));
+      // 全局工作台自己有「画室工具箱」的页头，首页不再画一遍；分组标题只有一处。
+      expect(find.text('画室工具箱'), findsOneWidget);
+      expect(find.text('看画分析'), findsOneWidget);
       expect(find.byKey(_handleKey), findsNothing);
       expect(c.read(pageToolsProvider).running, isFalse);
       await tester.tap(find.text('收起工具'));

@@ -1,5 +1,6 @@
 // 招生工作台和学生问题两页的交互：一屏一个主按钮、在抽屉里记一轮沟通、校长只读、
-// 老师复查后标记已解决，以及 1024×768 下不溢出。
+// 老师复查后标记已解决，以及 1024×768 下不溢出。招生老师的工作台保留渐变头图，
+// 只读的招生数据和学生问题用普通页头。
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:the_road_of_art_flutter/core/providers/app_providers.dart';
 import 'package:the_road_of_art_flutter/core/storage/app_storage.dart';
 import 'package:the_road_of_art_flutter/core/theme/app_theme.dart';
 import 'package:the_road_of_art_flutter/core/ui/ui.dart';
+import 'package:the_road_of_art_flutter/features/admissions/ui/admissions_hero.dart';
 import 'package:the_road_of_art_flutter/features/admissions/ui/admissions_page.dart';
 import 'package:the_road_of_art_flutter/features/admissions/ui/admissions_parts.dart';
 import 'package:the_road_of_art_flutter/features/learning_issues/ui/learning_issues_page.dart';
@@ -70,7 +72,15 @@ void main() {
   group('招生工作台', () {
     testWidgets('默认打开「今天要联系」：下一位要联系的人、唯一的主按钮和跟进规则', (tester) async {
       await _mount(tester, DemoAccounts.admissionsTeacher, const AdmissionsPage());
-      expect(find.text('招生工作台'), findsOneWidget);
+      // 招生老师有真实的「下一位要联系」，头图保留。
+      expect(
+        find.descendant(
+          of: find.byType(AdmissionsHero),
+          matching: find.text('招生工作台'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(AppTitleBar), findsNothing);
       expect(find.textContaining('下一位要联系'), findsOneWidget);
       expect(find.text('今天还要联系 4 位'), findsOneWidget);
       expect(_primary('去跟进'), findsOneWidget);
@@ -163,7 +173,26 @@ void main() {
 
     testWidgets('校长看到只读的招生数据和招生老师的工作情况', (tester) async {
       await _mount(tester, DemoAccounts.principal, const AdmissionsPage());
-      expect(find.text('招生数据'), findsOneWidget);
+      // 只读没有「下一位」，不用头图：页头写名称，右侧刷新，数字卡照旧。
+      expect(find.byType(AppDataHero), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppTitleBar),
+          matching: find.text('招生数据'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('刷新招生数据'), findsOneWidget);
+      for (final label in ['今天要联系', '已超时', '公共池', '近 7 日成交']) {
+        expect(
+          find.descendant(
+            of: find.byType(AppDataTiles),
+            matching: find.text(label),
+          ),
+          findsOneWidget,
+          reason: label,
+        );
+      }
       expect(find.widgetWithText(AppPlainButton, '新增线索'), findsNothing);
       expect(find.text('招生老师'), findsWidgets);
       expect(find.byType(AppButton), findsNothing);
@@ -186,13 +215,40 @@ void main() {
       expect(find.text('今天还要联系 4 位'), findsOneWidget);
       expect(find.text('跟进规则'), findsOneWidget);
     });
+
+    testWidgets('1024×768 下只读的招生数据页头和数字卡不溢出', (tester) async {
+      await _mount(
+        tester,
+        DemoAccounts.principal,
+        const AdmissionsPage(),
+        size: const Size(814, 680),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('招生数据'), findsOneWidget);
+      expect(find.text('跟进规则'), findsOneWidget);
+    });
   });
 
   group('学生问题', () {
     testWidgets('老师复查后标记为已解决，问题移到「已解决」', (tester) async {
       await _mount(tester, DemoAccounts.teacher, const LearningIssuesPage());
-      expect(find.text('学生问题'), findsOneWidget);
+      // 普通页头，没有头图；解决率写在「已解决」那张卡上。
+      expect(find.byType(AppDataHero), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppTitleBar),
+          matching: find.text('学生问题'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('解决率 33%'), findsOneWidget);
+      // 到了复查时间的问题只在清单里出现一次，排在最前并标「待复查」。
       expect(find.text('待复查'), findsOneWidget);
+      expect(find.textContaining('画面主次层次偏弱'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.textContaining('画面主次层次偏弱')).dy,
+        lessThan(tester.getTopLeft(find.textContaining('明暗交界线不够稳定')).dy),
+      );
 
       await tester.tap(find.textContaining('明暗交界线不够稳定').first);
       await _settle(tester);
@@ -217,13 +273,31 @@ void main() {
 
     testWidgets('学生看到「老师提出的问题」，不能标记解决', (tester) async {
       await _mount(tester, DemoAccounts.student, const LearningIssuesPage());
-      expect(find.text('老师提出的问题'), findsOneWidget);
+      expect(find.byType(AppDataHero), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppTitleBar),
+          matching: find.text('老师提出的问题'),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('怎么解决'), findsOneWidget);
-      // 头图焦点卡和列表都会写问题标题，点列表这一行。
-      await tester.tap(find.textContaining('明暗交界线不够稳定').last);
+      await tester.tap(find.textContaining('明暗交界线不够稳定'));
       await _settle(tester);
       expect(find.text('老师看到的表现'), findsOneWidget);
       expect(find.text('标记为已解决'), findsNothing);
+    });
+
+    testWidgets('1024×768 下页头和四张数字卡不溢出', (tester) async {
+      await _mount(
+        tester,
+        DemoAccounts.principal,
+        const LearningIssuesPage(),
+        size: const Size(814, 680),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('学生问题'), findsOneWidget);
+      expect(find.text('提出老师'), findsOneWidget);
     });
   });
 }
