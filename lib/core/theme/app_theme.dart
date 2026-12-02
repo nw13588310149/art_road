@@ -37,6 +37,9 @@ class AppTheme {
       fontFamilyFallback: _fontFamilyFallback,
       // 与外壳 DashboardScaffold / AppColors.page 一致，避免 Web 换页闪底色。
       scaffoldBackgroundColor: AppColors.page,
+      // 固定为 iPad 上的标准密度。默认值随平台变，网页版在电脑上会变成紧凑密度，
+      // 输入框里的字比图标低几像素，和 iPad 上看到的不一样。
+      visualDensity: VisualDensity.standard,
       // 全局去除「点击效果」：水波纹（splash）、按压高亮（highlight）、悬停
       // （hover）、聚焦（focus）。所有 InkWell / InkResponse 及未单独覆盖的
       // Material 控件都不再出现点击/悬停反馈。Material 按钮的反馈另见各
