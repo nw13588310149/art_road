@@ -50,7 +50,7 @@ class EbookCoverGrid extends StatelessWidget {
   }
 }
 
-/// 书库视图在筛选条下面的部分：筛选后的结果说明、封面网格、列表末尾。
+/// 书库视图在筛选条下面的部分：这一组有几本、封面网格、列表末尾。
 class EbookLibraryView extends StatelessWidget {
   const EbookLibraryView({
     required this.state,
@@ -76,16 +76,15 @@ class EbookLibraryView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 没筛选时总数已经写在数字卡上，这里只在筛选后说结果有几本。
-        if (state.hasFilters) ...[
-          AppSectionTitle(
-            title: state.keyword.isNotEmpty
-                ? '搜索结果'
-                : (label.isEmpty ? '全部书刊' : label),
-            note: '共 ${state.total} 本',
-          ),
-          const SizedBox(height: AppSpace.s16),
-        ],
+        AppSectionTitle(
+          title: state.keyword.isNotEmpty
+              ? '搜索结果'
+              : (state.category == EbookCategory.allKey || label.isEmpty
+                    ? '全部书刊'
+                    : label),
+          note: '共 ${state.total} 本',
+        ),
+        const SizedBox(height: AppSpace.s16),
         Stack(
           children: [
             EbookCoverGrid(books: state.books, onOpen: onOpen),

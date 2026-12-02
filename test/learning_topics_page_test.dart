@@ -42,11 +42,11 @@ Future<void> mountTopics(WidgetTester tester, DemoAccount account) async {
 Finder primaryButton(String label) =>
     find.ancestor(of: find.text(label), matching: find.byType(AppButton));
 
-/// 列表里的文字（头图焦点卡也会出现推荐的那一份）。
+/// 列表里的文字。
 Finder inList(String text) =>
     find.descendant(of: find.byType(TopicRow), matching: find.text(text));
 
-/// 卡片标题行的视图页签（数字卡的名称和它同名）。
+/// 页头的视图页签。
 Finder viewTab(String label) => find.descendant(
   of: find.byType(AppViewTabs<String>),
   matching: find.text(label),
@@ -168,15 +168,44 @@ void main() {
     expect(viewTab('全部课件'), findsOneWidget);
   });
 
-  testWidgets('list page sits on the shell background; detail keeps a white '
-      'surface', (tester) async {
+  testWidgets('list page has a plain title bar on the shell background; '
+      'detail keeps a white surface', (tester) async {
     await mountTopics(tester, DemoAccounts.student);
-    expect(find.byType(AppDataHero), findsOneWidget);
-    expect(find.byType(AppDataTiles), findsOneWidget);
+    // 普通页头：没有渐变头图、覆盖科目环、推荐焦点卡和数字卡。
+    expect(find.byType(AppTitleBar), findsOneWidget);
+    expect(find.byType(AppDataHero), findsNothing);
+    expect(find.byType(AppDataTiles), findsNothing);
+    expect(find.text('覆盖科目'), findsNothing);
+    expect(find.text('打开课件'), findsNothing);
     expect(find.byType(ShellPageSurface), findsNothing);
+    // 页签、搜索和新增都在页头里。
+    for (final finder in [
+      find.byType(AppViewTabs<String>),
+      find.byType(AppSearchField),
+      find.text('新增课件'),
+    ]) {
+      expect(
+        find.descendant(of: find.byType(AppTitleBar), matching: finder),
+        findsOneWidget,
+      );
+    }
+    // 科目筛选和列表在同一张白卡里。
+    expect(
+      find.descendant(
+        of: find.byType(AppCard),
+        matching: find.byType(AppFilterBar<String>),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AppCard),
+        matching: find.byType(TopicRow),
+      ),
+      findsWidgets,
+    );
 
-    // 数字卡切换视图，和页签是同一个状态。
-    await tester.tap(find.text('我的发布').first);
+    await tester.tap(viewTab('我的发布'));
     await settle(tester);
     expect(inList('把明暗交界线画进体积里'), findsOneWidget);
     expect(inList('一组静物，建立统一的色调'), findsNothing);
@@ -184,7 +213,6 @@ void main() {
     await tester.ensureVisible(inList('把明暗交界线画进体积里'));
     await tester.tap(inList('把明暗交界线画进体积里'));
     await settle(tester);
-    expect(find.byType(AppDataHero), findsNothing);
     expect(find.byType(ShellPageSurface), findsOneWidget);
   });
 }

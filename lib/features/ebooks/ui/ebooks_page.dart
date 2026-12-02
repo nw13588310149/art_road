@@ -10,16 +10,16 @@ import '../navigation/ebook_navigation.dart';
 import '../state/ebooks_controller.dart';
 import '../state/ebooks_state.dart';
 import 'ebook_detail_view.dart';
-import 'widgets/ebook_hero.dart';
 import 'widgets/ebook_library_view.dart';
 import 'widgets/ebook_shelf_view.dart';
+import 'widgets/ebook_side_cards.dart';
 import 'widgets/ebook_widgets.dart';
 
 /// 电子书刊：书库（分类、搜索与排序）、我的书架，以及页内详情。
 ///
-/// 入口屏与校长端「今日工作」同一套数据页版式，自铺 [AppColors.page]：渐变头图
-/// （接着读那一本的进度环和焦点卡）、四张数字卡，下面左卡是书库 / 我的书架的
-/// 封面网格，右卡是编辑推荐。整页一起滚动。详情自己铺白底板，版式不变。
+/// 入口屏自铺 [AppColors.page]：普通页头（名称、书库 / 我的书架、搜索和排序），
+/// 下面左卡是分类筛选和封面网格，右栏是「接着读」（有在读的书时）和编辑推荐。
+/// 整页一起滚动。详情自己铺白底板，版式不变。
 ///
 /// 路由参数（均可选）：`{'bookId': String, 'category': 分类 key 或名称}`；
 /// 带 `bookId` 时直接打开详情，详情返回即关闭本页（回到首页、收藏、搜索等来源页）。
@@ -222,90 +222,27 @@ class _EbooksPageState extends ConsumerState<EbooksPage> {
     );
   }
 
-  /// 数字卡点开对应的书架视图。
-  void _showShelf(EbookShelfFilter filter) {
-    _setView(EbooksView.shelf);
-    _controller.setShelfFilter(filter);
-  }
-
-  /// 「书库总数」回到不带筛选的书库。
-  void _showLibrary() {
-    _debounce?.cancel();
-    _search.clear();
-    _applyFilter(() {
-      _controller
-        ..setView(EbooksView.browse)
-        ..resetFilters();
-    });
-  }
-
-  List<AppDataTile> _tiles(EbooksState state) {
-    final shelf = state.shelf;
-    final reading = shelf.reading.length;
-    final finished = shelf.records.where((b) => b.finished).length;
-    final categories = state.categoryCount;
-    return [
-      AppDataTile(
-        label: '书库总数',
-        value: '${state.libraryTotal}',
-        unit: '本',
-        caption: categories > 0 ? '分 $categories 类，可搜书名和知识点' : '可搜书名、编者和知识点',
-        icon: Icons.local_library_outlined,
-        tint: AppDataTint.purple,
-        onTap: _showLibrary,
-      ),
-      AppDataTile(
-        label: '在读',
-        value: '$reading',
-        unit: '本',
-        caption: reading > 0 ? '最近读的排在书架最前' : '打开一本开始读',
-        icon: Icons.auto_stories_outlined,
-        tint: AppDataTint.teal,
-        onTap: () => _showShelf(EbookShelfFilter.reading),
-      ),
-      AppDataTile(
-        label: '收藏',
-        value: '${shelf.favorites.length}',
-        unit: '本',
-        caption: '在详情里点「加入书架」',
-        icon: Icons.bookmark_border_rounded,
-        tint: AppDataTint.pink,
-        onTap: () => _showShelf(EbookShelfFilter.favorite),
-      ),
-      AppDataTile(
-        label: '已读完',
-        value: '$finished',
-        unit: '本',
-        caption: finished > 0 ? '可以从第 1 页重读' : '读到最后一页算读完',
-        icon: Icons.task_alt_rounded,
-        tint: AppDataTint.amber,
-        onTap: () => _showShelf(EbookShelfFilter.all),
-      ),
-    ];
-  }
-
   Widget _buildList(EbooksState state) {
     final browse = state.view == EbooksView.browse;
     // 只看这一页下面有没有页面：排序菜单这类盖在上面的浮层不算。
     final canPop =
         _openedFromPage && (ModalRoute.of(context)?.canPop ?? false);
     void open(EbookSummary book) => _controller.openDetail(book.id);
-    final lead = state.lead;
+    // 接着读只在有在读的书时出现；书库在筛选或搜索时让位给结果。
+    final reading = browse && state.hasFilters ? null : state.continueReading;
     final picks = [
       for (final book in state.featured)
-        if (book.id != lead?.id) book,
+        if (book.id != reading?.id) book,
     ];
     final main = AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildCardHeader(state),
-          const SizedBox(height: AppSpace.s4),
           if (browse)
             _buildCategoryBar(state)
           else
             EbookShelfBar(state: state, onChanged: _controller.setShelfFilter),
-          const SizedBox(height: AppSpace.s16),
+          const SizedBox(height: AppSpace.s12),
           if (browse)
             EbookLibraryView(
               state: state,
@@ -326,36 +263,43 @@ class _EbooksPageState extends ConsumerState<EbooksPage> {
         ],
       ),
     );
+    final continueCard = reading == null
+        ? null
+        : EbookContinueCard(
+            book: reading,
+            onOpen: open,
+            onRead: (book) => unawaited(_read(book)),
+          );
+    final picksCard = picks.isEmpty
+        ? null
+        : EbookPicksCard(picks: picks, onOpen: open);
     return AppDataPageScaffold(
       controller: _scroll,
       padding: const EdgeInsets.only(bottom: AppSpace.s16),
       onRefresh: browse ? _controller.refresh : _controller.refreshShelf,
       children: [
-        EbookHero(
-          lead: lead,
-          loading: state.loading && state.books.isEmpty,
-          refreshing: state.loading || state.shelfLoading,
-          onRefresh: () => unawaited(_controller.refresh()),
-          onOpen: open,
-          onRead: (book) => unawaited(_read(book)),
-          onBack: canPop ? () => Navigator.of(context).maybePop() : null,
-        ),
-        AppDataTiles(items: _tiles(state)),
-        if (picks.isEmpty)
+        _buildTitleBar(state, canPop),
+        if (continueCard == null && picksCard == null)
           main
         else
           LayoutBuilder(
             builder: (context, box) {
               final sideWidth = box.maxWidth >= 900 ? 300.0 : 280.0;
-              final side = EbookPicksCard(
-                title: lead?.reading ?? false ? '编辑推荐' : '更多推荐',
-                picks: picks,
-                onOpen: open,
-              );
+              // 放不下右栏时排成一列：接着读在网格上面，编辑推荐在下面。
               if (box.maxWidth - sideWidth - AppSpace.s16 < 480) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [main, const SizedBox(height: AppSpace.s16), side],
+                  children: [
+                    if (continueCard != null) ...[
+                      continueCard,
+                      const SizedBox(height: AppSpace.s16),
+                    ],
+                    main,
+                    if (picksCard != null) ...[
+                      const SizedBox(height: AppSpace.s16),
+                      picksCard,
+                    ],
+                  ],
                 );
               }
               return Row(
@@ -363,7 +307,18 @@ class _EbooksPageState extends ConsumerState<EbooksPage> {
                 children: [
                   Expanded(child: main),
                   const SizedBox(width: AppSpace.s16),
-                  SizedBox(width: sideWidth, child: side),
+                  SizedBox(
+                    width: sideWidth,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ?continueCard,
+                        if (continueCard != null && picksCard != null)
+                          const SizedBox(height: AppSpace.s16),
+                        ?picksCard,
+                      ],
+                    ),
+                  ),
                 ],
               );
             },
@@ -372,64 +327,47 @@ class _EbooksPageState extends ConsumerState<EbooksPage> {
     );
   }
 
-  /// 卡片标题行：书库 / 我的书架；书库视图右边是搜索框和排序，窄时换到下一行。
-  Widget _buildCardHeader(EbooksState state) {
+  /// 页头：名称、书库 / 我的书架；书库视图右边是搜索框和排序。
+  Widget _buildTitleBar(EbooksState state, bool canPop) {
     final browse = state.view == EbooksView.browse;
-    final tabs = AppViewTabs<EbooksView>(
-      items: const [
-        AppViewTab(value: EbooksView.browse, label: '书库'),
-        AppViewTab(value: EbooksView.shelf, label: '我的书架'),
-      ],
-      value: state.view,
-      onChanged: _setView,
-    );
-    if (!browse) {
-      return Align(alignment: Alignment.centerLeft, child: tabs);
-    }
-    final tools = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 240),
-            child: AppSearchField(
-              controller: _search,
-              hint: '搜索书名、编者、知识点',
-              size: AppControlSize.sm,
-              onChanged: _onKeywordChanged,
-              onSubmitted: _onKeywordSubmitted,
-              onCleared: () => _onKeywordSubmitted(''),
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpace.s8),
-        Builder(
-          builder: (anchor) => AppPlainButton(
-            label: state.sort.label,
-            icon: Icons.swap_vert_rounded,
-            onTap: () => unawaited(_pickSort(anchor, state.sort)),
-          ),
-        ),
-      ],
-    );
     return LayoutBuilder(
-      builder: (context, box) {
-        if (box.maxWidth >= 440) {
-          return Row(
-            children: [
-              tabs,
-              const SizedBox(width: AppSpace.s16),
-              Expanded(
-                child: Align(alignment: Alignment.centerRight, child: tools),
+      builder: (context, box) => AppTitleBar(
+        title: '电子书刊',
+        onBack: canPop ? () => Navigator.of(context).maybePop() : null,
+        tabs: AppViewTabs<EbooksView>(
+          items: const [
+            AppViewTab(value: EbooksView.browse, label: '书库'),
+            AppViewTab(value: EbooksView.shelf, label: '我的书架'),
+          ],
+          value: state.view,
+          onChanged: _setView,
+        ),
+        actions: [
+          if (browse) ...[
+            SizedBox(
+              width: box.maxWidth >= 900 ? 260 : 220,
+              child: AppSearchField(
+                controller: _search,
+                hint: '搜索书名、编者、知识点',
+                onChanged: _onKeywordChanged,
+                onSubmitted: _onKeywordSubmitted,
+                onCleared: () => _onKeywordSubmitted(''),
               ),
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [tabs, const SizedBox(height: AppSpace.s8), tools],
-        );
-      },
+            ),
+            // 抵消文字按钮右边 12 的内距，让排序的文字和下面卡片的右边缘对齐。
+            Transform.translate(
+              offset: const Offset(AppSpace.s12, 0),
+              child: Builder(
+                builder: (anchor) => AppPlainButton(
+                  label: state.sort.label,
+                  icon: Icons.swap_vert_rounded,
+                  onTap: () => unawaited(_pickSort(anchor, state.sort)),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
