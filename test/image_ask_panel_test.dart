@@ -504,7 +504,7 @@ void main() {
     expect(find.text('重试'), findsOneWidget);
   });
 
-  testWidgets('问图面板：业务码 402 撤掉这一问、问题退回输入框，「去钱包」打开算力抽屉；充值后再问重新带图', (
+  testWidgets('问图面板：业务码 402 撤掉这一问、问题退回输入框，「去钱包」打开「我的算力」；充值后再问重新带图', (
     tester,
   ) async {
     var rejectSend = true;
@@ -541,7 +541,7 @@ void main() {
     await tester.pump();
 
     const question = '请分析这张画的构图和空间关系，并指出可以调整的地方。';
-    expect(find.text('算力不足，请先充值，问题已留在输入框'), findsOneWidget);
+    expect(find.text('算力不足，请先充值，问题还在输入框'), findsOneWidget);
     expect(find.text('去钱包'), findsOneWidget);
     expect(find.text('重试'), findsNothing);
     // 没有留下半条消息：快捷问题重新出现，问题回到输入框。

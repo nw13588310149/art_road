@@ -52,7 +52,7 @@ class WalletState {
   final int ledgerPageSize;
   final bool loadingMore;
 
-  /// 外部模块通过 `applyBalance` 更新过余额，打开抽屉时需补拉最新流水。
+  /// 外部模块通过 `applyBalance` 更新过余额，打开「我的算力」时需补拉最新流水。
   final bool ledgerDirty;
 
   bool get hasMoreLedger {
@@ -187,8 +187,8 @@ class WalletController extends StateNotifier<WalletState> {
     }
   }
 
-  /// 打开钱包抽屉时调用：补齐首屏概览或静默同步最新流水及总条数。
-  Future<void> ensureDrawerFresh() async {
+  /// 打开「我的算力」时调用：补齐首屏概览或静默同步最新流水及总条数。
+  Future<void> refreshOnOpen() async {
     if (state.overview == null) {
       if (!state.loading) {
         await loadOverview();
@@ -228,7 +228,7 @@ class WalletController extends StateNotifier<WalletState> {
         ledgerDirty: false,
       );
     } catch (_) {
-      // 抽屉已有 recent 兜底，分页首屏校准失败时不打断阅读。
+      // 界面已有 recent 兜底，分页首屏校准失败时不打断阅读。
     }
   }
 

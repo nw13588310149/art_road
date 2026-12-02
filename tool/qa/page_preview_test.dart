@@ -68,8 +68,10 @@ import 'package:the_road_of_art_flutter/core/art/photo_rectify.dart';
 import 'package:the_road_of_art_flutter/core/audio/recording/recording_capture.dart';
 import 'package:the_road_of_art_flutter/core/demo/data/demo_artwork_store.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_accounts.dart';
+import 'package:the_road_of_art_flutter/core/demo/demo_clock.dart';
 import 'package:the_road_of_art_flutter/core/demo/demo_store.dart';
 import 'package:the_road_of_art_flutter/core/demo/fixtures/demo_fixtures.dart';
+import 'package:the_road_of_art_flutter/core/demo/fixtures/platform_core_wallet.dart';
 import 'package:the_road_of_art_flutter/core/demo/media/demo_media.dart';
 import 'package:the_road_of_art_flutter/core/network/media_url.dart';
 import 'package:the_road_of_art_flutter/core/network/chat_socket_service.dart';
@@ -107,10 +109,15 @@ class _Shot {
     this.steps = const [],
     this.below,
     this.sizes,
+    this.balance,
   });
 
   final String id;
   final String route;
+
+  /// 渲染前把这个身份的算力花到只剩这么多（初始是学生 128、其余 100），
+  /// 用来看算力不足和记录很多时的样子。
+  final int? balance;
 
   /// 路由参数，类型按那个页面的约定（多数是 Map，教学报告是 TeachingRequest）。
   final Object? args;
@@ -126,6 +133,7 @@ class _Shot {
   /// - `pinch:2.5@400,380`：在整屏的 (400, 380) 两指张开到 2.5 倍（小于 1 是捏小）；
   /// - `dbl:400,380`：在 (400, 380) 双击；
   /// - `drag:300,200>340,260`：从 (300, 200) 拖到 (340, 260)，用来拖把手；
+  /// - `type:素描怎么起形`：在屏幕上最后一个输入框（最上面一层的）里输入这段文字；
   /// - `wait:800`：多等 800 毫秒。
   final List<String> steps;
 
@@ -1080,6 +1088,59 @@ final _shots = <_Shot>[
     steps: ['提出学生问题'],
   ),
 
+  // 算力：顶栏胶囊打开的钱包。学生有兑换和消耗记录，老师只有赠送的一条。
+  const _Shot('wallet', '/', roles: ['student', 'teacher'], steps: ['=充值']),
+  // 兑换码：填错的、填对的（演示兑换码每个账号能兑一次）。
+  const _Shot(
+    'wallet-redeem-error',
+    '/',
+    steps: ['=充值', 'type:meiyuji-2026', '=兑换', 'wait:400'],
+  ),
+  const _Shot(
+    'wallet-redeemed',
+    '/',
+    steps: ['=充值', 'type:demo-2026-meiy-uj88', '=兑换', 'wait:400'],
+  ),
+  // 记录很多、算力快用完时；把记录滚到底，接着取下一页。
+  const _Shot('wallet-low', '/', balance: 1, steps: ['=充值']),
+  _Shot(
+    'wallet-low-more',
+    '/',
+    balance: 1,
+    steps: [
+      '=充值',
+      for (var i = 0; i < 6; i++) ...['scroll:900@590,600', 'wait:500'],
+    ],
+  ),
+  // 算力不够时在小美同学里提问（专业档要 3 算力）：直接打开「我的算力」并说明原因；
+  // 兑换到账后提示可以接着问。在问图面板里提问（看图要 5 算力）是面板里的一条提示。
+  const _Shot(
+    'wallet-insufficient-ai',
+    '/personal-Ai',
+    balance: 1,
+    steps: ['深度思考', 'type:素描起形总是不准怎么办？', 'label:发送', 'wait:600'],
+  ),
+  const _Shot(
+    'wallet-insufficient-redeemed',
+    '/personal-Ai',
+    balance: 1,
+    steps: [
+      '深度思考',
+      'type:素描起形总是不准怎么办？',
+      'label:发送',
+      'wait:600',
+      'type:demo-2026-meiy-uj88',
+      '=兑换',
+      'wait:400',
+    ],
+  ),
+  const _Shot(
+    'wallet-insufficient-ask',
+    '/gallery',
+    balance: 1,
+    steps: ['大卫石膏像 · 侧转头像', 'label:全屏查看', 'wait:600', '问小美', '加强点', 'wait:800'],
+  ),
+
   // 保留页面，只作对照，不改
   const _Shot('ref-home', '/', roles: ['student', 'teacher']),
   // 群聊里的图片消息全屏查看（统一的看图页，坐标按 1180×820 取）。
@@ -1443,6 +1504,36 @@ Future<void> _loadImages(WidgetTester tester) async {
   }
 }
 
+/// 把 [account] 的算力按平时提问的样子一笔一笔花到只剩 [target]，记录从三天前排到
+/// 一小时前。
+void _spendDownTo(DemoAccount account, int target) {
+  const asks = <(String, int)>[
+    ('看图提问', 5),
+    ('看图追问', 2),
+    ('小美提问 · 专业', 3),
+    ('小美提问 · 标准', 1),
+  ];
+  var left = (demoWalletOverview(account)['balance'] as int) - target;
+  final spends = <(String, int)>[];
+  for (var i = 0; left > 0; i++) {
+    // 剩下的不够这一档时按标准提问（1 算力）记。
+    final ask = asks[i % asks.length].$2 > left
+        ? asks.last
+        : asks[i % asks.length];
+    spends.add(ask);
+    left -= ask.$2;
+  }
+  for (final (index, spend) in spends.indexed) {
+    final minutesAgo = 60 + (spends.length - 1 - index) * 4260 ~/ spends.length;
+    demoWalletSpend(
+      account,
+      cost: spend.$2,
+      title: spend.$1,
+      time: DemoClock.ago(Duration(minutes: minutesAgo)),
+    );
+  }
+}
+
 /// `hold:` 步骤按住的那根手指。
 TestGesture? _held;
 
@@ -1497,6 +1588,15 @@ Future<void> _runStep(
 ) async {
   if (step.startsWith('wait:')) {
     await _settle(tester, minMs: int.parse(step.substring(5)));
+    return;
+  }
+  if (step.startsWith('type:')) {
+    final fields = find.byType(EditableText);
+    if (fields.evaluate().isEmpty) {
+      throw StateError('屏幕上没有输入框');
+    }
+    await tester.enterText(fields.last, step.substring(5));
+    await _settle(tester, minMs: 300);
     return;
   }
   if (step.startsWith('hold:')) {
@@ -1692,6 +1792,7 @@ Future<void> _render(
   await DemoStore.init();
   await DemoStore.reset();
   DemoArtworkStore.clearCache();
+  if (shot.balance != null) _spendDownTo(account, shot.balance!);
 
   final container = ProviderContainer(
     overrides: [

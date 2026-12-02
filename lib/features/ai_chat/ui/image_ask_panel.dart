@@ -8,7 +8,8 @@ import '../../../core/theme/app_font.dart';
 import '../../../core/ui/ui.dart';
 import '../../../core/widgets/image_ask_layer.dart';
 import '../../../core/widgets/image_viewer_page.dart';
-import '../../wallet/ui/wallet_drawer.dart';
+import '../../wallet/ui/wallet_dialog.dart';
+import '../../wallet/ui/widgets/wallet_notice.dart';
 import '../data/image_ask_models.dart';
 import '../state/ai_voice_input_state.dart';
 import '../state/image_ask_controller.dart';
@@ -170,7 +171,7 @@ class _ImageAskPanelState extends ConsumerState<ImageAskPanel> {
             if (state.insufficientBalance != null)
               _InsufficientNotice(
                 message: state.insufficientBalance!,
-                onWallet: () => showWalletDrawer(context),
+                onWallet: () => showWalletDialog(context),
               ),
             if (state.hasAsked && state.sessionId != null)
               Align(
@@ -440,39 +441,19 @@ class _InsufficientNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(
+    // 面板里的主按钮是发送，这里不再多一个紫色按钮：整条琥珀色提示都可以点。
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.s16,
+        0,
         AppSpace.s16,
         AppSpace.s4,
-        AppSpace.s16,
-        AppSpace.s8,
       ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpace.s12,
-        AppSpace.s8,
-        AppSpace.s8,
-        AppSpace.s8,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceSubtle,
-        borderRadius: AppRadius.br12,
-        border: Border.all(color: AppColors.lineSoft),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              '$message，问题已留在输入框',
-              style: AppText.body13,
-            ),
-          ),
-          const SizedBox(width: AppSpace.s8),
-          AppButton(
-            label: '去钱包',
-            size: AppButtonSize.sm,
-            onTap: onWallet,
-          ),
-        ],
+      child: WalletNotice(
+        // 面板窄到 380 时这一句也要一行放下，所以说得短。
+        message: '$message，问题还在输入框',
+        actionLabel: '去钱包',
+        onTap: onWallet,
       ),
     );
   }

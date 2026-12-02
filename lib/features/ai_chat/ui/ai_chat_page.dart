@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants/app_assets.dart';
 import '../../../core/providers/app_providers.dart';
-import '../../../core/ui/app_dialog.dart' show showAppConfirm;
 import '../../../core/widgets/action_menu.dart';
 import '../../../core/widgets/app_asset_graphic.dart';
 import '../../../core/widgets/app_toast.dart';
@@ -17,7 +16,7 @@ import '../../../core/widgets/scaled_dialog.dart';
 import '../../../core/widgets/pdf/app_pdf_view.dart';
 import '../data/ai_chat_attachment_picker.dart';
 import '../../shell/state/shell_controller.dart';
-import '../../wallet/ui/wallet_drawer.dart';
+import '../../wallet/ui/wallet_dialog.dart';
 import '../state/ai_chat_controller.dart';
 import '../state/ai_chat_state.dart';
 import 'widgets/ai_voice_input_button.dart';
@@ -1871,22 +1870,14 @@ class _AiChatPageState extends ConsumerState<AiChatPage> {
       );
       setState(() {});
     }
-    unawaited(_offerWallet(error, keptInput: unsentText.isNotEmpty));
-  }
-
-  Future<void> _offerWallet(String error, {required bool keptInput}) async {
-    final goWallet = await showAppConfirm(
-      context: context,
-      title: error,
-      message: keptInput
-          ? '在钱包里输入兑换码即可补充算力，刚才的问题还留在输入框里。'
-          : '在钱包里输入兑换码即可补充算力。',
-      confirmLabel: '去钱包',
-      cancelLabel: '稍后再说',
+    // 直接打开「我的算力」并说明原因：在同一个弹窗里兑换，到账后回来接着问。
+    unawaited(
+      showWalletDialog(
+        context,
+        insufficient: error,
+        questionKept: unsentText.isNotEmpty,
+      ),
     );
-    if (goWallet && mounted) {
-      await showWalletDrawer(context);
-    }
   }
 
   void _showInfo(String message) {

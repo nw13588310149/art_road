@@ -1,6 +1,6 @@
 # 美育集 App Store 上架资料
 
-App Store Connect：「美育集」，Apple ID 6841427172，Bundle ID `com.uniapp.meiyuji`，SKU `meiyuji`，团队 7FH67H68U4（个人账号 wei ning）。销售范围只选中国大陆。
+App Store Connect：「美育集」，Apple ID 6841427172，Bundle ID `com.uniapp.music`，SKU `meiyuji`，团队 7FH67H68U4（个人账号 wei ning）。销售范围只选中国大陆。
 
 文案已对照 `yikao-marketing/brand/compliance/banned-words.json` 检查：不出现 AI / 人工智能 / 大模型，不用绝对化用语，不承诺分数或录取，不报价，不编造机构数量。改动后重新检查。
 
@@ -139,7 +139,7 @@ flutter test --no-pub tool/qa/page_preview_test.dart `
 
 ## 提交前仍需处理
 
-- 已处理：iOS 版通过 `inAppCommerceEnabledProvider` 隐藏顶栏算力胶囊，以及集市的价格、购买、订单、发布和创作者工作台，集市在 iOS 上只能浏览、收藏和举报（审核指南 3.1.1）。小美同学算力不足时仍会打开「我的算力」抽屉，里面只有兑换码，没有付款。
+- 已处理：iOS 版通过 `inAppCommerceEnabledProvider` 隐藏顶栏算力胶囊，以及集市的价格、购买、订单、发布和创作者工作台，集市在 iOS 上只能浏览、收藏和举报（审核指南 3.1.1）。小美同学算力不足时仍会打开「我的算力」弹窗，里面只有兑换码，没有付款。
 - 审核开关 checkStatus（待办，等后端准备好再改）：审核期间会隐藏会员和兑换内容（可能违反 2.3.1，不能隐藏功能），「注销账号」也只在审核期间出现，而且不调用真实接口（违反 5.1.1(v)，必须能在 App 内真正注销）。审核备注里写的注销入口目前不成立。需要后端补注销接口，App 去掉审核开关带来的差异，并改成常驻、真实的注销入口。
 - 中国大陆：App 备案号、AIGC 服务声明与备案信息、安全评估报告。
-- 构建：Codemagic 改用 `com.uniapp.meiyuji` 的分发证书与描述文件，上传到 App Store Connect；个推后台需为新 Bundle ID 配置 APNs 推送证书或密钥。
+- 构建：Codemagic 改用 `com.uniapp.music` 的分发证书与描述文件，上传到 App Store Connect；个推后台需为新 Bundle ID 配置 APNs 推送证书或密钥。

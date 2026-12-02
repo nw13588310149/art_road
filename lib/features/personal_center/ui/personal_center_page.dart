@@ -15,7 +15,7 @@ import '../../../core/widgets/app_toast.dart';
 import '../../../core/widgets/scaled_dialog.dart';
 import '../../shell/state/shell_controller.dart';
 import '../../wallet/state/wallet_controller.dart';
-import '../../wallet/ui/wallet_drawer.dart';
+import '../../wallet/ui/wallet_dialog.dart';
 import '../data/qr_image_saver.dart';
 import '../state/personal_center_controller.dart';
 import '../state/personal_center_state.dart';
@@ -323,7 +323,7 @@ class _ProfileHero extends StatelessWidget {
                           walletSemanticLabel: balance == null
                               ? '我的钱包，打开算力钱包'
                               : '我的钱包，算力 $balance，打开算力钱包',
-                          onWalletTap: () => showWalletDrawer(context),
+                          onWalletTap: () => showWalletDialog(context),
                           points: state.pointsText,
                         );
                       },

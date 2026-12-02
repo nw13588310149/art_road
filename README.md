@@ -131,6 +131,6 @@ node tool/qa/screens.mjs --out=build/qa/after --roles=student --only=home,study
 
 - 演示素材：`assets/demo/**`（示例作品、原卷、视频、头像、画室 Logo、示例书刊）为演示生成或制作，需要换成画室授权的素材与书刊。
 - 品牌：App 图标 `assets/icon/app_icon.png`（由 `tool/brand/render_icons.mjs` 用「美育集」字标渲染，`flutter_launcher_icons` 生成各端图标）、侧栏与登录页 Logo `assets/images/brand/meiyuji_logo.png`（ArtEd.Hub / 美育集 横版组合）、登录插画 `assets/images/auth/bg_art.jpg`，上线前需品牌方确认。
-- 包名：Android `com.yyzl.the_road_of_art_flutter`，iOS `com.uniapp.meiyuji`（App Store Connect 上的「美育集」，团队 7FH67H68U4），macOS `com.uniapp.art`。Codemagic 需使用 `com.uniapp.meiyuji` 的证书与描述文件签名；`com.uniapp.music` 属于音乐之路，不再沿用。
+- 包名：Android `com.yyzl.the_road_of_art_flutter`，iOS `com.uniapp.music`（App Store Connect 上的「美育集」，团队 7FH67H68U4），macOS `com.uniapp.art`。Codemagic 需使用 `com.uniapp.music` 的证书与描述文件签名；`com.uniapp.music` 属于音乐之路，不再沿用。
 - 协议文本：`lib/features/common/ui/terms_page.dart` 中的服务协议与隐私政策为模板，需法务审核。
 - AI 作品分析：演示版只返回分析模板，正式版需接入支持图片理解的模型。

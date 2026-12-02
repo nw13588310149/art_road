@@ -3,9 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/ui/ui.dart';
 import '../state/wallet_controller.dart';
-import 'wallet_drawer.dart';
+import 'wallet_dialog.dart';
 
-/// 顶栏算力胶囊：显示当前算力与充值入口，点击打开「我的算力」抽屉。
+/// 顶栏算力胶囊：显示当前算力与充值入口，点击打开「我的算力」。
 ///
 /// 顶栏宽度小于 560 时（[compact] 为 true）只显示数字，读屏名称保持完整。
 class WalletTopBarPill extends ConsumerWidget {
@@ -26,7 +26,7 @@ class WalletTopBarPill extends ConsumerWidget {
 
     return AppPressable(
       semanticLabel: semanticLabel,
-      onTap: () => showWalletDrawer(context),
+      onTap: () => showWalletDialog(context),
       child: ExcludeSemantics(
         child: Container(
           height: 40,

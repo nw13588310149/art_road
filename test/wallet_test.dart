@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,8 +27,11 @@ import 'package:the_road_of_art_flutter/features/shell/ui/widgets/shell_top_bar.
 import 'package:the_road_of_art_flutter/features/wallet/data/wallet_models.dart';
 import 'package:the_road_of_art_flutter/features/wallet/data/wallet_repository.dart';
 import 'package:the_road_of_art_flutter/features/wallet/state/wallet_controller.dart';
-import 'package:the_road_of_art_flutter/features/wallet/ui/wallet_drawer.dart';
+import 'package:the_road_of_art_flutter/features/wallet/ui/wallet_dialog.dart';
+import 'package:the_road_of_art_flutter/features/wallet/ui/wallet_format.dart';
 import 'package:the_road_of_art_flutter/features/wallet/ui/wallet_top_pill.dart';
+import 'package:the_road_of_art_flutter/features/wallet/ui/widgets/wallet_balance_card.dart';
+import 'package:the_road_of_art_flutter/features/wallet/ui/widgets/wallet_redeem_section.dart';
 
 class _FakeWalletRepository extends WalletRepository {
   _FakeWalletRepository() : super.unavailable();
@@ -165,6 +169,33 @@ ShellState _shellState({String nickname = '林小雨'}) => ShellState(
   footerNavItem: buildFeedbackFooterNavItem(),
   user: ShellUser(nickname: nickname, identity: '学生', province: '甘肃'),
 );
+
+/// 一个只有「打开钱包」按钮的页面，点它打开「我的算力」。
+Future<void> _pumpWalletHost(
+  WidgetTester tester,
+  WalletRepository repo, {
+  Size size = const Size(1180, 820),
+  List<Override> overrides = const [],
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [walletRepositoryProvider.overrideWithValue(repo), ...overrides],
+      child: MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => AppButton(
+              label: '打开钱包',
+              onTap: () => showWalletDialog(context),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
 
 void main() {
   group('wallet models defensive parsing', () {
@@ -777,39 +808,22 @@ void main() {
     });
   });
 
-  group('WalletDrawer states and interactions', () {
+  group('WalletDialog states and interactions', () {
     testWidgets('renders loading skeleton, error retry, empty ledger and normal redeem flow', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(1180, 820);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-
       final repo = _FakeWalletRepository();
       final blocker = Completer<ApiResponse>();
       repo.overviewBlocker = blocker;
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [walletRepositoryProvider.overrideWithValue(repo)],
-          child: MaterialApp(
-            home: Scaffold(
-              body: Builder(
-                builder: (context) => AppButton(
-                  label: '打开钱包',
-                  onTap: () => showWalletDrawer(context),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-
+      await _pumpWalletHost(tester, repo);
       await tester.tap(find.text('打开钱包'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
       expect(find.text('我的算力'), findsOneWidget);
       expect(find.byType(AppSkeleton), findsWidgets);
+      // 还没取到余额时卡片上是占位，不是 0。
+      expect(find.text('--'), findsOneWidget);
 
       // 首次加载失败 -> 错误态与重试。
       blocker.complete(ApiResponse.failure('连接超时'));
@@ -843,6 +857,9 @@ void main() {
       expect(find.text('还没有记录'), findsOneWidget);
       expect(find.text('消耗说明'), findsOneWidget);
       expect(find.text('1 算力 / 次'), findsOneWidget);
+      // 算力是 0：问一次要 1 算力的也不够，写明原因，不写还能问几次。
+      expect(find.text('算力不够'), findsOneWidget);
+      expect(find.textContaining('可问'), findsNothing);
 
       // 输入为空时兑换按钮不可点；输入小写自动转大写并可兑换。
       final redeemButton = tester.widget<AppButton>(
@@ -887,17 +904,205 @@ void main() {
 
       await tester.tap(find.widgetWithText(AppButton, '兑换'));
       await tester.pump();
+      // 结果写在输入框下面，余额旁边标出刚到账的数，输入框清空等下一个兑换码。
       expect(find.text('兑换成功，到账 100 算力'), findsOneWidget);
+      expect(find.text('+100 刚到账'), findsOneWidget);
       expect(find.text('兑换码充值'), findsOneWidget);
       expect(find.text('+100'), findsOneWidget);
+      expect(
+        tester.widget<AppTextField>(find.byType(AppTextField)).controller!.text,
+        isEmpty,
+      );
+      expect(
+        tester.widget<WalletBalanceCard>(find.byType(WalletBalanceCard)).balance,
+        100,
+      );
+      // 到账以后数字卡跟着变：现在够问，并写出还能问几次。
+      expect(find.text('算力不够'), findsNothing);
+      expect(find.text('可问 100 次'), findsOneWidget);
 
-      // 等待轻提示消失，并校验抽屉文案无违规词。
-      await tester.pump(const Duration(seconds: 3));
+      // 开始填下一个兑换码时，上一次的结果收起，换回兑换码的来源说明。
+      await tester.enterText(find.byType(AppTextField), 'a');
+      await tester.pump();
+      expect(find.text('兑换成功，到账 100 算力'), findsNothing);
+      expect(find.text('兑换码由画室或美育集客服发放'), findsOneWidget);
+      expect(find.text('+100 刚到账'), findsOneWidget);
+
+      // 校验弹窗文案无违规词。
       final forbidden = RegExp(r'[元￥]|免费|最好|最佳|最大|唯一|第一|保证');
       for (final widget in tester.widgetList<Text>(find.byType(Text))) {
         final content = widget.data ?? widget.textSpan?.toPlainText() ?? '';
         expect(forbidden.hasMatch(content), isFalse, reason: content);
       }
+    });
+
+    testWidgets('算力不够问的提问写明「算力不够」，够问的不写', (tester) async {
+      final repo = _FakeWalletRepository()
+        ..overviewResponse = const ApiResponse(
+          code: 0,
+          msg: 'ok',
+          data: <String, dynamic>{
+            'balance': 2,
+            'prices': [
+              {'key': 'ai_text', 'title': '小美提问 · 标准', 'desc': '文字提问', 'cost': 1},
+              {'key': 'ai_pro', 'title': '小美提问 · 专业', 'desc': '带深度思考', 'cost': 3},
+              {'key': 'ai_vision', 'title': '看图提问', 'desc': '发图片让小美讲评', 'cost': 5},
+              {'key': 'ai_vision_followup', 'title': '看图追问', 'desc': '同一张图接着问', 'cost': 2},
+            ],
+            'notes': <String>[],
+            'recent': <Object>[],
+          },
+        );
+      await _pumpWalletHost(tester, repo);
+      await tester.tap(find.text('打开钱包'));
+      await tester.pumpAndSettle();
+
+      // 余额 2：标准（1）和看图追问（2）够，专业（3）和看图提问（5）不够。
+      expect(find.text('算力不够'), findsNWidgets(2));
+      expect(find.text('可问 2 次'), findsOneWidget);
+      expect(find.text('可问 1 次'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('记录分页：点「查看更多」接着取下一页，全部显示后写明条数', (tester) async {
+      Map<String, dynamic> row(int i) => <String, dynamic>{
+        'id': 'e-$i',
+        'delta': -1,
+        'balance': 100 - i,
+        'kind': 'spend',
+        'title': '小美提问 · 标准',
+        'createTime': '2026-11-30 10:${i.toString().padLeft(2, '0')}:00',
+      };
+      ApiResponse page(int current, List<int> ids) => ApiResponse(
+        code: 0,
+        msg: 'ok',
+        data: <String, dynamic>{
+          'records': [for (final i in ids) row(i)],
+          'total': 3,
+          'current': current,
+          'size': 2,
+        },
+      );
+      final repo = _FakeWalletRepository()
+        ..overviewResponse = ApiResponse(
+          code: 0,
+          msg: 'ok',
+          data: <String, dynamic>{
+            'balance': 97,
+            'prices': const <Object>[],
+            'notes': const <String>[],
+            'recent': [row(1), row(2)],
+          },
+        )
+        ..ledgerPages[1] = page(1, [1, 2])
+        ..ledgerPages[2] = page(2, [3]);
+      await _pumpWalletHost(
+        tester,
+        repo,
+        overrides: [
+          walletControllerProvider.overrideWith(
+            (ref) => WalletController(repo, autoLoad: true, pageSize: 2),
+          ),
+        ],
+      );
+      // 和应用里一样：顶栏先把概览取回来，之后才打开钱包。
+      ProviderScope.containerOf(
+        tester.element(find.text('打开钱包')),
+      ).read(walletControllerProvider);
+      await tester.pump();
+      await tester.tap(find.text('打开钱包'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('共 3 条'), findsOneWidget);
+      expect(find.text('小美提问 · 标准'), findsNWidgets(2));
+      // 行里的时间写成「哪天 几点」，不再是一长串时间戳。
+      expect(find.text('2026-11-30 10:01:00'), findsNothing);
+
+      await tester.tap(find.text('查看更多'));
+      await tester.pumpAndSettle();
+      expect(find.text('小美提问 · 标准'), findsNWidgets(3));
+      expect(find.text('查看更多'), findsNothing);
+      expect(find.text('已显示全部 3 条'), findsOneWidget);
+    });
+
+    testWidgets('「粘贴」把剪贴板里的兑换码填进输入框并转成大写；剪贴板是空的给出提示', (tester) async {
+      String? clipboard = ' demo-2026-meiy-uj88\n';
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => call.method == 'Clipboard.getData'
+            ? (clipboard == null ? null : <String, dynamic>{'text': clipboard})
+            : null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await _pumpWalletHost(tester, _FakeWalletRepository());
+      await tester.tap(find.text('打开钱包'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('粘贴'));
+      await tester.pumpAndSettle();
+      expect(find.text('DEMO-2026-MEIY-UJ88'), findsOneWidget);
+      // 填了以后「粘贴」换成清空。
+      expect(find.text('粘贴'), findsNothing);
+      await tester.tap(find.bySemanticsLabel('清空兑换码'));
+      await tester.pump();
+      expect(find.text('DEMO-2026-MEIY-UJ88'), findsNothing);
+
+      clipboard = null;
+      await tester.tap(find.text('粘贴'));
+      await tester.pump();
+      expect(find.text('剪贴板里没有可粘贴的兑换码'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('屏幕很窄或键盘弹出时版式不溢出', (tester) async {
+      final repo = _FakeWalletRepository();
+      // 窄屏：单栏，卡片在上。
+      await _pumpWalletHost(tester, repo, size: const Size(600, 700));
+      await tester.tap(find.text('打开钱包'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('当前算力'), findsOneWidget);
+      expect(find.text('最近记录'), findsOneWidget);
+      Navigator.of(tester.element(find.text('我的算力'))).pop();
+      await tester.pumpAndSettle();
+
+      // 1024×768 下键盘占去 420：右边只留兑换码，记录先收起。
+      tester.view.physicalSize = const Size(1024, 768);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 420);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('打开钱包'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('兑换算力'), findsOneWidget);
+      expect(find.text('最近记录'), findsNothing);
+    });
+  });
+
+  group('wallet time text', () {
+    final now = DateTime(2026, 12, 1, 20, 30);
+
+    test('今天、昨天、今年和往年的写法', () {
+      expect(walletTimeText('2026-12-01 17:58:08', now), '今天 17:58');
+      expect(walletTimeText('2026-11-30 09:05:00', now), '昨天 09:05');
+      expect(walletTimeText('2026-11-24 18:00:53', now), '11 月 24 日 18:00');
+      expect(walletTimeText('2025-12-31 23:59:59', now), '2025 年 12 月 31 日 23:59');
+      // 月初的「昨天」跨月。
+      expect(
+        walletTimeText('2026-11-30 08:00:00', DateTime(2026, 12, 1, 0, 10)),
+        '昨天 08:00',
+      );
+    });
+
+    test('读不出来的时间照原样显示', () {
+      expect(walletTimeText(' 刚刚 ', now), '刚刚');
+      expect(walletTimeText('', now), '');
+      expect(parseWalletTime('not a time'), isNull);
     });
   });
 
@@ -974,7 +1179,7 @@ void main() {
       expect(container.read(walletControllerProvider).balance, 128);
     });
 
-    testWidgets('402 insufficient balance marks message failed, shows toast and opens wallet drawer', (
+    testWidgets('402 insufficient balance drops the question, opens the wallet with the reason, and offers to continue after redeeming', (
       tester,
     ) async {
       registerDemoFixtures();
@@ -1023,10 +1228,14 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
 
-      // 弹出确认框，给「去钱包」入口；不登出。
-      expect(find.text('算力不足，请先充值'), findsOneWidget);
-      expect(find.text('去钱包'), findsOneWidget);
-      expect(find.text('我的算力'), findsNothing);
+      // 直接打开「我的算力」并在顶部说明原因，不再先过一个确认框；不登出。
+      expect(find.text('我的算力'), findsOneWidget);
+      expect(
+        find.text('算力不足，请先充值。问题还留在输入框里，兑换后可以接着问。'),
+        findsOneWidget,
+      );
+      expect(find.text('去钱包'), findsNothing);
+      expect(find.text('继续提问'), findsNothing);
 
       // 不留下半条消息：这一问撤掉，为它新建的空会话也删掉，问题回到输入框。
       final container = ProviderScope.containerOf(
@@ -1041,9 +1250,44 @@ void main() {
       final input = tester.widget<AppTextField>(find.byType(AppTextField).first);
       expect(input.controller!.text, '素描构图怎么摆？');
 
-      await tester.tap(find.text('去钱包'));
+      // 在同一个弹窗里兑换：到账后顶部换成结果和「继续提问」，输入框下面不重复。
+      walletRepo.onRedeem = (code) => const ApiResponse(
+        code: 0,
+        msg: 'ok',
+        data: <String, dynamic>{
+          'granted': 100,
+          'balance': 100,
+          'prices': <Object>[],
+          'notes': <String>[],
+          'recent': <Object>[],
+        },
+      );
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(WalletCodeField),
+          matching: find.byType(EditableText),
+        ),
+        'demo-2026-meiy-uj88',
+      );
+      await tester.pump();
+      await tester.tap(find.widgetWithText(AppButton, '兑换'));
       await tester.pumpAndSettle();
-      expect(find.text('我的算力'), findsOneWidget);
+      expect(find.text('兑换成功，到账 100 算力，问题还在输入框里。'), findsOneWidget);
+      expect(find.text('兑换成功，到账 100 算力'), findsNothing);
+      expect(find.textContaining('算力不足'), findsNothing);
+      expect(container.read(walletControllerProvider).balance, 100);
+
+      // 「继续提问」关掉弹窗，问题还在输入框里等着发送。
+      await tester.tap(find.text('继续提问'));
+      await tester.pumpAndSettle();
+      expect(find.text('我的算力'), findsNothing);
+      expect(
+        tester
+            .widget<AppTextField>(find.byType(AppTextField).first)
+            .controller!
+            .text,
+        '素描构图怎么摆？',
+      );
     });
 
     test('402 on an existing session keeps earlier messages and drops only the new question', () async {

@@ -15,6 +15,7 @@ import 'package:the_road_of_art_flutter/core/ui/ui.dart';
 import 'package:the_road_of_art_flutter/features/personal_center/data/personal_center_repository.dart';
 import 'package:the_road_of_art_flutter/features/personal_center/ui/personal_center_page.dart';
 import 'package:the_road_of_art_flutter/features/wallet/data/wallet_repository.dart';
+import 'package:the_road_of_art_flutter/features/wallet/ui/widgets/wallet_redeem_section.dart';
 
 class _PersonalRepo implements PersonalCenterRepository {
   @override
@@ -141,7 +142,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final field = find.descendant(
-      of: find.byType(AppInputField),
+      of: find.byType(WalletCodeField),
       matching: find.byType(EditableText),
     );
     await tester.enterText(field, 'abcd-2345 efgh');
