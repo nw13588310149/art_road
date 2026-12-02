@@ -40,8 +40,8 @@ class MarketplacePage extends ConsumerWidget {
 const _tabViews = {'discover', 'orders', 'seller', 'moderation'};
 
 /// 集市：页头「集市」+ 发现作品 / 我的订单 / 创作者工作台（校长、管理员多集市审核），
-/// 唯一的主按钮「发布作品」。发现作品铺在外壳底色上（页头、订单提醒、一张白卡）；
-/// 其余视图沿用白色底板。点进去的作品、订单和发布表单各占整页，返回回到来处。
+/// 唯一的主按钮「发布作品」。四个视图都铺在外壳底色上：页头在同一个位置，下面是白卡
+/// （发现作品另有订单提醒）。点进去的作品、订单和发布表单各占整页白色底板，返回回到来处。
 class _DemoMarketplacePage extends ConsumerStatefulWidget {
   const _DemoMarketplacePage();
   @override
@@ -141,7 +141,7 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
     );
   }
 
-  /// 发现作品铺在外壳底色上；其余视图和子页保持原来的白色底板。
+  /// 作品、订单、发布表单这些下一层页面用整页白色底板。
   Widget _surface(Widget child) =>
       ShellPageSurface(clipBehavior: Clip.antiAlias, child: child);
 
@@ -262,38 +262,66 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
         }),
       );
     }
-    return _surface(_tabPage(header, view));
+    return _tabPage(header, view);
   }
 
+  /// 订单、工作台、审核：页头和发现作品在同一个位置（切页签时不跳），
+  /// 下面一张撑满的白卡，内容在卡里滚动。
   Widget _tabPage(Widget header, String view) {
-    return AppPageBody.slivers(
-      slivers: (context, wide) => [
-        SliverToBoxAdapter(child: header),
-        ...switch (view) {
-          'orders' => [
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s12)),
-            MarketOrderList(
-              seller: false,
-              wide: wide,
-              onSelect: _openOrder,
-              onBrowse: () => setState(() => _view = 'discover'),
+    return ColoredBox(
+      color: AppColors.page,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          const SizedBox(height: AppSpace.s16),
+          Expanded(
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(color: AppColors.lineSoft),
+              ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final wide = AppPageBody.isWide(box.maxWidth);
+                  return CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.all(AppSpace.card),
+                        sliver: SliverMainAxisGroup(
+                          slivers: switch (view) {
+                            'orders' => [
+                              MarketOrderList(
+                                seller: false,
+                                wide: wide,
+                                onSelect: _openOrder,
+                                onBrowse: () =>
+                                    setState(() => _view = 'discover'),
+                              ),
+                            ],
+                            'seller' => marketSellerSlivers(
+                              tab: _sellerTab,
+                              onTab: (v) => setState(() => _sellerTab = v),
+                              wide: wide,
+                              onDetail: _open,
+                              onEdit: _edit,
+                              onOrder: _openOrder,
+                            ),
+                            'moderation' => marketModerationSlivers(),
+                            _ => const <Widget>[],
+                          },
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
-          ],
-          'seller' => marketSellerSlivers(
-            tab: _sellerTab,
-            onTab: (v) => setState(() => _sellerTab = v),
-            wide: wide,
-            onDetail: _open,
-            onEdit: _edit,
-            onOrder: _openOrder,
           ),
-          'moderation' => [
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s12)),
-            ...marketModerationSlivers(),
-          ],
-          _ => const <Widget>[],
-        },
-      ],
+        ],
+      ),
     );
   }
 }
