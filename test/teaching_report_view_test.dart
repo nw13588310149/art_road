@@ -207,6 +207,22 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('需要关注的学生'), findsOneWidget);
+    // 报表没有渐变头图：报表名在普通页头里，名单的搜索框和刷新在页头右侧。
+    expect(find.byType(AppDataHero), findsNothing);
+    final titleBar = find.byType(AppTitleBar);
+    expect(
+      find.descendant(of: titleBar, matching: find.text('需要关注的学生')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: titleBar, matching: find.byType(AppSearchField)),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('刷新报表'), findsOneWidget);
+    // 原来环上的「已跟进」写在第一张数字卡下面。
+    final tiles = tester.widget<AppDataTiles>(find.byType(AppDataTiles));
+    expect(tiles.items, hasLength(4));
+    expect(tiles.items.first.caption, '共 200 人，已跟进 0 人');
     expect(find.text('200 人 · 点一行查看学情与作品'), findsOneWidget);
     expect(find.textContaining('学生0'), findsWidgets);
     expect(find.textContaining('学生199'), findsNothing);
@@ -214,6 +230,73 @@ void main() {
       find.byIcon(Icons.edit_note_rounded).evaluate().length,
       lessThan(30),
     );
+  });
+
+  testWidgets('老师履职：平均及时率这张卡写出最低的一位，校长点开他的档案', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(1180, 820);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final pushed = <RouteSettings>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appStorageProvider.overrideWithValue(AppStorage(prefs)),
+          teachingOverviewRepositoryProvider.overrideWithValue(
+            _FakeRepo([
+              _teacher('1', '素描', 80),
+              _teacher('2', '色彩', null),
+              _teacher('3', '素描', 95),
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(
+            body: TeachingReportPage(
+              initial: (
+                report: TeachingReport.teachers,
+                campus: '',
+                parameter: '',
+              ),
+            ),
+          ),
+          onGenerateRoute: (settings) {
+            pushed.add(settings);
+            return MaterialPageRoute<void>(
+              settings: settings,
+              builder: (_) => const Scaffold(body: Text('已打开下一页')),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDataHero), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(AppTitleBar),
+        matching: find.text('老师履职'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('先关注'), findsNothing);
+    final tiles = tester.widget<AppDataTiles>(find.byType(AppDataTiles));
+    expect(tiles.items.map((tile) => tile.label), [
+      '平均及时率',
+      '签到准时率',
+      '批改率',
+      '点评质量',
+    ]);
+    expect(tiles.items.first.value, '87.5');
+    expect(tiles.items.first.caption, '最低 老师1 80%');
+
+    await tester.tap(find.text('平均及时率'));
+    await tester.pumpAndSettle();
+    final request = pushed.single.arguments! as TeachingRequest;
+    expect(request.report, TeachingReport.teacher);
+    expect(request.parameter, '1');
   });
 
   testWidgets('点评链概况、作品行、翻页和点超时数筛选', (tester) async {
@@ -265,6 +348,17 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('作品点评链'), findsOneWidget);
+    expect(find.byType(AppDataHero), findsNothing);
+    final tiles = tester.widget<AppDataTiles>(find.byType(AppDataTiles));
+    expect(tiles.items.map((tile) => tile.label), [
+      '已点评',
+      '已复核',
+      '点评超时',
+      '复核超时',
+    ]);
+    expect(tiles.items.first.value, '20');
+    expect(tiles.items.first.caption, '共提交 30 份');
+    expect(tiles.items[1].caption, '另有 2 份在复核中');
     expect(find.text('全部日期'), findsOneWidget);
     expect(find.text('12-01'), findsOneWidget);
     expect(find.text('石膏头像写生'), findsOneWidget);

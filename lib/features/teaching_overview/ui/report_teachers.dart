@@ -202,8 +202,8 @@ class _TeacherName extends StatelessWidget {
   }
 }
 
-/// 老师档案 / 我的履职：关键数在头图和数字卡里；这里主栏是近 7 天点评及时率和点评样本，
-/// 侧栏是其余指标、点评写法和课堂签到。
+/// 老师档案 / 我的履职：关键数在页头下面的数字卡里；这里主栏是近 7 天点评及时率和
+/// 点评样本，侧栏是其余指标（成绩变化、作品任务、调分率）、点评写法和课堂签到。
 class TeacherProfileView extends StatelessWidget {
   const TeacherProfileView({
     required this.profile,
@@ -261,6 +261,13 @@ class TeacherProfileView extends StatelessWidget {
         children: [
           const AppSectionTitle(title: '其他指标'),
           const SizedBox(height: AppSpace.s4),
+          const AppRule(),
+          AppStatRow(
+            label: '成绩变化',
+            caption: '最近两次模考的本科均分',
+            value: reportChange(p.metric('scoreChange')),
+            unit: p.metric('scoreChange') == null ? '' : '分',
+          ),
           const AppRule(),
           for (final (label, key, unit, caption) in [
             ('作品任务', 'taskCount', '个', '近 30 天布置'),

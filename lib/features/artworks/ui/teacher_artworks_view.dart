@@ -21,9 +21,13 @@ import 'widgets/artwork_page_parts.dart';
 import 'widgets/artwork_review_settings_dialog.dart';
 import 'widgets/artwork_widgets.dart';
 
-/// 教职「作品点评」/ 校长「全部作品」：数据页版式。渐变头图（已点评比例环 +
-/// 「开始点评」焦点卡，点评标签 / 点评设置是头图里的玻璃胶囊），数字卡是待点评、已超时、
-/// 复核池（组长）和优秀作品，下面白卡片里是队列，一行一份，点开进入点评工作台。
+/// 教职「作品点评」/ 校长「全部作品」，下面白卡片里是队列，一行一份，点开进入点评工作台。
+///
+/// - 老师、组长有下一件要做的事，保留渐变头图：已点评比例环 + 「开始点评」焦点卡，
+///   点评标签是头图里的玻璃胶囊；数字卡是待点评、已超时、复核池（组长）和优秀作品。
+/// - 校长、教务只看不点评，没有头图：页头「全部作品」右侧是点评设置和优秀作品墙，
+///   数字卡是待点评、已超时（校长点开作品点评链，只看超时的）和已点评比例。
+///
 /// 点评工作台铺白色底板，保持画布页原样。
 class TeacherArtworksView extends ConsumerStatefulWidget {
   const TeacherArtworksView({
@@ -196,16 +200,13 @@ class _TeacherArtworksViewState extends ConsumerState<TeacherArtworksView> {
     );
   }
 
-  String _summaryLine(ArtworkStats stats, {required bool principal}) {
-    if (stats.total == 0) {
-      return principal ? '还没有学生提交作品。' : '还没有分配给你的作品。';
-    }
+  String _summaryLine(ArtworkStats stats) {
+    if (stats.total == 0) return '还没有分配给你的作品。';
     if (stats.pending == 0) return '共 ${stats.total} 份作品，都已点评。';
-    final who = principal ? '全校' : '你';
     if (stats.overdue > 0) {
-      return '$who还有 ${stats.pending} 份待点评，其中 ${stats.overdue} 份已超过约定时间。';
+      return '你还有 ${stats.pending} 份待点评，其中 ${stats.overdue} 份已超过约定时间。';
     }
-    return '$who还有 ${stats.pending} 份待点评，都在约定时间内。';
+    return '你还有 ${stats.pending} 份待点评，都在约定时间内。';
   }
 
   void _openOverdueChain() {
@@ -219,11 +220,7 @@ class _TeacherArtworksViewState extends ConsumerState<TeacherArtworksView> {
     );
   }
 
-  Widget _focus(
-    ArtworkStats stats, {
-    required bool principal,
-    required bool canReport,
-  }) {
+  Widget _focus(ArtworkStats stats) {
     if (stats.pending == 0) {
       return AppDataFocusCard(
         empty: true,
@@ -234,18 +231,6 @@ class _TeacherArtworksViewState extends ConsumerState<TeacherArtworksView> {
       );
     }
     final urgent = stats.overdue > 0;
-    if (principal) {
-      return AppDataFocusCard(
-        tag: urgent ? '超时 ${stats.overdue} 份' : '待点评',
-        urgent: urgent,
-        icon: Icons.schedule_rounded,
-        tint: urgent ? AppDataTint.amber : AppDataTint.purple,
-        title: urgent ? '有作品超过约定时间' : '老师正在点评',
-        reason: urgent ? '在作品点评链里看是哪几位老师' : '都在约定的点评时间内',
-        primaryLabel: urgent && canReport ? '看作品点评链' : null,
-        onPrimary: urgent && canReport ? _openOverdueChain : null,
-      );
-    }
     return AppDataFocusCard(
       tag: urgent ? '超时 ${stats.overdue} 份' : '下一步',
       urgent: urgent,
@@ -256,6 +241,57 @@ class _TeacherArtworksViewState extends ConsumerState<TeacherArtworksView> {
       primaryLabel: _starting ? '正在打开' : '开始点评',
       onPrimary: _starting ? null : () => unawaited(_startReview()),
     );
+  }
+
+  /// 校长、教务的数字卡：有超时作品时，校长点「已超时」打开作品点评链并只看超时的。
+  List<AppDataTile> _schoolTiles(
+    ArtworkStats stats, {
+    required bool canReport,
+  }) {
+    final reviewedRatio = stats.total <= 0
+        ? null
+        : (stats.reviewed / stats.total).clamp(0.0, 1.0).toDouble();
+    final toChain = stats.overdue > 0 && canReport;
+    void show(ArtworkStatusFilter filter) =>
+        unawaited(_controller.setFilter(filter));
+    return [
+      AppDataTile(
+        label: '待点评',
+        value: '${stats.pending}',
+        unit: '份',
+        caption: stats.pending == 0 ? '暂无待点评' : '按提交先后排列',
+        icon: Icons.rate_review_outlined,
+        tint: AppDataTint.purple,
+        onTap: () => show(ArtworkStatusFilter.pending),
+      ),
+      AppDataTile(
+        label: '已超时',
+        value: '${stats.overdue}',
+        unit: '份',
+        caption: stats.overdue == 0
+            ? '都在约定时间内'
+            : toChain
+            ? '在点评链里看是哪几位老师'
+            : '超过约定的点评时间',
+        icon: Icons.schedule_rounded,
+        tint: AppDataTint.amber,
+        onTap: stats.overdue == 0
+            ? null
+            : toChain
+            ? _openOverdueChain
+            : () => show(ArtworkStatusFilter.pending),
+      ),
+      AppDataTile(
+        label: '已点评',
+        value: reviewedRatio == null ? '—' : '${(reviewedRatio * 100).round()}',
+        unit: reviewedRatio == null ? '' : '%',
+        caption: stats.total == 0 ? '还没有学生提交作品' : '共 ${stats.total} 份作品',
+        icon: Icons.task_alt_rounded,
+        tint: AppDataTint.teal,
+        ratio: reviewedRatio,
+        onTap: () => show(ArtworkStatusFilter.reviewed),
+      ),
+    ];
   }
 
   List<AppDataTile> _tiles(
@@ -322,64 +358,15 @@ class _TeacherArtworksViewState extends ConsumerState<TeacherArtworksView> {
             ),
           )
         : null;
-    final excellent = ref.watch(excellentArtworksControllerProvider(''));
     final stats = state.stats;
-    final hero = ArtworkDataHero(
-      title: isPrincipal ? '全部作品' : '作品点评',
-      line: _summaryLine(stats, principal: isPrincipal),
-      pills: [
-        if (isPrincipal)
-          ArtworkHeroLink(
-            icon: Icons.tune_rounded,
-            label: '点评设置',
-            onTap: () async {
-              await showReviewSettings(context);
-              if (mounted) await _controller.refresh();
-            },
-          )
-        else
-          ArtworkHeroLink(
-            icon: Icons.sell_outlined,
-            label: '点评标签',
-            onTap: () => showArtworkTagManager(context),
-          ),
-        AppDataGlassIconButton(
-          icon: Icons.refresh_rounded,
-          label: '刷新作品',
-          enabled: !state.loadingList,
-          onTap: () => unawaited(_controller.refresh()),
-        ),
-      ],
-      ring: (narrow) => artworkPercentRing(
-        narrow: narrow,
-        caption: '已点评',
-        part: stats.reviewed,
-        total: stats.total,
-        semanticLabel: '已点评 ${stats.reviewed} 份，共 ${stats.total} 份',
-      ),
-      focus: (_) => _focus(
-        stats,
-        principal: isPrincipal,
-        canReport: user.role == 'principal',
-      ),
-    );
     return ArtworkDataScroll(
       controller: _scrollController,
       onRefresh: _controller.refresh,
       children: [
-        if (!state.loaded)
-          const ArtworkDataSkeleton()
-        else ...[
-          hero,
-          AppDataTiles(
-            items: _tiles(
-              stats,
-              leadPending: leadPending,
-              leader: isLeader,
-              excellent: excellent,
-            ),
-          ),
-        ],
+        if (isPrincipal)
+          ..._schoolTop(state, canReport: user.role == 'principal')
+        else
+          ..._reviewerTop(state, leader: isLeader, leadPending: leadPending),
         AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -459,6 +446,94 @@ class _TeacherArtworksViewState extends ConsumerState<TeacherArtworksView> {
         ),
       ],
     );
+  }
+
+  /// 校长、教务：普通页头加数字卡。
+  List<Widget> _schoolTop(
+    TeacherArtworksState state, {
+    required bool canReport,
+  }) {
+    return [
+      AppTitleBar(
+        title: '全部作品',
+        actions: [
+          // 文字钮自带左右留白，整组右移 12，让最后一个字贴着内容右边线。
+          Transform.translate(
+            offset: const Offset(AppSpace.s12, 0),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AppPlainButton(
+                  label: '点评设置',
+                  icon: Icons.tune_rounded,
+                  onTap: () async {
+                    await showReviewSettings(context);
+                    if (mounted) await _controller.refresh();
+                  },
+                ),
+                AppPlainButton(
+                  label: '优秀作品墙',
+                  icon: Icons.star_outline_rounded,
+                  onTap: () => Navigator.of(
+                    context,
+                  ).pushNamed(RoutePaths.excellentArtworks),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      if (!state.loaded)
+        const ArtworkDataSkeleton(tiles: 3, hero: false)
+      else
+        AppDataTiles(items: _schoolTiles(state.stats, canReport: canReport)),
+    ];
+  }
+
+  /// 老师、组长：渐变头图（环 + 「开始点评」）加数字卡。
+  List<Widget> _reviewerTop(
+    TeacherArtworksState state, {
+    required bool leader,
+    required int? leadPending,
+  }) {
+    final excellent = ref.watch(excellentArtworksControllerProvider(''));
+    if (!state.loaded) return const [ArtworkDataSkeleton()];
+    final stats = state.stats;
+    return [
+      ArtworkDataHero(
+        title: '作品点评',
+        line: _summaryLine(stats),
+        pills: [
+          ArtworkHeroLink(
+            icon: Icons.sell_outlined,
+            label: '点评标签',
+            onTap: () => showArtworkTagManager(context),
+          ),
+          AppDataGlassIconButton(
+            icon: Icons.refresh_rounded,
+            label: '刷新作品',
+            enabled: !state.loadingList,
+            onTap: () => unawaited(_controller.refresh()),
+          ),
+        ],
+        ring: (narrow) => artworkPercentRing(
+          narrow: narrow,
+          caption: '已点评',
+          part: stats.reviewed,
+          total: stats.total,
+          semanticLabel: '已点评 ${stats.reviewed} 份，共 ${stats.total} 份',
+        ),
+        focus: (_) => _focus(stats),
+      ),
+      AppDataTiles(
+        items: _tiles(
+          stats,
+          leadPending: leadPending,
+          leader: leader,
+          excellent: excellent,
+        ),
+      ),
+    ];
   }
 
   Widget _buildQueue(TeacherArtworksState state) {

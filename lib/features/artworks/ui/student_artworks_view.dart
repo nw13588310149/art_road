@@ -14,9 +14,9 @@ import 'student_artwork_detail_view.dart';
 import 'widgets/artwork_data_hero.dart';
 import 'widgets/artwork_page_parts.dart';
 
-/// 学生「作品档案」：数据页版式。渐变头图（已点评比例环 + 「上传作品」焦点卡）、
-/// 四张数字卡，左卡是按点评状态分页签、按月分组的作品，右卡是点评小结。
-/// 作品详情铺白色底板，保持画布页原样。
+/// 学生「作品档案」：页头右侧是「优秀作品墙」和主按钮「上传作品」，下面四张数字卡
+/// （全部作品、已点评比例、平均分、连续练习），左卡是按点评状态分页签、按月分组的作品，
+/// 右卡是点评小结。下拉刷新。作品详情铺白色底板，保持画布页原样。
 class StudentArtworksView extends ConsumerStatefulWidget {
   const StudentArtworksView({this.initialArtworkId, super.key});
 
@@ -129,16 +129,13 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
     );
   }
 
-  String _summaryLine(ArtworkStats stats) {
-    if (stats.total == 0) return '还没有上传作品，拍照上传后老师会逐一点评。';
-    if (stats.pending == 0) return '共 ${stats.total} 件作品，都已完成点评。';
-    return '共 ${stats.total} 件作品，${stats.pending} 件在等老师点评。';
-  }
-
   List<AppDataTile> _tiles(StudentArtworksState state) {
     final stats = state.stats;
     final insights = state.insights;
     final average = insights.averageScore;
+    final reviewedRatio = stats.total <= 0
+        ? null
+        : (stats.reviewed / stats.total).clamp(0.0, 1.0).toDouble();
     return [
       AppDataTile(
         label: '全部作品',
@@ -152,13 +149,18 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
         onTap: () => _setFilter(ArtworkStatusFilter.all),
       ),
       AppDataTile(
-        label: '待点评',
-        value: '${stats.pending}',
-        unit: '件',
-        caption: stats.pending > 0 ? '老师点评后会通知你' : '没有在等的作品',
-        icon: Icons.hourglass_empty_rounded,
+        label: '已点评',
+        value: reviewedRatio == null ? '—' : '${(reviewedRatio * 100).round()}',
+        unit: reviewedRatio == null ? '' : '%',
+        caption: stats.total == 0
+            ? '上传后老师会逐一点评'
+            : stats.pending > 0
+            ? '${stats.pending} 件在等老师点评'
+            : '${stats.total} 件都已点评',
+        icon: Icons.rate_review_outlined,
         tint: AppDataTint.amber,
-        onTap: () => _setFilter(ArtworkStatusFilter.pending),
+        ratio: reviewedRatio,
+        onTap: () => _setFilter(ArtworkStatusFilter.reviewed),
       ),
       AppDataTile(
         label: '平均分',
@@ -169,7 +171,6 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
             : '点评后计算',
         icon: Icons.insights_outlined,
         tint: AppDataTint.teal,
-        onTap: () => _setFilter(ArtworkStatusFilter.reviewed),
       ),
       AppDataTile(
         label: '连续练习',
@@ -182,41 +183,22 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
     ];
   }
 
-  Widget _hero(StudentArtworksState state, StudentArtworksController c) {
-    final stats = state.stats;
-    return ArtworkDataHero(
+  Widget _header() {
+    return AppTitleBar(
       title: '作品档案',
-      line: _summaryLine(stats),
-      pills: [
-        ArtworkHeroLink(
-          icon: Icons.star_outline_rounded,
+      actions: [
+        AppPlainButton(
           label: '优秀作品墙',
           onTap: () =>
               Navigator.of(context).pushNamed(RoutePaths.excellentArtworks),
         ),
-        AppDataGlassIconButton(
-          icon: Icons.refresh_rounded,
-          label: '刷新作品',
-          enabled: !state.loading,
-          onTap: () => unawaited(c.refresh()),
+        const SizedBox(width: AppSpace.s8),
+        AppButton(
+          label: '上传作品',
+          icon: Icons.add_photo_alternate_outlined,
+          onTap: _upload,
         ),
       ],
-      ring: (narrow) => artworkPercentRing(
-        narrow: narrow,
-        caption: '已点评',
-        part: stats.reviewed,
-        total: stats.total,
-        semanticLabel: '已点评 ${stats.reviewed} 件，共 ${stats.total} 件',
-      ),
-      focus: (_) => AppDataFocusCard(
-        tag: '下一步',
-        icon: Icons.add_photo_alternate_outlined,
-        tint: AppDataTint.purple,
-        title: '交今天的练习',
-        reason: '拍照上传，老师会逐一点评',
-        primaryLabel: '上传作品',
-        onPrimary: _upload,
-      ),
     );
   }
 
@@ -228,12 +210,11 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
       controller: _scrollController,
       onRefresh: controller.refresh,
       children: [
+        _header(),
         if (!state.loaded)
-          const ArtworkDataSkeleton()
-        else ...[
-          _hero(state, controller),
+          const ArtworkDataSkeleton(hero: false)
+        else
           AppDataTiles(items: _tiles(state)),
-        ],
         ArtworkCardColumns(
           sideFirstWhenStacked: true,
           main: _buildWorks(state, controller),
@@ -313,7 +294,6 @@ class _StudentArtworksViewState extends ConsumerState<StudentArtworksView> {
     required double gap,
     required int columns,
   }) {
-
     if (state.items.isEmpty) {
       if (!state.loaded || state.loadingList) {
         return AppTileGrid(

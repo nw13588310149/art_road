@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/ui/ui.dart';
 
-/// 作品列表页（作品档案、作品点评、优秀作品墙、复核池）的渐变头图：
+/// 老师、组长的「作品点评」队列和组长「复核池」的渐变头图：
 /// 左边一排胶囊、标题和一句摘要，中间一个环，右边一张焦点卡。
+///
+/// 作品档案、校长的全部作品和优秀作品墙不用头图，页头是 `AppTitleBar`。
 class ArtworkDataHero extends StatelessWidget {
   const ArtworkDataHero({
     required this.title,
@@ -66,7 +68,7 @@ class ArtworkDataHero extends StatelessWidget {
   }
 }
 
-/// 头图里可点的玻璃胶囊：点评标签、点评设置、优秀作品墙这类入口。
+/// 头图里可点的玻璃胶囊：点评标签这类入口。
 class ArtworkHeroLink extends StatelessWidget {
   const ArtworkHeroLink({
     required this.icon,
@@ -208,19 +210,22 @@ class ArtworkListHeader extends StatelessWidget {
   }
 }
 
-/// 首次加载占位：头图加一排数字卡。
+/// 首次加载占位：头图加一排数字卡；没有头图的页面（[hero] 为 false）只占数字卡。
 class ArtworkDataSkeleton extends StatelessWidget {
-  const ArtworkDataSkeleton({this.tiles = 4, super.key});
+  const ArtworkDataSkeleton({this.tiles = 4, this.hero = true, super.key});
 
   final int tiles;
+  final bool hero;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AppSkeleton(height: 168, radius: AppRadius.card),
-        const SizedBox(height: AppSpace.s16),
+        if (hero) ...[
+          const AppSkeleton(height: 168, radius: AppRadius.card),
+          const SizedBox(height: AppSpace.s16),
+        ],
         Row(
           children: [
             for (var i = 0; i < tiles; i++) ...[
