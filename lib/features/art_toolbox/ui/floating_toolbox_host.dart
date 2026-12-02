@@ -15,7 +15,6 @@ import '../../my_notes/state/my_notes_controller.dart';
 import '../../my_notes/state/my_notes_state.dart';
 import '../data/toolbox_catalog.dart';
 import '../data/toolbox_dock_preferences.dart';
-import '../data/toolbox_image_source.dart';
 import '../logic/color_analysis.dart';
 import '../logic/image_ops.dart';
 import '../state/toolbox_dock_controller.dart';
@@ -31,6 +30,16 @@ import 'widgets/professional_tool_rail.dart';
 import 'widgets/toolbox_companion.dart';
 import 'widgets/art_companion_portrait.dart';
 import 'widgets/companion_paint_trail.dart';
+
+typedef _TemperatureParams = ({int neutralChroma, bool keepShading});
+
+/// 用拍下的页面 [source] 按 [params] 算一张冷暖图。
+class _PageTemperatureRequest {
+  const _PageTemperatureRequest(this.source, this.params);
+
+  final ArtImageData source;
+  final _TemperatureParams params;
+}
 
 /// 业务页面与工具工作台分开保留，参数关闭不结束当前工具。
 class FloatingToolboxHost extends ConsumerStatefulWidget {
@@ -65,6 +74,28 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
   /// 冷暖分布：当前页面的冷暖图（打开工具时拍下的画面），盖在页面上。
   ui.Image? _temperatureImage;
   bool _capturingTemperature = false;
+
+  /// 打开冷暖分布时拍下的页面。调「中性灰范围」「保留明暗」时用它重新算，不用再拍一次。
+  ArtImageData? _temperatureSource;
+
+  /// 最近一次交给后台算的参数，和状态里的不一样就重新算。
+  _TemperatureParams? _temperatureParams;
+  late final _temperatureJob =
+      LatestImageJob<_PageTemperatureRequest, List<double>>(
+        run: (request) async {
+          final map = await compute(
+            temperatureMap,
+            TemperatureRequest(
+              request.source,
+              neutralChroma: request.params.neutralChroma,
+              keepShading: request.params.keepShading,
+            ),
+          );
+          return (map.image, [map.warm, map.cool, map.neutral]);
+        },
+        onResult: _showTemperature,
+        onError: (_) => _temperatureFailed(),
+      );
 
   @override
   void initState() {
@@ -230,6 +261,8 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
   /// 冷暖分布打开着、没在看原页面时要有一张冷暖图；别的时候把它收掉。
   void _syncTemperature(PageToolsState state) {
     if (state.tool != ArtTool.temperature || state.original) {
+      _temperatureSource = null;
+      _temperatureParams = null;
       final image = _temperatureImage;
       if (image != null) {
         _temperatureImage = null;
@@ -238,10 +271,43 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
       }
       return;
     }
-    if ((_temperatureImage == null || state.shares == null) &&
-        !_capturingTemperature) {
-      unawaited(_captureTemperature());
+    final source = _temperatureSource;
+    if (source == null) {
+      if (!_capturingTemperature) unawaited(_captureTemperature());
+      return;
     }
+    // 参数变了，或者占比被清掉了（重置参数）：用拍下的那张页面重新算。
+    final params = (
+      neutralChroma: state.neutralChroma,
+      keepShading: state.keepShading,
+    );
+    if (params != _temperatureParams ||
+        (state.shares == null && !_temperatureJob.busy)) {
+      _temperatureParams = params;
+      _temperatureJob.request(_PageTemperatureRequest(source, params));
+    }
+  }
+
+  void _showTemperature(
+    _PageTemperatureRequest request,
+    ProcessedImage<List<double>> result,
+  ) {
+    // 算的途中页面换了、工具关了或回到了原页面：这一张不要了。
+    if (!mounted || !identical(request.source, _temperatureSource)) {
+      result.image.dispose();
+      return;
+    }
+    disposeImageLater(_temperatureImage);
+    setState(() => _temperatureImage = result.image);
+    ref.read(pageToolsProvider.notifier).temperatureShares(result.info);
+  }
+
+  void _temperatureFailed() {
+    if (!mounted) return;
+    AppToast.showError(
+      _pageCapture.currentContext ?? context,
+      '暂时无法分析页面冷暖，请稍后再试',
+    );
   }
 
   Future<void> _captureTemperature() async {
@@ -273,40 +339,20 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
         resync = bytes != null;
         return;
       }
-      final map = await compute(
-        temperatureMap,
-        TemperatureRequest(
-          artImageFromPremultiplied(
-            shot.width,
-            shot.height,
-            bytes.buffer.asUint8List(),
-          ),
-        ),
+      _temperatureSource = artImageFromPremultiplied(
+        shot.width,
+        shot.height,
+        bytes.buffer.asUint8List(),
       );
-      final image = await artImageToUiImage(map.image);
-      if (!mounted || stale()) {
-        image.dispose();
-        resync = mounted;
-        return;
-      }
-      disposeImageLater(_temperatureImage);
-      setState(() => _temperatureImage = image);
-      ref.read(pageToolsProvider.notifier).temperatureShares([
-        map.warm,
-        map.cool,
-        map.neutral,
-      ]);
+      _temperatureParams = null;
+      // 页面拍好了：按当前的参数算冷暖图。
+      resync = true;
     } catch (_) {
-      if (mounted) {
-        AppToast.showError(
-          _pageCapture.currentContext ?? context,
-          '暂时无法分析页面冷暖，请稍后再试',
-        );
-      }
+      _temperatureFailed();
     } finally {
       shot?.dispose();
       _capturingTemperature = false;
-      // 分析途中页面或开关变了：按最新的状态再看一次要不要重拍。
+      // 拍好了，或者途中页面、开关变了：按最新的状态再看一次要算还是要重拍。
       if (resync && mounted) {
         _syncTemperature(ref.read(pageToolsProvider));
       }
@@ -336,6 +382,7 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
     WidgetsBinding.instance.removeObserver(this);
     _selection.dispose();
     _toolFocus.dispose();
+    _temperatureJob.dispose();
     _temperatureImage?.dispose();
     super.dispose();
   }
@@ -438,7 +485,7 @@ class _FloatingToolboxHostState extends ConsumerState<FloatingToolboxHost>
                 ArtTool.mirror => 300.0,
                 ArtTool.measure => 250.0,
                 ArtTool.perspective => 300.0,
-                ArtTool.temperature => 440.0,
+                ArtTool.temperature => 520.0,
                 ArtTool.color => 460.0,
                 _ => 400.0,
               }, constraints.maxHeight - media.padding.top - safeBottom - 24);

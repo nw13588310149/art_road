@@ -275,6 +275,21 @@ void main() {
     expect(find.byKey(const ValueKey('page-temperature-map')), findsOneWidget);
     expect(find.text('中性灰'), findsOneWidget);
 
+    // 调「中性灰范围」后重新分析，占比会更新。
+    expect(c.read(pageToolsProvider).neutralChroma, 24);
+    await tester.ensureVisible(find.bySemanticsLabel('增大中性灰范围'));
+    await tester.tap(find.bySemanticsLabel('增大中性灰范围'));
+    await tester.pump();
+    expect(c.read(pageToolsProvider).neutralChroma, 25);
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(c.read(pageToolsProvider).shares, isNotNull);
+
+    await tester.ensureVisible(find.text('显示原页面'));
     await tester.tap(find.text('显示原页面'));
     await tester.pump();
     await tester.pump();

@@ -64,31 +64,64 @@ class ViewerImageLayer extends StatelessWidget {
       );
     }
     final marks = current && (c.pickAt != null || c.measurePoints.isNotEmpty);
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        picture,
-        if (current && c.tapMode == ViewerTapMode.perspective)
-          CustomPaint(
-            painter: _PerspectivePainter(
-              points: [for (final p in c.vanishingPoints) c.visible(p)],
-              scale: scale,
-            ),
-          ),
-        if (c.grid.isNotEmpty)
-          CustomPaint(
-            painter: _GridPainter(lines: c.grid.toSet(), scale: scale),
-          ),
-        if (marks)
-          CustomPaint(
-            painter: _MarksPainter(
-              pick: c.pickAt == null ? null : c.visible(c.pickAt!),
-              color: c.picked,
-              points: [for (final p in c.measurePoints) c.visible(p)],
-              scale: scale,
-            ),
-          ),
-      ],
+    final perspective = current && c.tapMode == ViewerTapMode.perspective;
+    final vanishing = [for (final p in c.vanishingPoints) c.visible(p)];
+    return ValueListenableBuilder<double>(
+      valueListenable: scale,
+      builder: (context, scaleValue, _) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final size = constraints.biggest;
+            // 把手在屏幕上大约 56 见方，除以当前放大倍数换算到图片坐标。
+            final s = scaleValue <= 0 ? 1.0 : scaleValue;
+            final hit = ViewerToolsController.grabReach * 2 / s;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                picture,
+                if (perspective)
+                  CustomPaint(
+                    painter: _PerspectivePainter(
+                      points: vanishing,
+                      active: c.draggingVanishing,
+                      scale: scale,
+                    ),
+                  ),
+                // 灭点上方的透明把手：加大命中区域，并把鼠标指针改成可拖动。
+                // 真正接住拖动的是看图页外层的手势；这里只负责命中和提示。
+                if (perspective)
+                  for (var i = 0; i < vanishing.length; i++)
+                    Positioned(
+                      left: vanishing[i].dx * size.width - hit / 2,
+                      top: vanishing[i].dy * size.height - hit / 2,
+                      width: hit,
+                      height: hit,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.move,
+                        child: Semantics(
+                          label: '灭点 ${i + 1}，按住拖动',
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                if (c.grid.isNotEmpty)
+                  CustomPaint(
+                    painter: _GridPainter(lines: c.grid.toSet(), scale: scale),
+                  ),
+                if (marks)
+                  CustomPaint(
+                    painter: _MarksPainter(
+                      pick: c.pickAt == null ? null : c.visible(c.pickAt!),
+                      color: c.picked,
+                      points: [for (final p in c.measurePoints) c.visible(p)],
+                      scale: scale,
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -142,20 +175,33 @@ class _GridPainter extends CustomPainter {
 
 /// 透视辅助：视平线、灭点和放射线，灭点只在画面以内（可以贴着边）。
 class _PerspectivePainter extends CustomPainter {
-  _PerspectivePainter({required this.points, required this.scale})
-    : super(repaint: scale);
+  _PerspectivePainter({
+    required this.points,
+    required this.active,
+    required this.scale,
+  }) : super(repaint: scale);
 
   /// 相对图片 0–1 的位置，前两个在同一条视平线上。
   final List<Offset> points;
+
+  /// 正被拖着的灭点。
+  final int? active;
   final ValueListenable<double> scale;
 
   @override
-  void paint(Canvas canvas, Size size) =>
-      paintPerspectiveGuides(canvas, size, points, scale: scale.value);
+  void paint(Canvas canvas, Size size) => paintPerspectiveGuides(
+    canvas,
+    size,
+    points,
+    scale: scale.value,
+    active: active,
+  );
 
   @override
   bool shouldRepaint(covariant _PerspectivePainter old) =>
-      !listEquals(old.points, points) || old.scale != scale;
+      !listEquals(old.points, points) ||
+      old.active != active ||
+      old.scale != scale;
 }
 
 class _MarksPainter extends CustomPainter {

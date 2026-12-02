@@ -5,6 +5,7 @@ import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/image_viewer_tools.dart';
 import '../../data/toolbox_catalog.dart';
 import 'viewer_readouts.dart';
+import 'viewer_temperature_options.dart';
 import 'viewer_tools_controller.dart';
 
 /// 看图页底部：上面一行是当前工具的选项或读数，下面是工具栏。
@@ -210,17 +211,17 @@ class _OptionsRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final focus = c.focus;
+    // 冷暖分布自己写「正在分析」和失败的提示：它那一行的宽度是固定的，这里不再往后接。
     final needsPixels =
         focus == ViewerTool.levels ||
         focus == ViewerTool.blur ||
-        focus == ViewerTool.temperature ||
         focus == ViewerTool.color;
     final Widget content = switch (focus) {
       ViewerTool.levels => _Choices(
         label: '档数',
         children: [
           for (final n in ViewerToolsController.levelOptions)
-            _OptionChip(
+            ViewerOptionChip(
               label: '$n 档',
               selected: c.levels == n,
               onTap: () => c.setLevels(n),
@@ -231,7 +232,7 @@ class _OptionsRow extends StatelessWidget {
         label: '程度',
         children: [
           for (final (i, level) in ViewerToolsController.blurOptions.indexed)
-            _OptionChip(
+            ViewerOptionChip(
               label: const ['轻', '中', '重'][i],
               selected: c.blurLevel == level,
               onTap: () => c.setBlurLevel(level),
@@ -241,12 +242,12 @@ class _OptionsRow extends StatelessWidget {
       ViewerTool.mirror => _Choices(
         label: '方向',
         children: [
-          _OptionChip(
+          ViewerOptionChip(
             label: '左右',
             selected: c.mirrorX,
             onTap: () => c.toggleMirror(horizontal: true),
           ),
-          _OptionChip(
+          ViewerOptionChip(
             label: '上下',
             selected: c.mirrorY,
             onTap: () => c.toggleMirror(horizontal: false),
@@ -257,7 +258,7 @@ class _OptionsRow extends StatelessWidget {
         label: '构图线',
         children: [
           for (final line in ViewerGridLine.values)
-            _OptionChip(
+            ViewerOptionChip(
               label: switch (line) {
                 ViewerGridLine.nine => '九宫格',
                 ViewerGridLine.quarters => '四分',
@@ -268,7 +269,7 @@ class _OptionsRow extends StatelessWidget {
             ),
         ],
       ),
-      ViewerTool.temperature => ViewerTemperatureReadout(controller: c),
+      ViewerTool.temperature => ViewerTemperatureOptions(controller: c),
       ViewerTool.perspective => Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -276,7 +277,7 @@ class _OptionsRow extends StatelessWidget {
             label: '类型',
             children: [
               for (final (i, name) in const ['一点', '两点', '三点'].indexed)
-                _OptionChip(
+                ViewerOptionChip(
                   label: name,
                   semanticLabel: '$name透视',
                   selected: c.vanishingCount == i + 1,
@@ -285,7 +286,7 @@ class _OptionsRow extends StatelessWidget {
             ],
           ),
           const SizedBox(width: AppSpace.s16),
-          const Flexible(child: ViewerNote('点画面，最近的灭点移到那里')),
+          const Flexible(child: ViewerNote('拖动灭点调整位置，也可以点画面把最近的灭点移过去')),
         ],
       ),
       ViewerTool.color => ViewerColorReadout(controller: c),
@@ -335,56 +336,6 @@ class _Choices extends StatelessWidget {
         const SizedBox(width: AppSpace.s8),
         ...children,
       ],
-    );
-  }
-}
-
-/// 深色底上的选项：选中的垫一块浅色胶囊、白色粗体；看上去高 32，点击区域高 44。
-class _OptionChip extends StatelessWidget {
-  const _OptionChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.semanticLabel,
-  });
-
-  final String label;
-  final String? semanticLabel;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return AppPressable(
-      onTap: onTap,
-      selected: selected,
-      semanticLabel: semanticLabel ?? label,
-      child: ExcludeSemantics(
-        child: SizedBox(
-          height: 44,
-          child: Center(
-            child: Container(
-              height: 32,
-              constraints: const BoxConstraints(minWidth: 44),
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s12),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? AppColors.onCanvasDarkLine : null,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Text(
-                label,
-                style: (selected ? AppText.body14Strong : AppText.body14)
-                    .copyWith(
-                      color: selected
-                          ? AppColors.onCanvasDark
-                          : AppColors.onCanvasDarkMuted,
-                    ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

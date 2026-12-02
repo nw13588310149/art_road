@@ -261,7 +261,8 @@ void main() {
     await tester.pump();
     expect(_selected(tester, '冷暖分布'), isTrue);
     expect(_selected(tester, '灰度'), isFalse, reason: '画面处理只能选一种');
-    expect(find.text('暖色显示为橙，冷色为蓝，中性灰为灰'), findsOneWidget);
+    expect(find.text('正在分析'), findsOneWidget);
+    expect(find.text('中性灰范围'), findsOneWidget);
 
     await _settle(tester, 10);
     // 整张图是橙色：全部算暖色。
@@ -281,6 +282,21 @@ void main() {
       isNot([200, 120, 60]),
     );
 
+    // 和完整工具一样：可以调「中性灰范围」，关掉「保留明暗」。
+    ViewerToolsController controller() => tester
+        .widget<ViewerImageLayer>(find.byType(ViewerImageLayer).first)
+        .controller;
+    expect(controller().neutralChroma, 24);
+    expect(controller().keepShading, isTrue);
+    await tester.tap(find.bySemanticsLabel('增大中性灰范围'));
+    await tester.pump();
+    expect(controller().neutralChroma, 25);
+    await tester.tap(find.bySemanticsLabel('保留明暗'));
+    await tester.pump();
+    expect(controller().keepShading, isFalse);
+    await _settle(tester, 8);
+    expect(find.text('100%'), findsOneWidget);
+
     await tester.tap(find.bySemanticsLabel('更多工具，在画室工具箱里打开这张图'));
     await _settle(tester, 2);
   });
@@ -295,16 +311,16 @@ void main() {
     expect(_selected(tester, '透视辅助'), isTrue);
     expect(_selected(tester, '比例测量'), isFalse, reason: '点画面的工具只开一个');
     expect(_selected(tester, '一点透视'), isTrue);
-    expect(find.text('点画面，最近的灭点移到那里'), findsOneWidget);
+    expect(find.textContaining('拖动灭点'), findsOneWidget);
 
     final rect = tester.getRect(find.byType(RawImage).first);
     ViewerToolsController controller() => tester
         .widget<ViewerImageLayer>(find.byType(ViewerImageLayer).first)
         .controller;
+    Offset at(double x, double y) =>
+        Offset(rect.left + rect.width * x, rect.top + rect.height * y);
     Future<void> tapImage(double x, double y) async {
-      await tester.tapAt(
-        Offset(rect.left + rect.width * x, rect.top + rect.height * y),
-      );
+      await tester.tapAt(at(x, y));
       await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
       await tester.pump();
     }
@@ -314,6 +330,22 @@ void main() {
     final one = controller().vanishingPoints.single;
     expect(one.dx, moreOrLessEquals(0.3, epsilon: 0.01));
     expect(one.dy, moreOrLessEquals(0.6, epsilon: 0.01));
+
+    // 按住灭点拖到新位置（不是点一下跳过去）。
+    final beforeDrag = controller().vanishingPoints.single;
+    final start = at(beforeDrag.dx, beforeDrag.dy);
+    final end = at(0.7, 0.25);
+    final gesture = await tester.startGesture(start);
+    await tester.pump();
+    expect(controller().draggingVanishing, 0);
+    await gesture.moveTo(end);
+    await tester.pump();
+    final dragged = controller().vanishingPoints.single;
+    expect(dragged.dx, moreOrLessEquals(0.7, epsilon: 0.05));
+    expect(dragged.dy, moreOrLessEquals(0.25, epsilon: 0.05));
+    await gesture.up();
+    await tester.pump();
+    expect(controller().draggingVanishing, isNull);
 
     await tester.tap(find.bySemanticsLabel('两点透视'));
     await tester.pump();

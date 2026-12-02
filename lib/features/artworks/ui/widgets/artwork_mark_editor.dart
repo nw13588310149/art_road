@@ -13,9 +13,9 @@ import 'voice_record_session.dart';
 /// 录音时用同一个值。
 String artworkMarkVoiceOwner(String markId) => 'mark-voice:$markId';
 
-/// 点评工作台「定点点评」模式下的右栏：选中一处时编辑它的文字和语音，没选中时
-/// 说明两种加法（点一下写字、长按直接说），下面列出我在这份作品上的全部定点
-/// 点评。改动随点评一起保存。
+/// 点评工作台「定点点评」模式下的右栏：选中一处时先语音、后文字，没选中时说明两种
+/// 加法（长按直接说、点一下加点），下面列出我在这份作品上的全部定点点评。
+/// 加点时不自动弹出键盘。改动随点评一起保存。
 class ArtworkMarkEditorPanel extends StatelessWidget {
   const ArtworkMarkEditorPanel({
     required this.marks,
@@ -70,7 +70,7 @@ class ArtworkMarkEditorPanel extends StatelessWidget {
           const _GestureGuide(
             icon: Icons.touch_app_outlined,
             gesture: '点一下画面',
-            result: '在那里加一处，写一句话',
+            result: '在那里加一处；要说话按住话筒，要写字再点输入框',
           ),
           const SizedBox(height: AppSpace.s8),
           Text(
@@ -105,19 +105,9 @@ class ArtworkMarkEditorPanel extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpace.s8),
-          AppInputField(
-            controller: textController,
-            focusNode: textFocus,
-            hint: '这一处的问题，例如：三大面区分不够，亮面和灰面要拉开',
-            multiline: true,
-            minLines: 3,
-            maxLines: 5,
-            maxLength: ArtworkRules.markTextLimit,
-            onChanged: onTextChanged,
-          ),
           const SizedBox(height: AppSpace.s12),
-          Text('语音（可选）', style: AppText.caption12Strong),
+          // 语音在前：连续定点时默认长按画面说话，不先弹出键盘。
+          Text('语音', style: AppText.caption12Strong),
           const SizedBox(height: AppSpace.s8),
           ArtworkVoiceCommentField(
             key: ValueKey<String>('mark-voice-${current.mark.id}'),
@@ -130,6 +120,19 @@ class ArtworkMarkEditorPanel extends StatelessWidget {
             playKey: artworkMarkPlayKey(current),
             title: '第 ${current.number} 处',
             spot: voiceSpot,
+          ),
+          const SizedBox(height: AppSpace.s12),
+          Text('文字（可选）', style: AppText.caption12Strong),
+          const SizedBox(height: AppSpace.s8),
+          AppInputField(
+            controller: textController,
+            focusNode: textFocus,
+            hint: '这一处的问题，例如：三大面区分不够，亮面和灰面要拉开',
+            multiline: true,
+            minLines: 3,
+            maxLines: 5,
+            maxLength: ArtworkRules.markTextLimit,
+            onChanged: onTextChanged,
           ),
           const SizedBox(height: AppSpace.s16),
           const AppRule(),

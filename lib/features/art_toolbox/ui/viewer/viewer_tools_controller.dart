@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:ui' as ui;
-import 'dart:ui' show Offset;
+import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/foundation.dart';
 
@@ -43,10 +43,10 @@ enum ViewerGridLine { nine, quarters, diagonal }
 ///
 /// - 灰度、明度色阶、眯眼模糊、冷暖分布互斥，「原图」把所有工具都关掉；
 /// - 镜像和构图网格可以和它们叠加；
-/// - 取色、比例测量和透视辅助都靠点画面，同一时间只开一个；
+/// - 取色、比例测量和透视辅助都靠点画面，同一时间只开一个；透视辅助的灭点还可以按住拖动；
 /// - 翻到别的图时工具保持打开，取色点、测量线清掉，灭点回到默认位置（它们属于那一张图）。
 ///
-/// 色阶、模糊和冷暖在后台算，只算最后一次请求，结果按「哪张图 + 哪种处理」缓存。
+/// 色阶、模糊和冷暖在后台算，只算最后一次请求，结果按「哪张图 + 哪种处理 + 参数」缓存。
 class ViewerToolsController extends ChangeNotifier {
   ViewerToolsController() {
     _job = LatestImageJob<_FilterRequest, ViewerTemperatureShares?>(
@@ -70,12 +70,17 @@ class ViewerToolsController extends ChangeNotifier {
   static const blurOptions = <int>[3, 6, 9];
   static const _cacheSize = 8;
 
+  /// 手指离灭点多近算按住了它（屏幕上的长度）。比灭点圆点大一圈，好抓。
+  static const double grabReach = 56;
+
   late final LatestImageJob<_FilterRequest, ViewerTemperatureShares?> _job;
   bool _disposed = false;
 
   ViewerFilter _filter = ViewerFilter.none;
   int _levels = 3;
   int _blurLevel = 6;
+  int _neutralChroma = kDefaultNeutralChroma;
+  bool _keepShading = true;
   bool _mirrorX = false;
   bool _mirrorY = false;
   final Set<ViewerGridLine> _grid = <ViewerGridLine>{};
@@ -94,15 +99,26 @@ class ViewerToolsController extends ChangeNotifier {
   final Map<String, ViewerTemperatureShares> _shares =
       <String, ViewerTemperatureShares>{};
 
+  /// 当前图最近显示过的那张冷暖图。调参数时新的一张还没算好，先留着它，画面不会闪回原图。
+  String? _shownTemperature;
+
   Offset? _pickAt;
   RgbColor? _picked;
   final List<Offset> _measure = <Offset>[];
   int _vanishingCount = 1;
   List<Offset> _vanishing = defaultVanishingPoints(1);
+  int? _dragging;
+  Offset _grabOffset = Offset.zero;
 
   ViewerFilter get filter => _filter;
   int get levels => _levels;
   int get blurLevel => _blurLevel;
+
+  /// 冷暖分布：色度低于这个值的颜色算中性灰。
+  int get neutralChroma => _neutralChroma;
+
+  /// 冷暖分布：冷暖图是否随原图的明暗深浅变化。
+  bool get keepShading => _keepShading;
   bool get mirrorX => _mirrorX;
   bool get mirrorY => _mirrorY;
   Set<ViewerGridLine> get grid => UnmodifiableSetView(_grid);
@@ -119,11 +135,17 @@ class ViewerToolsController extends ChangeNotifier {
   List<Offset> get vanishingPoints =>
       List<Offset>.unmodifiable(_vanishing.take(_vanishingCount));
 
-  /// 当前图的冷暖面积占比，还没算好时为 null。
+  /// 正被手指拖着的灭点，没有在拖时为 null。
+  int? get draggingVanishing => _dragging;
+
+  /// 当前图的冷暖面积占比，还没算好时为 null。调参数期间是上一张冷暖图的占比。
   ViewerTemperatureShares? get temperatureShares {
     final item = _item;
     final key = item == null ? null : _resultKey(item);
-    return key == null ? null : _shares[key];
+    if (key == null || _filter != ViewerFilter.temperature) {
+      return null;
+    }
+    return _shares[key] ?? _shares[_shownTemperature];
   }
 
   /// 当前这张图的像素尺寸，加载完成前为 null。
@@ -264,6 +286,25 @@ class ViewerToolsController extends ChangeNotifier {
     _refresh();
   }
 
+  /// 冷暖分布的「中性灰范围」，和工具箱里的同一个参数。
+  void setNeutralChroma(int value) {
+    final next = value.clamp(kMinNeutralChroma, kMaxNeutralChroma);
+    if (next == _neutralChroma) {
+      return;
+    }
+    _neutralChroma = next;
+    _refresh();
+  }
+
+  /// 冷暖分布的「保留明暗」。
+  void setKeepShading(bool value) {
+    if (value == _keepShading) {
+      return;
+    }
+    _keepShading = value;
+    _refresh();
+  }
+
   void toggleMirror({required bool horizontal}) {
     if (horizontal) {
       _mirrorX = !_mirrorX;
@@ -284,6 +325,7 @@ class ViewerToolsController extends ChangeNotifier {
   void setVanishingCount(int count) {
     _vanishingCount = count.clamp(1, 3);
     _vanishing = defaultVanishingPoints(_vanishingCount);
+    _dragging = null;
     _notify();
   }
 
@@ -294,10 +336,7 @@ class ViewerToolsController extends ChangeNotifier {
 
   /// 点在画面上（相对图片 0–1，看到的位置，镜像后的）。
   void tapImage(Offset visible) {
-    final point = Offset(
-      _mirrorX ? 1 - visible.dx : visible.dx,
-      _mirrorY ? 1 - visible.dy : visible.dy,
-    );
+    final point = this.visible(visible);
     switch (_tapMode) {
       case ViewerTapMode.color:
         _pickAt = point;
@@ -324,14 +363,56 @@ class ViewerToolsController extends ChangeNotifier {
     }
   }
 
-  /// 离 [point] 最近的灭点，按屏幕上的远近（图片像素）算。
-  int _nearestVanishing(Offset point) {
-    final size = imageSize ?? const ui.Size(1, 1);
+  /// 手指按在画面上（位置同 [tapImage]，可以在图外）。透视辅助打开着、按在一个灭点上时
+  /// 返回 true，接下来的 [dragUpdate] 都归这个灭点。[pictureSize] 是画面在屏幕上的逻辑尺寸，
+  /// 用来把相对位置换算成屏幕上的距离，判断有没有按住灭点。
+  bool dragStart(Offset visible, Size pictureSize) {
+    if (_tapMode != ViewerTapMode.perspective || pictureSize.isEmpty) {
+      return false;
+    }
+    final point = this.visible(visible);
+    final index = _nearestVanishing(point, pictureSize);
+    if (_displayDistance(_vanishing[index], point, pictureSize) > grabReach) {
+      return false;
+    }
+    _dragging = index;
+    // 按在灭点边上时记下偏移，灭点不会一下跳到手指正下方。
+    _grabOffset = _vanishing[index] - point;
+    _focus = ViewerTool.perspective;
+    _notify();
+    return true;
+  }
+
+  /// 拖着的灭点跟着手指走，停在画面以内（可以贴着边）。
+  void dragUpdate(Offset visible) {
+    final index = _dragging;
+    if (index == null) {
+      return;
+    }
+    final point = this.visible(visible) + _grabOffset;
+    _vanishing = moveVanishingPoint(
+      _vanishing,
+      index,
+      Offset(point.dx.clamp(0.0, 1.0), point.dy.clamp(0.0, 1.0)),
+    );
+    _notify();
+  }
+
+  void dragEnd() {
+    if (_dragging == null) {
+      return;
+    }
+    _dragging = null;
+    _notify();
+  }
+
+  /// 离 [point] 最近的灭点，按画面上的远近算。
+  int _nearestVanishing(Offset point, [Size? pictureSize]) {
+    final size = pictureSize ?? imageSize ?? const ui.Size(1, 1);
     var nearest = 0;
     var best = double.infinity;
     for (var i = 0; i < _vanishingCount; i++) {
-      final d = _vanishing[i] - point;
-      final distance = Offset(d.dx * size.width, d.dy * size.height).distance;
+      final distance = _displayDistance(_vanishing[i], point, size);
       if (distance < best) {
         best = distance;
         nearest = i;
@@ -340,7 +421,17 @@ class ViewerToolsController extends ChangeNotifier {
     return nearest;
   }
 
-  /// 看到的位置（考虑镜像），用来画取色点、测量线和灭点。
+  /// 两个相对位置在画面上隔着多少逻辑像素。
+  double _displayDistance(Offset a, Offset b, Size pictureSize) {
+    final d = a - b;
+    return Offset(
+      d.dx * pictureSize.width,
+      d.dy * pictureSize.height,
+    ).distance;
+  }
+
+  /// 存的位置和看到的位置互相换算（镜像时左右或上下对调，换两次回到原处）。
+  /// 画取色点、测量线和灭点时用它，把手指的位置换成存的位置时也用它。
   Offset visible(Offset point) => Offset(
     _mirrorX ? 1 - point.dx : point.dx,
     _mirrorY ? 1 - point.dy : point.dy,
@@ -392,6 +483,7 @@ class ViewerToolsController extends ChangeNotifier {
       _work = null;
       _failed = false;
       _pending = null;
+      _shownTemperature = null;
       _clearMarks();
     }
     _item = item;
@@ -404,19 +496,38 @@ class ViewerToolsController extends ChangeNotifier {
   /// [item] 这张图在当前处理下的结果；还没算好或不需要处理时为 null，显示原图。
   ui.Image? resultFor(ImageViewerItem item) {
     final key = _resultKey(item);
-    return key == null ? null : _results[key];
+    if (key == null) {
+      return null;
+    }
+    final result = _results[key];
+    if (result != null || _filter != ViewerFilter.temperature) {
+      return result;
+    }
+    final shown = _shownTemperature;
+    return shown != null && shown.startsWith(_temperaturePrefix(item))
+        ? _results[shown]
+        : null;
   }
 
   String? _resultKey(ImageViewerItem item) => switch (_filter) {
     ViewerFilter.levels => '${item.index}|${item.src}|levels|$_levels',
     ViewerFilter.blur => '${item.index}|${item.src}|blur|$_blurLevel',
-    ViewerFilter.temperature => '${item.index}|${item.src}|temperature',
+    ViewerFilter.temperature =>
+      '${_temperaturePrefix(item)}$_neutralChroma|${_keepShading ? 1 : 0}',
     _ => null,
   };
+
+  static String _temperaturePrefix(ImageViewerItem item) =>
+      '${item.index}|${item.src}|temperature|';
 
   void _refresh() {
     final item = _item;
     final key = item == null ? null : _resultKey(item);
+    if (key != null &&
+        _filter == ViewerFilter.temperature &&
+        _results.containsKey(key)) {
+      _shownTemperature = key;
+    }
     if (key == null || _results.containsKey(key) || _source == null) {
       _pending = null;
       _notify();
@@ -431,6 +542,8 @@ class ViewerToolsController extends ChangeNotifier {
     final filter = _filter;
     final levels = _levels;
     final blurLevel = _blurLevel;
+    final neutralChroma = _neutralChroma;
+    final keepShading = _keepShading;
     final version = _imageVersion;
     final data = filter == ViewerFilter.levels ? _ensureData() : _ensureWork();
     unawaited(
@@ -444,7 +557,17 @@ class ViewerToolsController extends ChangeNotifier {
           _notify();
           return;
         }
-        _job.request(_FilterRequest(key, filter, levels, blurLevel, data));
+        _job.request(
+          _FilterRequest(
+            key: key,
+            filter: filter,
+            levels: levels,
+            blurLevel: blurLevel,
+            neutralChroma: neutralChroma,
+            keepShading: keepShading,
+            data: data,
+          ),
+        );
       }),
     );
   }
@@ -470,7 +593,11 @@ class ViewerToolsController extends ChangeNotifier {
     if (request.filter == ViewerFilter.temperature) {
       final map = await compute(
         temperatureMap,
-        TemperatureRequest(request.data),
+        TemperatureRequest(
+          request.data,
+          neutralChroma: request.neutralChroma,
+          keepShading: request.keepShading,
+        ),
       );
       return (
         map.image,
@@ -506,8 +633,17 @@ class ViewerToolsController extends ChangeNotifier {
     if (shares != null) {
       _shares[key] = shares;
     }
+    final item = _item;
+    if (item != null &&
+        _filter == ViewerFilter.temperature &&
+        key.startsWith(_temperaturePrefix(item)) &&
+        (key == _resultKey(item) || !_results.containsKey(_resultKey(item)))) {
+      // 拖滑块途中算好的每一张都先显示出来，画面跟着手走。
+      _shownTemperature = key;
+    }
     while (_results.length > _cacheSize) {
-      final oldest = _results.keys.first;
+      // 正显示着的那张冷暖图不清。
+      final oldest = _results.keys.firstWhere((k) => k != _shownTemperature);
       _shares.remove(oldest);
       disposeImageLater(_results.remove(oldest));
     }
@@ -518,6 +654,7 @@ class ViewerToolsController extends ChangeNotifier {
     _picked = null;
     _measure.clear();
     _vanishing = defaultVanishingPoints(_vanishingCount);
+    _dragging = null;
   }
 
   void _notify() {
@@ -540,18 +677,22 @@ class ViewerToolsController extends ChangeNotifier {
 }
 
 class _FilterRequest {
-  const _FilterRequest(
-    this.key,
-    this.filter,
-    this.levels,
-    this.blurLevel,
-    this.data,
-  );
+  const _FilterRequest({
+    required this.key,
+    required this.filter,
+    required this.levels,
+    required this.blurLevel,
+    required this.neutralChroma,
+    required this.keepShading,
+    required this.data,
+  });
 
   final String key;
   final ViewerFilter filter;
   final int levels;
   final int blurLevel;
+  final int neutralChroma;
+  final bool keepShading;
   final ArtImageData data;
 }
 

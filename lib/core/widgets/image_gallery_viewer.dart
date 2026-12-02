@@ -303,6 +303,14 @@ class _ImageGalleryViewerState extends ConsumerState<ImageGalleryViewer> {
                 onTap: session == null
                     ? null
                     : (position) => session.tapImage(item, position),
+                onDragStart: session == null
+                    ? null
+                    : (position, pictureSize) =>
+                          session.dragStart(item, position, pictureSize),
+                onDragUpdate: session == null
+                    ? null
+                    : (position) => session.dragUpdate(item, position),
+                onDragEnd: session == null ? null : () => session.dragEnd(item),
               ),
             );
           },

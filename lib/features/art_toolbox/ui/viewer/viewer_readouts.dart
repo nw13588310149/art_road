@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/ui/ui.dart';
-import '../../logic/color_analysis.dart';
 import '../../logic/color_harmony.dart';
 import '../../logic/geometry.dart';
 import '../../logic/image_ops.dart';
@@ -80,52 +79,58 @@ class ViewerColorReadout extends StatelessWidget {
   }
 }
 
-/// 冷暖分布：三种颜色各占多少面积，加一句怎么看。画面上暖色是橙、冷色是蓝、中性灰是灰，
-/// 这里的色块就是图例。
-class ViewerTemperatureReadout extends StatelessWidget {
-  const ViewerTemperatureReadout({required this.controller, super.key});
+/// 深色底上的选项：选中的垫一块浅色胶囊、白色粗体；看上去高 32，点击区域高 44。
+class ViewerOptionChip extends StatelessWidget {
+  const ViewerOptionChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.semanticLabel,
+    this.toggle = false,
+    super.key,
+  });
 
-  final ViewerToolsController controller;
+  final String label;
+  final String? semanticLabel;
+  final bool selected;
+  final VoidCallback onTap;
+
+  /// 这是一个开关（读屏读作「已打开 / 已关闭」），不是几选一里的一项。
+  final bool toggle;
 
   @override
   Widget build(BuildContext context) {
-    final shares = controller.temperatureShares;
-    if (shares == null) {
-      return const ViewerNote('暖色显示为橙，冷色为蓝，中性灰为灰');
-    }
-    final percents = percentagesOf([shares.warm, shares.cool, shares.neutral]);
-    const names = ['暖色', '冷色', '中性灰'];
-    const colors = [kWarmMapColor, kCoolMapColor, kNeutralMapColor];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < 3; i++) ...[
-          Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-              color: Color(colors[i].argb),
-              borderRadius: AppRadius.br4,
+    return AppPressable(
+      onTap: onTap,
+      selected: toggle ? null : selected,
+      toggled: toggle ? selected : null,
+      semanticLabel: semanticLabel ?? label,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          height: 44,
+          child: Center(
+            child: Container(
+              height: 32,
+              constraints: const BoxConstraints(minWidth: 44),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: selected ? AppColors.onCanvasDarkLine : null,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                label,
+                style: (selected ? AppText.body14Strong : AppText.body14)
+                    .copyWith(
+                      color: selected
+                          ? AppColors.onCanvasDark
+                          : AppColors.onCanvasDarkMuted,
+                    ),
+              ),
             ),
           ),
-          const SizedBox(width: AppSpace.s8),
-          Text(
-            names[i],
-            style: AppText.body13.copyWith(color: AppColors.onCanvasDarkMuted),
-          ),
-          const SizedBox(width: AppSpace.s4),
-          Text(
-            '${percents[i]}%',
-            style: AppText.number(size: 16, color: AppColors.onCanvasDark),
-          ),
-          const SizedBox(width: AppSpace.s16),
-        ],
-        Flexible(
-          child: ViewerNote(
-            temperatureSummary(shares.warm, shares.cool, shares.neutral),
-          ),
         ),
-      ],
+      ),
     );
   }
 }

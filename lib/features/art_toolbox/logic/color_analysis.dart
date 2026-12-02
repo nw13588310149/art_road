@@ -30,6 +30,10 @@ List<int> percentagesOf(List<num> parts) {
 /// 色度（最大分量减最小分量）低于该值算作中性灰的默认门槛。
 const int kDefaultNeutralChroma = 24;
 
+/// 「中性灰范围」可以调到的最小和最大门槛。
+const int kMinNeutralChroma = 8;
+const int kMaxNeutralChroma = 64;
+
 /// 单个像素的冷暖：很暗或色度很低为中性；其余按色相，110°–300°（绿、青、蓝、蓝紫）为冷，
 /// 其余（红、橙、黄、黄绿、紫红）为暖，与 [describeTemperature] 的色相划分一致。
 ColorTemperature temperatureOf(
@@ -166,6 +170,10 @@ String temperatureSummary(double warm, double cool, double neutral) {
   }
   return '冷暖面积比较接近，建议明确主色调，让一方占主导、另一方作对比';
 }
+
+/// [temperatureSummary] 的前半句，只有判断、不带建议；地方不够写整句时用。
+String temperatureVerdict(double warm, double cool, double neutral) =>
+    temperatureSummary(warm, cool, neutral).split('，').first;
 
 // ── 色块简化 ─────────────────────────────────────────────────────────────
 

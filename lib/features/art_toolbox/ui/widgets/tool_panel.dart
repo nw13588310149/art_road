@@ -254,6 +254,7 @@ class ToolSliderRow extends StatelessWidget {
     required this.valueLabel,
     required this.onChanged,
     this.divisions,
+    this.onChangeStart,
     this.onChangeEnd,
     this.hint,
     super.key,
@@ -267,6 +268,7 @@ class ToolSliderRow extends StatelessWidget {
   final String valueLabel;
   final String? hint;
   final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChangeStart;
   final ValueChanged<double>? onChangeEnd;
 
   @override
@@ -290,6 +292,7 @@ class ToolSliderRow extends StatelessWidget {
             max: max,
             divisions: divisions,
             onChanged: onChanged,
+            onChangeStart: onChangeStart,
             onChangeEnd: onChangeEnd,
             semanticLabel: label,
           ),

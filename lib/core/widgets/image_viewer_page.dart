@@ -9,6 +9,7 @@ import 'package:photo_view/photo_view.dart';
 
 import '../network/media_url.dart';
 import '../ui/ui.dart';
+import 'image_viewer_drag.dart';
 
 /// 看原图时解码长边是「屏幕长边 × dpr」的几倍：放大到 1.5 倍以内仍是一比一的像素，
 /// 再大的原图也不会整张解码。
@@ -95,6 +96,9 @@ class ImageViewerPage extends StatefulWidget {
     required this.onImage,
     this.builder,
     this.onTap,
+    this.onDragStart,
+    this.onDragUpdate,
+    this.onDragEnd,
     super.key,
   });
 
@@ -112,6 +116,13 @@ class ImageViewerPage extends StatefulWidget {
 
   /// 点在图片上的相对位置（0–1，图片自己的方向）。
   final ValueChanged<Offset>? onTap;
+
+  /// 手指按下：位置同 [onTap]，但可以在图外；第二个参数是画面在屏幕上的逻辑尺寸。
+  /// 返回 true 表示按在了一个可以拖的标记上，这一次手指的移动交给 [onDragUpdate]，
+  /// 画面不缩放、不翻页。
+  final bool Function(Offset position, Size pictureSize)? onDragStart;
+  final ValueChanged<Offset>? onDragUpdate;
+  final VoidCallback? onDragEnd;
 
   @override
   State<ImageViewerPage> createState() => _ImageViewerPageState();
@@ -132,16 +143,47 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
   /// 所以由 PhotoView 自己接单击，再用坐标变换换算到图片上。
   void _handleTap(TapUpDetails details) {
     final onTap = widget.onTap;
+    final at = _onPicture(details.globalPosition);
+    if (onTap == null ||
+        at == null ||
+        !(Offset.zero & const Size(1, 1)).contains(at)) {
+      return;
+    }
+    onTap(at);
+  }
+
+  /// 屏幕上的一点在图片上的相对位置（图片自己的方向），在图外时小于 0 或大于 1。
+  Offset? _onPicture(Offset global) {
+    final box = _pictureBox;
+    if (box == null) {
+      return null;
+    }
+    final local = box.globalToLocal(global);
+    return Offset(local.dx / box.size.width, local.dy / box.size.height);
+  }
+
+  RenderBox? get _pictureBox {
     final box = _picture.currentContext?.findRenderObject();
-    if (onTap == null || box is! RenderBox || !box.hasSize) {
-      return;
+    if (box is! RenderBox || !box.hasSize || box.size.isEmpty) {
+      return null;
     }
-    final local = box.globalToLocal(details.globalPosition);
-    final size = box.size;
-    if (!(Offset.zero & size).contains(local)) {
-      return;
+    return box;
+  }
+
+  bool _handleDragStart(Offset global) {
+    final box = _pictureBox;
+    if (box == null) {
+      return false;
     }
-    onTap(Offset(local.dx / size.width, local.dy / size.height));
+    final at = _onPicture(global);
+    return at != null && (widget.onDragStart?.call(at, box.size) ?? false);
+  }
+
+  void _handleDragUpdate(Offset global) {
+    final at = _onPicture(global);
+    if (at != null) {
+      widget.onDragUpdate?.call(at);
+    }
   }
 
   @override
@@ -240,7 +282,7 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
           fitSize.width / childSize.width,
           fitSize.height / childSize.height,
         );
-        return Semantics(
+        final view = Semantics(
           image: true,
           label: widget.semanticLabel,
           child: PhotoView.customChild(
@@ -275,6 +317,28 @@ class _ImageViewerPageState extends State<ImageViewerPage> {
               ),
             ),
           ),
+        );
+        if (widget.onDragStart == null) {
+          return view;
+        }
+        // 画面超出视口的部分在命中测试里点不到（见 [_handleTap]），所以拖标记的手势
+        // 也接在 PhotoView 外面，按下时用画面实际显示尺寸判断有没有按在灭点上。
+        return RawGestureDetector(
+          behavior: HitTestBehavior.translucent,
+          excludeFromSemantics: true,
+          gestures: <Type, GestureRecognizerFactory>{
+            ImageViewerMarkDragRecognizer:
+                GestureRecognizerFactoryWithHandlers<
+                  ImageViewerMarkDragRecognizer
+                >(
+                  () => ImageViewerMarkDragRecognizer(debugOwner: this),
+                  (recognizer) => recognizer
+                    ..onStart = _handleDragStart
+                    ..onUpdate = _handleDragUpdate
+                    ..onEnd = widget.onDragEnd,
+                ),
+          },
+          child: view,
         );
       },
     );

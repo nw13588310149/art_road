@@ -5,6 +5,8 @@ import '../../../../core/ui/ui.dart';
 /// 工具箱的滑条：两端是减一格 / 加一格（44 见方的图标操作），中间一条细轨道，
 /// 已选部分墨色，白色圆钮。滑条是控件的状态，不用品牌紫。
 /// 拖动或点按轨道立即跳到对应位置，没有按压光圈与动画。
+///
+/// [onDark] 用在看图页的深色底上：已选部分和图标是白色，轨道是半透明的白。
 class ToolSlider extends StatelessWidget {
   const ToolSlider({
     required this.value,
@@ -12,10 +14,15 @@ class ToolSlider extends StatelessWidget {
     required this.max,
     required this.onChanged,
     this.divisions,
+    this.onChangeStart,
     this.onChangeEnd,
     this.semanticLabel,
+    this.onDark = false,
     super.key,
   });
+
+  /// 放在深色底上。
+  final bool onDark;
 
   final double value;
   final double min;
@@ -24,6 +31,9 @@ class ToolSlider extends StatelessWidget {
   /// 设置后只停在等分点上。
   final int? divisions;
   final ValueChanged<double> onChanged;
+
+  /// 开始拖轨道或点加减一格时调用一次（随页工具用来记撤销点）。
+  final ValueChanged<double>? onChangeStart;
   final ValueChanged<double>? onChangeEnd;
   final String? semanticLabel;
 
@@ -73,7 +83,13 @@ class ToolSlider extends StatelessWidget {
     final fraction = max > min ? (current - min) / (max - min) : 0.0;
     final increased = _snap(current + _step);
     final decreased = _snap(current - _step);
+    void begin(double next) {
+      onChangeStart?.call(next);
+      _emit(next);
+    }
+
     void commit(double next) {
+      onChangeStart?.call(next);
       _emit(next);
       onChangeEnd?.call(next);
     }
@@ -94,11 +110,11 @@ class ToolSlider extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTapDown: (details) =>
-                  _emit(_valueAt(details.localPosition.dx, width)),
+                  begin(_valueAt(details.localPosition.dx, width)),
               onTapUp: (details) =>
                   onChangeEnd?.call(_valueAt(details.localPosition.dx, width)),
               onHorizontalDragStart: (details) =>
-                  _emit(_valueAt(details.localPosition.dx, width)),
+                  begin(_valueAt(details.localPosition.dx, width)),
               onHorizontalDragUpdate: (details) =>
                   _emit(_valueAt(details.localPosition.dx, width)),
               onHorizontalDragEnd: (_) => onChangeEnd?.call(value),
@@ -106,7 +122,11 @@ class ToolSlider extends StatelessWidget {
                 height: _height,
                 width: double.infinity,
                 child: CustomPaint(
-                  painter: _SliderPainter(fraction: fraction, thumb: _thumb),
+                  painter: _SliderPainter(
+                    fraction: fraction,
+                    thumb: _thumb,
+                    onDark: onDark,
+                  ),
                 ),
               ),
             ),
@@ -121,6 +141,7 @@ class ToolSlider extends StatelessWidget {
           icon: Icons.remove_rounded,
           semanticLabel: '减小$label',
           alignment: Alignment.centerLeft,
+          onDark: onDark,
           onTap: decreased < current ? () => commit(decreased) : null,
         ),
         Expanded(child: track),
@@ -128,6 +149,7 @@ class ToolSlider extends StatelessWidget {
           icon: Icons.add_rounded,
           semanticLabel: '增大$label',
           alignment: Alignment.centerRight,
+          onDark: onDark,
           onTap: increased > current ? () => commit(increased) : null,
         ),
       ],
@@ -141,16 +163,21 @@ class _StepButton extends StatelessWidget {
     required this.icon,
     required this.semanticLabel,
     required this.alignment,
+    required this.onDark,
     required this.onTap,
   });
 
   final IconData icon;
   final String semanticLabel;
   final Alignment alignment;
+  final bool onDark;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final color = onDark
+        ? (onTap == null ? AppColors.onCanvasDarkLine : AppColors.onCanvasDark)
+        : (onTap == null ? AppColors.textPlaceholder : AppColors.ink);
     return Tooltip(
       message: semanticLabel,
       excludeFromSemantics: true,
@@ -163,11 +190,7 @@ class _StepButton extends StatelessWidget {
           height: 44,
           child: Align(
             alignment: alignment,
-            child: Icon(
-              icon,
-              size: 18,
-              color: onTap == null ? AppColors.textPlaceholder : AppColors.ink,
-            ),
+            child: Icon(icon, size: 18, color: color),
           ),
         ),
       ),
@@ -177,10 +200,15 @@ class _StepButton extends StatelessWidget {
 
 /// 轨道 4 高、圆头；已选部分墨色；圆钮白底、细描边、一层很淡的投影。
 class _SliderPainter extends CustomPainter {
-  const _SliderPainter({required this.fraction, required this.thumb});
+  const _SliderPainter({
+    required this.fraction,
+    required this.thumb,
+    required this.onDark,
+  });
 
   final double fraction;
   final double thumb;
+  final bool onDark;
 
   static const double _track = 4;
 
@@ -195,11 +223,11 @@ class _SliderPainter extends CustomPainter {
     canvas
       ..drawRRect(
         RRect.fromLTRBR(0, y - _track / 2, size.width, y + _track / 2, radius),
-        Paint()..color = AppColors.line,
+        Paint()..color = onDark ? AppColors.onCanvasDarkLine : AppColors.line,
       )
       ..drawRRect(
         RRect.fromLTRBR(0, y - _track / 2, x, y + _track / 2, radius),
-        Paint()..color = AppColors.ink,
+        Paint()..color = onDark ? AppColors.onCanvasDark : AppColors.ink,
       )
       ..drawCircle(
         Offset(x, y + 1),
@@ -220,5 +248,7 @@ class _SliderPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SliderPainter oldDelegate) =>
-      oldDelegate.fraction != fraction || oldDelegate.thumb != thumb;
+      oldDelegate.fraction != fraction ||
+      oldDelegate.thumb != thumb ||
+      oldDelegate.onDark != onDark;
 }

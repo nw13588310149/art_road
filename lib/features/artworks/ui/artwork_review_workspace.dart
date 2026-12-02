@@ -174,7 +174,9 @@ class _ArtworkReviewWorkspaceState
   }
 
   /// 选中一处定点点评（null 为不选）。离开的那一处没写字也没录音时去掉。
-  void _selectMark(String? id, {bool focusText = false}) {
+  ///
+  /// 不自动聚焦文字框：连续定点时默认靠长按说话，弹出键盘会打断。要写字时再点输入框。
+  void _selectMark(String? id) {
     final controller = ref.read(_provider.notifier);
     // 有一段语音还在上传时先不清空的标记：它的语音马上就到。
     if (id != _selectedMarkId && !_markVoice.busy) {
@@ -189,11 +191,7 @@ class _ArtworkReviewWorkspaceState
         _imageIndex = mark.imageIndex;
       }
     });
-    if (mark != null && focusText) {
-      _markTextFocus.requestFocus();
-    } else {
-      _markTextFocus.unfocus();
-    }
+    _markTextFocus.unfocus();
   }
 
   void _startMarking({String? markId}) {
@@ -214,7 +212,7 @@ class _ArtworkReviewWorkspaceState
       AppToast.showError(context, '每张图最多 ${ArtworkRules.marksPerImage} 处定点点评');
       return;
     }
-    _selectMark(id, focusText: true);
+    _selectMark(id);
   }
 
   /// 长按画面：在那里加一处并直接开始录，松手后语音挂到这一处上。
@@ -704,8 +702,8 @@ class _ArtworkReviewWorkspaceState
   String _markingHint(ArtworkReviewState state, int index) {
     final count = state.marksOf(index).length;
     return count == 0
-        ? '长按画面直接说 · 点一下写字'
-        : '长按画面直接说 · 点一下写字 · 这张 $count / ${ArtworkRules.marksPerImage} 处';
+        ? '长按画面直接说 · 点一下加点'
+        : '长按画面直接说 · 点一下加点 · 这张 $count / ${ArtworkRules.marksPerImage} 处';
   }
 
   String _annotationHint(
@@ -845,7 +843,7 @@ class _ArtworkReviewWorkspaceState
               () => _viewedMarkKey = _viewedMarkKey == key ? null : key,
             )
           : (adding
-                ? (key) => _selectMark(idOf(key), focusText: true)
+                ? (key) => _selectMark(idOf(key))
                 : (key) => _startMarking(markId: idOf(key))),
       onMovePin: adding
           ? (key, position) {
@@ -890,7 +888,7 @@ class _ArtworkReviewWorkspaceState
       },
       onUpload: controller.uploadVoice,
       onDelete: () => _confirmDeleteMark(selected?.number ?? 0),
-      onSelect: (item) => _selectMark(item.mark.id, focusText: true),
+      onSelect: (item) => _selectMark(item.mark.id),
       voiceSession: _markVoice,
       voiceSpot: _selectedMarkSpot,
     );

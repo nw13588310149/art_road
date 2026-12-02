@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/toolbox_catalog.dart';
+import '../logic/color_analysis.dart';
 import '../logic/geometry.dart';
 
 final pageToolsProvider =
@@ -31,6 +32,8 @@ class PageToolsState {
     this.vanishingCount = 1,
     this.vanishing = const [Offset(.5, .45), Offset(.9, .45), Offset(.5, .9)],
     this.shares,
+    this.neutralChroma = kDefaultNeutralChroma,
+    this.keepShading = true,
     this.color,
     this.palette = const [],
     this.seconds = 60,
@@ -50,6 +53,11 @@ class PageToolsState {
 
   /// 冷暖分布：暖、冷、中性灰的面积占比（合计为 1）；页面的冷暖图还没算好时为 null。
   final List<double>? shares;
+
+  /// 冷暖分布的两个参数，和工具箱里的一样：色度低于 [neutralChroma] 的颜色算中性灰；
+  /// [keepShading] 打开时冷暖图随页面的明暗深浅变化。
+  final int neutralChroma;
+  final bool keepShading;
   final Color? color;
   final List<Color> palette;
   final int seconds, duration;
@@ -74,6 +82,8 @@ class PageToolsState {
     List<Offset>? vanishing,
     List<double>? shares,
     bool clearShares = false,
+    int? neutralChroma,
+    bool? keepShading,
     Color? color,
     List<Color>? palette,
     int? seconds,
@@ -92,6 +102,8 @@ class PageToolsState {
     vanishingCount: vanishingCount ?? this.vanishingCount,
     vanishing: vanishing ?? this.vanishing,
     shares: clearShares ? null : shares ?? this.shares,
+    neutralChroma: neutralChroma ?? this.neutralChroma,
+    keepShading: keepShading ?? this.keepShading,
     color: color ?? this.color,
     palette: palette ?? this.palette,
     seconds: seconds ?? this.seconds,
@@ -171,6 +183,13 @@ class PageToolsController extends StateNotifier<PageToolsState> {
   /// 页面冷暖图的分析结果；传 null 表示要重新分析。
   void temperatureShares(List<double>? shares) =>
       state = state.copy(shares: shares, clearShares: shares == null);
+
+  /// 拖滑块时连续调用，和 [opacity] 一样由滑块在开始拖时记一次撤销点。
+  void neutralChroma(int value) => state = state.copy(
+    neutralChroma: value.clamp(kMinNeutralChroma, kMaxNeutralChroma),
+  );
+
+  void keepShading(bool value) => _change(state.copy(keepShading: value));
 
   void perspective(int count) => _change(
     state.copy(

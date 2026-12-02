@@ -53,6 +53,18 @@ class _ArtViewerSession extends ImageViewerToolSession {
   }
 
   @override
+  bool dragStart(ImageViewerItem item, Offset position, Size pictureSize) =>
+      _controller.item?.index == item.index &&
+      _controller.dragStart(position, pictureSize);
+
+  @override
+  void dragUpdate(ImageViewerItem item, Offset position) =>
+      _controller.dragUpdate(position);
+
+  @override
+  void dragEnd(ImageViewerItem item) => _controller.dragEnd();
+
+  @override
   void dispose() {
     _controller
       ..removeListener(notifyListeners)

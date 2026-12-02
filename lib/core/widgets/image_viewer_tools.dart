@@ -50,6 +50,17 @@ abstract class ImageViewerToolSession extends ChangeNotifier {
   /// 点了一下画面。[position] 是图片上的相对位置（0–1，未旋转时的方向），点在图外不会调用。
   /// 双击放大仍归看图页，所以单击要等过了双击的判定时间才到这里。
   void tapImage(ImageViewerItem item, Offset position) {}
+
+  /// 手指按在画面上。[position] 同 [tapImage]，但可以在图外（小于 0 或大于 1）；
+  /// [pictureSize] 是画面在屏幕上的逻辑尺寸（看图页里图片那一层的宽高）。
+  /// 工具要接住这次拖动（例如按在一个可以拖的标记上）时返回 true：看图页这一次不缩放、
+  /// 不翻页、不算单击和长按，手指移动改调 [dragUpdate]，抬起时调 [dragEnd]。
+  bool dragStart(ImageViewerItem item, Offset position, Size pictureSize) =>
+      false;
+
+  void dragUpdate(ImageViewerItem item, Offset position) {}
+
+  void dragEnd(ImageViewerItem item) {}
 }
 
 /// 默认没有工具；`main.dart` 用画室工具箱的实现覆盖。

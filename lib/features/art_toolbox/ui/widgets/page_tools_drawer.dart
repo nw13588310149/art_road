@@ -6,7 +6,7 @@ import '../../data/toolbox_catalog.dart';
 import '../../logic/color_analysis.dart';
 import '../../state/page_tools_controller.dart';
 import 'perspective_guides.dart';
-import 'tool_swatches.dart';
+import 'tool_panel.dart';
 
 /// 小画工具栏上的常用工具，顺序就是工具栏上的顺序。
 const pageQuickTools = [
@@ -104,9 +104,35 @@ class PageToolOptions extends ConsumerWidget {
         ArtTool.temperature => [
           note('把当前页面拍成一张冷暖图：暖色显示为橙，冷色为蓝，中性灰为灰。'),
           const SizedBox(height: 12),
+          // 调节项放在最上面，和画室工具箱完整版一样，打开就能看到。
+          ToolSliderRow(
+            label: '中性灰范围',
+            hint: '越大越多低纯度的颜色算作中性灰',
+            value: state.neutralChroma.toDouble(),
+            min: kMinNeutralChroma.toDouble(),
+            max: kMaxNeutralChroma.toDouble(),
+            divisions: kMaxNeutralChroma - kMinNeutralChroma,
+            valueLabel: '${state.neutralChroma}',
+            onChangeStart: (_) => c.checkpoint(),
+            onChanged: (v) => c.neutralChroma(v.round()),
+          ),
+          ToolSwitchRow(
+            label: '保留明暗',
+            hint: '颜色随页面明暗深浅变化，便于对照形体',
+            value: state.keepShading,
+            onChanged: c.keepShading,
+          ),
+          ToolSwitchRow(
+            label: '显示原页面',
+            value: state.original,
+            onChanged: c.original,
+          ),
+          const SizedBox(height: 8),
           if (state.shares == null)
             note(state.original ? '正在显示原页面。' : '正在分析当前页面')
           else ...[
+            Text('冷暖占比', style: AppText.body14),
+            const SizedBox(height: 8),
             RatioBar(
               colors: [
                 Color(kWarmMapColor.argb),
@@ -136,7 +162,6 @@ class PageToolOptions extends ConsumerWidget {
             const SizedBox(height: 8),
             note('占比按整个页面算，留白和文字都算在中性灰里。只看一张画时，点开它，在看图页里用冷暖分布。'),
           ],
-          toggle('显示原页面', state.original, c.original),
           note('冷暖图是打开时的画面。要滚动或操作页面，先打开「显示原页面」，关掉后会重新分析。'),
         ],
         ArtTool.perspective => [

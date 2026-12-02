@@ -109,9 +109,9 @@ class _TemperatureBodyState extends State<_TemperatureBody>
           label: '中性灰范围',
           hint: '越大越多低纯度的颜色算作中性灰',
           value: _neutralChroma.toDouble(),
-          min: 8,
-          max: 64,
-          divisions: 56,
+          min: kMinNeutralChroma.toDouble(),
+          max: kMaxNeutralChroma.toDouble(),
+          divisions: kMaxNeutralChroma - kMinNeutralChroma,
           valueLabel: '$_neutralChroma',
           onChanged: (v) {
             setState(() => _neutralChroma = v.round());

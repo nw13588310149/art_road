@@ -14,12 +14,14 @@ const kVanishingPointColors = <Color>[
 ///
 /// [points] 是灭点在画面里的相对位置（0–1，可以贴着边），前两个在同一条视平线上。
 /// [scale] 是画面被放大的倍数，线宽和文字除以它，放大后粗细不变。
+/// [active] 是正被拖着的灭点，画得大一圈。
 void paintPerspectiveGuides(
   Canvas canvas,
   Size size,
   List<Offset> points, {
   double scale = 1,
   int linesPerPoint = 9,
+  int? active,
 }) {
   if (points.isEmpty || size.isEmpty) {
     return;
@@ -69,11 +71,16 @@ void paintPerspectiveGuides(
     );
 
   for (var i = 0; i < centers.length; i++) {
+    final radius = (active == i ? 13 : 10) / s;
     canvas
-      ..drawCircle(centers[i], 12 / s, Paint()..color = AppColors.surface)
       ..drawCircle(
         centers[i],
-        10 / s,
+        radius + 2 / s,
+        Paint()..color = AppColors.surface,
+      )
+      ..drawCircle(
+        centers[i],
+        radius,
         Paint()..color = kVanishingPointColors[i],
       )
       ..drawCircle(centers[i], 3 / s, Paint()..color = AppColors.surface);
