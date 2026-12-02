@@ -11,8 +11,8 @@ import '../state/toolbox_image_controller.dart';
 import 'widgets/tool_panel.dart';
 import 'widgets/toolbox_samples.dart';
 
-/// 画室工具箱首页：与「今日工作」同一套数据页版式——渐变头图、四张数字卡、
-/// 左栏三组工具、右栏当前画作与示例。工具画布页仍走 [AppCanvasLayout]，不经这里。
+/// 画室工具箱首页：铺在外壳底色上，普通页头下面是两张白卡——左边三组工具，右边
+/// 当前画作与示例（上传图片只在这张卡里）。工具画布页仍走 [AppCanvasLayout]，不经这里。
 class ToolboxHome extends ConsumerWidget {
   const ToolboxHome({
     required this.onOpen,
@@ -22,9 +22,12 @@ class ToolboxHome extends ConsumerWidget {
   });
 
   final ValueChanged<ArtTool> onOpen;
+
+  /// 从别的页面带图进来时可以返回；为空时页头不带返回。
   final VoidCallback? onBack;
 
-  /// 全局工作台自己包了底板时不再自铺 [AppColors.page]。
+  /// 全局工作台自己有「画室工具箱」的页头并包了底板，这里不再画页头，也不再自铺
+  /// [AppColors.page]。
   final bool showTitle;
 
   static const double _gap = AppSpace.s16;
@@ -38,83 +41,25 @@ class ToolboxHome extends ConsumerWidget {
     final controller = ref.read(toolboxImageControllerProvider.notifier);
     final image = state.image;
     final analysisCount = ArtToolGroup.analysis.tools.length;
-    final practiceCount = ArtToolGroup.practice.tools.length;
-    final examCount = ArtToolGroup.exam.tools.length;
-    final totalTools = ArtTool.values.length;
-    final hasImage = image != null;
-    final featured = toolboxSamples.firstWhere(
-      (sample) => sample.featured,
-      orElse: () => toolboxSamples.first,
-    );
 
     return AppDataPageScaffold(
       paintPage: showTitle,
       gap: _gap,
       children: [
-        _ToolboxHero(
-          image: image,
-          loading: state.loading,
-          totalTools: totalTools,
-          onBack: onBack,
-          onOpenValue: () => onOpen(ArtTool.value),
-          onUpload: state.loading ? null : controller.pickFromAlbum,
-          onSample: state.loading ? null : () => controller.loadSample(featured),
-        ),
-        AppDataTiles(
-          items: [
-            AppDataTile(
-              label: ArtToolGroup.analysis.label,
-              value: '$analysisCount',
-              unit: '项',
-              caption: ArtToolGroup.analysis.description,
-              icon: Icons.visibility_outlined,
-              tint: AppDataTint.purple,
-              onTap: () => onOpen(ArtTool.value),
-            ),
-            AppDataTile(
-              label: ArtToolGroup.practice.label,
-              value: '$practiceCount',
-              unit: '项',
-              caption: ArtToolGroup.practice.description,
-              icon: Icons.fitness_center_outlined,
-              tint: AppDataTint.teal,
-              onTap: () => onOpen(ArtTool.quickSketch),
-            ),
-            AppDataTile(
-              label: ArtToolGroup.exam.label,
-              value: '$examCount',
-              unit: '项',
-              caption: ArtToolGroup.exam.description,
-              icon: Icons.event_available_outlined,
-              tint: AppDataTint.amber,
-              onTap: () => onOpen(ArtTool.countdown),
-            ),
-            AppDataTile(
-              label: '当前画作',
-              value: hasImage ? '1' : '0',
-              unit: '张',
-              caption: hasImage ? image.label : '未选择，仅本机处理',
-              icon: hasImage
-                  ? Icons.image_outlined
-                  : Icons.add_photo_alternate_outlined,
-              tint: AppDataTint.blue,
-              ratio: hasImage ? 1 : 0,
-              onTap: state.loading ? null : controller.pickFromAlbum,
-            ),
-          ],
-        ),
+        if (showTitle) AppTitleBar(title: '画室工具箱', onBack: onBack),
         LayoutBuilder(
           builder: (context, box) {
             final sideWidth = box.maxWidth >= 900 ? 340.0 : 300.0;
             final stacked = box.maxWidth < sideWidth + _twoColumnWidth;
             final tools = AppCard(
               title: '全部工具',
-              subtitle: '看画分析、练习训练与备考助手，点一行打开',
+              // 三组的名称就在下面的分组标题里，这里只留一句怎么用，1024 宽下不截断。
+              subtitle: '点一行打开',
               child: _ToolSections(onOpen: onOpen),
             );
             final painting = AppCard(
               title: '当前画作',
-              subtitle: '看画分析共用，图片只在本机处理',
+              subtitle: '看画分析共用',
               child: _PaintingBody(
                 image: image,
                 loading: state.loading,
@@ -144,129 +89,6 @@ class ToolboxHome extends ConsumerWidget {
           },
         ),
       ],
-    );
-  }
-}
-
-/// 渐变头图：标题、本地处理摘要、已选画作环，以及下一步焦点卡。
-class _ToolboxHero extends StatelessWidget {
-  const _ToolboxHero({
-    required this.image,
-    required this.loading,
-    required this.totalTools,
-    required this.onBack,
-    required this.onOpenValue,
-    required this.onUpload,
-    required this.onSample,
-  });
-
-  final ToolboxImage? image;
-  final bool loading;
-  final int totalTools;
-  final VoidCallback? onBack;
-  final VoidCallback onOpenValue;
-  final VoidCallback? onUpload;
-  final VoidCallback? onSample;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasImage = image != null;
-    final summary = hasImage ? image!.label : '本地处理，不上传';
-    return AppDataHero(
-      child: AppDataHeroRow(
-        leading: Semantics(
-          container: true,
-          label: '画室工具箱',
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  const AppDataHeroPill(
-                    icon: Icons.phonelink_lock_outlined,
-                    label: '本地处理',
-                  ),
-                  if (onBack != null) ...[
-                    const SizedBox(width: AppSpace.s8),
-                    AppDataGlassIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      label: '返回',
-                      onTap: onBack!,
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: AppSpace.s12),
-              Text(
-                '画室工具箱',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.title24.copyWith(color: AppColors.onBrand),
-              ),
-              const SizedBox(height: AppSpace.s4),
-              Text(
-                summary,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.body14.copyWith(
-                  color: AppColors.onBrand.withValues(alpha: 0.86),
-                ),
-              ),
-              const SizedBox(height: AppSpace.s12),
-              AppDataHeroPill(
-                icon: Icons.handyman_outlined,
-                label: '$totalTools 个工具',
-              ),
-            ],
-          ),
-        ),
-        ring: (narrow) => AppDataHeroRing(
-          caption: hasImage ? '已选画作' : '示例 / 上传',
-          primary: hasImage ? '1' : '0',
-          secondary: ' / 1',
-          ratio: hasImage ? 1 : 0,
-          size: narrow ? AppDataLook.narrowRingSize : AppDataLook.wideRingSize,
-          semanticLabel: hasImage
-              ? '已选画作 ${image!.label}'
-              : '尚未选择画作，可上传或选示例',
-        ),
-        focus: (_) {
-          if (hasImage) {
-            return AppDataFocusCard(
-              tag: '下一步',
-              icon: Icons.contrast_outlined,
-              tint: AppDataTint.purple,
-              title: '打开明度检查',
-              reason: image!.label,
-              primaryLabel: '去检查',
-              onPrimary: onOpenValue,
-              secondaryLabel: '换图',
-              onSecondary: onUpload,
-            );
-          }
-          if (loading) {
-            return const AppDataFocusCard(
-              empty: true,
-              icon: Icons.hourglass_top_rounded,
-              tint: AppDataTint.blue,
-              title: '正在载入画作',
-              reason: '载入完成后可打开看画分析工具',
-            );
-          }
-          return AppDataFocusCard(
-            tag: '先选画作',
-            icon: Icons.add_photo_alternate_outlined,
-            tint: AppDataTint.blue,
-            title: '上传图片或选示例',
-            reason: '看画分析共用一张，仅本机处理',
-            primaryLabel: '上传图片',
-            onPrimary: onUpload,
-            secondaryLabel: '选示例',
-            onSecondary: onSample,
-          );
-        },
-      ),
     );
   }
 }

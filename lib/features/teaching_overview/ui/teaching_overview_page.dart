@@ -14,7 +14,7 @@ import 'artwork_sync_note.dart';
 import 'report_attendance.dart';
 import 'report_classes.dart';
 import 'report_headline.dart';
-import 'report_hero.dart';
+import 'report_parts.dart';
 import 'report_review_chain.dart';
 import 'report_teachers.dart';
 import 'teaching_student_list.dart';
@@ -54,9 +54,9 @@ const _peopleReports = [
   TeachingReport.myStudents,
 ];
 
-/// 教学报告：校长、组长和老师的各张报表共用的页面，和全校学情同一套数据页版式。
-/// 渐变头图写报表名、学校 · 校区和口径，返回与刷新是头图上的玻璃钮，有数时中间一个环、
-/// 右边一张焦点卡；下面是这张报表的关键数字卡，再下面的白卡片按报表排：履职表、老师档案、
+/// 教学报告：校长、组长和老师的各张报表共用的页面，铺在外壳底色上。
+/// 页头是返回、报表名、学校 · 校区，右侧是名单的搜索框和刷新；页头下面一行口径说明。
+/// 再下面是这张报表的关键数字卡（最多四张），白卡片按报表排：履职表、老师档案、
 /// 各班成绩、学生名单、点评链、到校与在岗。长名单和点评链按需构建。
 class TeachingReportPage extends ConsumerStatefulWidget {
   const TeachingReportPage({this.initial, super.key});
@@ -166,13 +166,14 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
         caption = [profile.name, who].where((p) => p.isNotEmpty).join(' · ');
       }
     }
-    final only = report == TeachingReport.reviewChain
-        ? switch (_chainFilter['filter']) {
-            'overdue' => '只看点评超时',
-            'leadOverdue' => '只看复核超时',
-            _ => '',
-          }
-        : '';
+    if (report == TeachingReport.reviewChain) {
+      final only = switch (_chainFilter['filter']) {
+        'overdue' => '只看点评超时',
+        'leadOverdue' => '只看复核超时',
+        _ => '',
+      };
+      if (only.isNotEmpty) caption = '$caption · $only';
+    }
 
     final syncNote = hasData && report != TeachingReport.attendance
         ? teachingReportSyncNote(
@@ -182,9 +183,9 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
           )
         : null;
 
-    final headline = state.hasError
+    final tiles = state.hasError
         ? null
-        : reportHeadline(
+        : reportTiles(
             context,
             ref,
             request: request,
@@ -194,59 +195,66 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
             chainFilter: _chainFilter['filter'] ?? '',
             actions: (
               openTeacher: _openTeacher,
-              openWork: (work) => _openWork(work.id),
               setChainFilter: _setChainFilter,
             ),
           );
     final loading = state.isLoading && !state.hasValue;
-
-    final hero = ReportHero(
-      title: title,
-      line: reportScopeLine(base, profile: profile),
-      note: syncNote ?? '',
-      pills: [
-        if (canPop)
-          AppDataGlassIconButton(
-            icon: Icons.arrow_back_rounded,
-            label: '返回',
-            onTap: () => Navigator.of(context).maybePop(),
-          ),
-        if (caption.isNotEmpty)
-          AppDataHeroPill(
-            icon: profile == null
-                ? Icons.apartment_rounded
-                : Icons.person_outline_rounded,
-            label: caption,
-          ),
-        if (only.isNotEmpty)
-          AppDataHeroPill(
-            icon: Icons.filter_alt_outlined,
-            label: only,
-            alert: true,
-          ),
-        AppDataGlassIconButton(
-          icon: Icons.refresh_rounded,
-          label: '刷新报表',
-          enabled: !state.isLoading,
-          onTap: () => ref.read(provider.notifier).refresh(),
-        ),
-      ],
-      ring: headline?.ring,
-      focus: headline?.focus,
-    );
-    final tiles = headline?.tiles;
+    final scopeLine = reportScopeLine(base, profile: profile);
 
     return ColoredBox(
       color: AppColors.page,
       child: LayoutBuilder(
         builder: (context, box) {
           final wide = box.maxWidth >= AppPageBody.wideBreakpoint;
+          final header = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppTitleBar(
+                title: title,
+                caption: caption,
+                onBack: canPop ? () => Navigator.of(context).maybePop() : null,
+                actions: [
+                  if (people && hasData) ...[
+                    TeachingStudentSearch(scope: scope, wide: wide),
+                    const SizedBox(width: AppSpace.s8),
+                  ],
+                  // 图标的点击区域比图标宽，右移 12 让图标贴着内容右边线。
+                  Transform.translate(
+                    offset: const Offset(AppSpace.s12, 0),
+                    child: AppIconAction(
+                      icon: Icons.refresh_rounded,
+                      semanticLabel: '刷新报表',
+                      onTap: state.isLoading
+                          ? null
+                          : () => ref.read(provider.notifier).refresh(),
+                    ),
+                  ),
+                ],
+              ),
+              if (scopeLine.isNotEmpty)
+                Text(
+                  scopeLine,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption12,
+                ),
+              if (syncNote != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  syncNote,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption12,
+                ),
+              ],
+            ],
+          );
           return CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(
               parent: ClampingScrollPhysics(),
             ),
             slivers: [
-              SliverToBoxAdapter(child: hero),
+              SliverToBoxAdapter(child: header),
               reportGap,
               if (tiles != null && tiles.isNotEmpty) ...[
                 SliverToBoxAdapter(child: AppDataTiles(items: tiles)),
@@ -434,13 +442,7 @@ class _TeachingReportPageState extends ConsumerState<TeachingReportPage> {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: AppSpace.s12),
-                    child: Row(
-                      children: [
-                        Expanded(child: TeachingFollowFilter(scope: scope)),
-                        const SizedBox(width: AppSpace.s12),
-                        TeachingStudentSearch(scope: scope, wide: wide),
-                      ],
-                    ),
+                    child: TeachingFollowFilter(scope: scope),
                   ),
                 ),
               SliverToBoxAdapter(
@@ -485,4 +487,3 @@ class _TilesSkeleton extends StatelessWidget {
     );
   }
 }
-

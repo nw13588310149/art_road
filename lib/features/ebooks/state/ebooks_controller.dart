@@ -80,14 +80,6 @@ class EbooksController extends StateNotifier<EbooksState> {
     unawaited(_loadPage(reset: true));
   }
 
-  void resetFilters() {
-    if (!state.hasFilters) {
-      return;
-    }
-    state = state.copyWith(category: EbookCategory.allKey, keyword: '');
-    unawaited(_loadPage(reset: true));
-  }
-
   void setView(EbooksView view) {
     if (view == state.view) {
       return;

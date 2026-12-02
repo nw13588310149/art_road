@@ -354,15 +354,22 @@ class AppDataFocusCard extends StatelessWidget {
                         label: tag!,
                         tone: urgent ? AppTone.danger : AppTone.brand,
                       ),
-                    const Spacer(),
-                    if (trailing != null && trailing!.isNotEmpty)
-                      Text(
-                        trailing!,
-                        style: AppText.number(
-                          size: 13,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
+                    const SizedBox(width: AppSpace.s8),
+                    // 辅文靠右；标签和它放不下时辅文收缩省略，不撑破卡片。
+                    Expanded(
+                      child: trailing != null && trailing!.isNotEmpty
+                          ? Text(
+                              trailing!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.right,
+                              style: AppText.number(
+                                size: 13,
+                                color: AppColors.textSecondary,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                   ],
                 ),
                 const SizedBox(height: AppSpace.s12),

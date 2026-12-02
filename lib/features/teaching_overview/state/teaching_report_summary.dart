@@ -5,20 +5,18 @@ import '../data/teaching_report_models.dart';
 import 'teaching_report_stats.dart';
 import 'teaching_student_query.dart';
 
-/// 履职表头图和数字卡用的汇总：按当前科目筛出的老师，缺样本的指标不计入平均。
+/// 履职表数字卡用的汇总：按当前科目筛出的老师，缺样本的指标不计入平均。
 class TeacherTableSummary {
   const TeacherTableSummary({
-    required this.count,
     required this.averages,
     required this.sums,
     required this.lowestTimely,
   });
 
-  final int count;
   final Map<String, double?> averages;
   final Map<String, double> sums;
 
-  /// 点评及时率最低的一位（有样本的老师里）。
+  /// 点评及时率最低的一位（有样本的老师里），写在「平均及时率」那张卡下面。
   final TeachingRow? lowestTimely;
 
   double? average(String key) => averages[key];
@@ -47,14 +45,13 @@ final teacherTableSummaryProvider = Provider.autoDispose
         if (current == null || value < current) lowest = row;
       }
       return TeacherTableSummary(
-        count: table.rows.length,
         averages: averages,
         sums: sums,
         lowestTimely: lowest,
       );
     });
 
-/// 名单的跟进情况：待跟进、跟进中、已记录处理的人数，以及最该先跟进的一位。
+/// 名单的跟进情况：待跟进、跟进中、已记录处理的人数。
 class TeachingFollowSummary {
   const TeachingFollowSummary({
     required this.total,
@@ -62,7 +59,6 @@ class TeachingFollowSummary {
     required this.following,
     required this.resolved,
     required this.unresolved,
-    required this.next,
   });
 
   final int total;
@@ -72,9 +68,6 @@ class TeachingFollowSummary {
 
   /// 名单里还没改好的问题数之和。
   final int unresolved;
-
-  /// 待跟进里关注信号最多的一位；都跟进过时为 null。
-  final TeachingStudent? next;
 
   int get followed => following + resolved;
 }
@@ -86,7 +79,6 @@ final teachingFollowSummaryProvider = Provider.autoDispose
       var following = 0;
       var resolved = 0;
       var unresolved = 0;
-      TeachingStudent? next;
       for (final student in students) {
         unresolved += student.unresolvedCount;
         switch (student.followStatus) {
@@ -96,7 +88,6 @@ final teachingFollowSummaryProvider = Provider.autoDispose
             resolved++;
           default:
             pending++;
-            if (next == null || student.risk > next.risk) next = student;
         }
       }
       return TeachingFollowSummary(
@@ -105,7 +96,6 @@ final teachingFollowSummaryProvider = Provider.autoDispose
         following: following,
         resolved: resolved,
         unresolved: unresolved,
-        next: next,
       );
     });
 

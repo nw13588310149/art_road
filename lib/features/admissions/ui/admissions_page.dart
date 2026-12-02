@@ -14,8 +14,8 @@ import 'admissions_side_panel.dart';
 
 /// 招生（`/admissions`）：招生老师的「招生工作台」，校长和管理员看到只读的「招生数据」。
 ///
-/// 版式与校长端「今日工作 / 全校学情」同一套数据页：渐变头图、四张数字卡、
-/// 左栏线索列表、右栏规则与漏斗。
+/// 招生老师有真实的「下一位要联系」，保留「今日工作」那样的渐变头图；只读的招生数据
+/// 用普通页头（名称 + 刷新）。两者下面都是四张数字卡、左栏线索列表、右栏规则与漏斗。
 ///
 /// 三个页签：今天要联系（招生老师有待联系的人时默认打开）、全部线索（按该什么时候联系分组，
 /// 可按阶段细分）、公共池。路由参数（都可省略）：`leadId` 打开这条线索，`stage` 先按阶段
@@ -181,7 +181,7 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
                       ),
               ),
             )
-          : const _Skeleton();
+          : _Skeleton(hero: teacher);
     } else {
       final currentTab = teacher || tab != _Tab.due ? tab : _Tab.all;
       body = Opacity(
@@ -189,15 +189,16 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AdmissionsHero(
-              overview: overview,
-              teacher: teacher,
-              next: teacher ? next : null,
-              refreshing: async.isLoading,
-              onRefresh: _refresh,
-              onOpen: _open,
-            ),
-            const SizedBox(height: _gap),
+            if (teacher) ...[
+              AdmissionsHero(
+                overview: overview,
+                next: next,
+                refreshing: async.isLoading,
+                onRefresh: _refresh,
+                onOpen: _open,
+              ),
+              const SizedBox(height: _gap),
+            ],
             AppDataTiles(items: _tiles(overview, teacher)),
             const SizedBox(height: _gap),
             LayoutBuilder(
@@ -263,7 +264,27 @@ class _AdmissionsPageState extends ConsumerState<AdmissionsPage> {
 
     return AppDataPageScaffold(
       onRefresh: overview == null && async.hasError ? null : _refresh,
-      children: [body],
+      gap: _gap,
+      children: [
+        // 只读的招生数据没有「下一位」，不用头图：页头写名称，右侧刷新。
+        if (!teacher)
+          AppTitleBar(
+            title: '招生数据',
+            caption: '只读，线索由招生老师跟进',
+            actions: [
+              // 图标在 44 见方的点击区域中间，右移 12 让它和下面卡片的右边缘对齐。
+              Transform.translate(
+                offset: const Offset(AppSpace.s12, 0),
+                child: AppIconAction(
+                  icon: Icons.refresh_rounded,
+                  semanticLabel: '刷新招生数据',
+                  onTap: async.isLoading ? null : _refresh,
+                ),
+              ),
+            ],
+          ),
+        body,
+      ],
     );
   }
 }
@@ -380,18 +401,22 @@ class _Toolbar extends StatelessWidget {
   }
 }
 
-/// 首次加载的占位：和正式版式同样的结构。
+/// 首次加载的占位：和正式版式同样的结构。[hero] 为 true 时（招生老师）多一块头图。
 class _Skeleton extends StatelessWidget {
-  const _Skeleton();
+  const _Skeleton({required this.hero});
+
+  final bool hero;
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppSkeleton(height: 168, radius: AppRadius.card),
-        SizedBox(height: AppSpace.s16),
-        Row(
+        if (hero) ...const [
+          AppSkeleton(height: 168, radius: AppRadius.card),
+          SizedBox(height: AppSpace.s16),
+        ],
+        const Row(
           children: [
             Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
             SizedBox(width: AppSpace.s12),

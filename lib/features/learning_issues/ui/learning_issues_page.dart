@@ -6,7 +6,6 @@ import '../../../core/network/api_failure.dart';
 import '../../../core/ui/ui.dart';
 import '../../../core/widgets/app_refresh_indicator.dart';
 import '../../shell/state/shell_controller.dart';
-import '../../today/ui/today_page.dart' show todayDateLabel;
 import '../data/learning_issue_models.dart';
 import '../state/learning_issue_controller.dart';
 import 'learning_issue_drawer.dart';
@@ -14,9 +13,9 @@ import 'learning_issue_parts.dart';
 
 /// 学生问题（`/learning-issues`）：老师看自己提出的、校长看全校的，学生看「老师提出的问题」。
 ///
-/// 版式与校长端「今日工作 / 全校学情」同一套数据页：渐变头图（解决率环 + 焦点卡）、
-/// 四张数字卡，左栏「问题清单」（页签 + 搜索），右栏说明与入口。解决率只在头图出现。
-/// 问题在作品点评和月考讲评里提出。
+/// 铺在外壳底色上：普通页头（名称 + 刷新）、四张数字卡，左栏「问题清单」（页签 +
+/// 搜索），右栏说明与入口。解决率写在「已解决」那张卡上；到了复查时间的问题在清单里
+/// 排在最前并标「待复查」，不另外提醒。问题在作品点评和月考讲评里提出。
 class LearningIssuesPage extends ConsumerStatefulWidget {
   const LearningIssuesPage({super.key});
 
@@ -52,36 +51,6 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
 
   void _open(LearningIssue issue, {required bool student}) {
     showLearningIssueDrawer(context, issueId: issue.id, student: student);
-  }
-
-  /// 头图右侧焦点：有到期复查先复查，否则下一条待解决。
-  LearningIssue? _focusIssue(LearningIssueSummary summary) {
-    LearningIssue? due;
-    LearningIssue? open;
-    for (final issue in summary.issues) {
-      if (issue.resolved) continue;
-      if (issue.due) {
-        due ??= issue;
-      } else {
-        open ??= issue;
-      }
-      if (due != null) break;
-    }
-    return due ?? open;
-  }
-
-  String _summaryLine(LearningIssueSummary summary, {required bool student}) {
-    if (summary.total == 0) {
-      return student ? '老师还没有给你提出问题。' : '还没有提出过问题。';
-    }
-    if (summary.openCount == 0) {
-      return '提出的 ${summary.total} 个问题都已解决。';
-    }
-    final due = summary.dueCount;
-    if (due > 0) {
-      return '待解决 ${summary.openCount} 个，其中 $due 个到了复查时间。';
-    }
-    return '待解决 ${summary.openCount} 个，都还没到复查时间。';
   }
 
   /// 第四张卡：校长看提出老师；老师看涉及几位学生；学生看全部问题来自几位老师。
@@ -171,9 +140,15 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
         label: '已解决',
         value: '${summary.resolvedCount}',
         unit: '个',
-        caption: '复查后标记解决',
+        // 解决率跟着已解决的数走：说明行写百分比，旁边的小环是同一个比例。
+        caption: summary.total == 0
+            ? '复查后标记解决'
+            : '解决率 ${summary.resolutionRate}%',
         icon: Icons.check_circle_outline_rounded,
         tint: AppDataTint.teal,
+        ratio: summary.total == 0
+            ? null
+            : summary.resolvedCount / summary.total,
         onTap: () => _filter.setView('resolved'),
       ),
       _fourthTile(summary, student: student, school: school),
@@ -207,27 +182,9 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
             )
           : const _Skeleton();
     } else {
-      final focus = _focusIssue(summary);
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _IssuesHero(
-            title: title,
-            line: _summaryLine(summary, student: student),
-            rate: summary.resolutionRate,
-            ratio: summary.total == 0
-                ? 0.0
-                : summary.resolvedCount / summary.total,
-            total: summary.total,
-            student: student,
-            focus: focus,
-            refreshing: async.isLoading,
-            onRefresh: _refresh,
-            onOpenFocus: focus == null
-                ? null
-                : () => _open(focus, student: student),
-          ),
-          const SizedBox(height: _gap),
           AppDataTiles(
             items: _tiles(summary, student: student, school: school),
           ),
@@ -303,7 +260,27 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
           physics: const AlwaysScrollableScrollPhysics(
             parent: ClampingScrollPhysics(),
           ),
-          child: content,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AppTitleBar(
+                title: title,
+                actions: [
+                  // 图标在 44 见方的点击区域中间，右移 12 让它和下面卡片的右边缘对齐。
+                  Transform.translate(
+                    offset: const Offset(AppSpace.s12, 0),
+                    child: AppIconAction(
+                      icon: Icons.refresh_rounded,
+                      semanticLabel: '刷新问题列表',
+                      onTap: async.isLoading ? null : _refresh,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: _gap),
+              content,
+            ],
+          ),
         ),
       ),
     );
@@ -379,132 +356,6 @@ class _LearningIssuesPageState extends ConsumerState<LearningIssuesPage> {
         description: description,
         actionLabel: action,
         onAction: onAction,
-      ),
-    );
-  }
-}
-
-/// 渐变头图：标题、待解决摘要、解决率环、右侧焦点卡。
-class _IssuesHero extends StatelessWidget {
-  const _IssuesHero({
-    required this.title,
-    required this.line,
-    required this.rate,
-    required this.ratio,
-    required this.total,
-    required this.student,
-    required this.focus,
-    required this.refreshing,
-    required this.onRefresh,
-    required this.onOpenFocus,
-  });
-
-  final String title;
-  final String line;
-  final int rate;
-  final double ratio;
-  final int total;
-  final bool student;
-  final LearningIssue? focus;
-  final bool refreshing;
-  final VoidCallback onRefresh;
-  final VoidCallback? onOpenFocus;
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final issue = focus;
-    return AppDataHero(
-      child: AppDataHeroRow(
-        leading: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                AppDataHeroPill(
-                  icon: Icons.calendar_today_outlined,
-                  label: todayDateLabel(now),
-                ),
-                const SizedBox(width: AppSpace.s8),
-                AppDataGlassIconButton(
-                  icon: Icons.refresh_rounded,
-                  label: '刷新问题列表',
-                  enabled: !refreshing,
-                  onTap: onRefresh,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.s12),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.title24.copyWith(color: AppColors.onBrand),
-            ),
-            const SizedBox(height: AppSpace.s4),
-            Text(
-              line,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.body14.copyWith(
-                color: AppColors.onBrand.withValues(alpha: 0.86),
-              ),
-            ),
-          ],
-        ),
-        ring: (narrow) => AppDataHeroRing(
-          caption: '解决率',
-          primary: '$rate',
-          secondary: '%',
-          ratio: ratio,
-          size: narrow ? AppDataLook.narrowRingSize : AppDataLook.wideRingSize,
-          semanticLabel: '解决率 $rate%，共提出 $total 个问题',
-        ),
-        focus: (_) {
-          if (issue == null) {
-            return AppDataFocusCard(
-              empty: true,
-              icon: total == 0
-                  ? Icons.event_available_outlined
-                  : Icons.check_rounded,
-              tint: AppDataTint.teal,
-              title: total == 0
-                  ? (student ? '还没有老师提出的问题' : '还没有提出过问题')
-                  : '待解决的问题都处理完了',
-              reason: total == 0
-                  ? (student
-                        ? '老师点评或讲评时提出的问题会出现在这里。'
-                        : '点评作品、讲评试卷时可以提出。')
-                  : '可以看看已解决，或去点评时再提出。',
-            );
-          }
-          final due = issue.due;
-          final who = student || issue.studentName.isEmpty
-              ? issue.title
-              : '${issue.studentName} · ${issue.title}';
-          final reason = due
-              ? (issue.reviewAt.isEmpty
-                    ? '已到复查时间'
-                    : '${issueDate(issue.reviewAt)}复查')
-              : (issue.suggestion.isEmpty
-                    ? '待解决'
-                    : issue.suggestion);
-          return AppDataFocusCard(
-            tag: due
-                ? (student ? '到复查' : '先复查')
-                : (student ? '先看这条' : '下一条'),
-            urgent: due && !student,
-            icon: due
-                ? Icons.event_available_outlined
-                : Icons.track_changes_outlined,
-            tint: due ? AppDataTint.amber : AppDataTint.pink,
-            title: who,
-            reason: reason,
-            primaryLabel: '打开详情',
-            onPrimary: onOpenFocus,
-          );
-        },
       ),
     );
   }
@@ -685,7 +536,7 @@ class _IssueSide extends StatelessWidget {
   }
 }
 
-/// 首次加载占位：头图 + 四张卡 + 左右栏。
+/// 首次加载占位：四张卡 + 左右栏（页头已经在上面）。
 class _Skeleton extends StatelessWidget {
   const _Skeleton();
 
@@ -694,8 +545,6 @@ class _Skeleton extends StatelessWidget {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppSkeleton(height: 168, radius: AppRadius.card),
-        SizedBox(height: AppSpace.s16),
         Row(
           children: [
             Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),

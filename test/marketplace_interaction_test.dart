@@ -49,6 +49,17 @@ void main() {
       expect(find.text(hidden), findsNothing, reason: hidden);
     }
     expect(find.text('发现作品'), findsNothing, reason: '只剩一个视图时不显示页签');
+    expect(find.byType(AppDataHero), findsNothing);
+    expect(find.byType(AppDataTiles), findsNothing);
+    expect(
+      find.descendant(of: find.byType(AppTitleBar), matching: find.text('集市')),
+      findsOneWidget,
+    );
+    for (final kept in ['全部作品', '素描', '美术常识', '收藏']) {
+      expect(find.text(kept), findsOneWidget, reason: kept);
+    }
+    expect(find.byType(AppSearchField), findsOneWidget);
+    expect(find.text('去处理'), findsNothing);
     expect(find.textContaining('演示交易'), findsNothing);
     expect(find.textContaining('¥'), findsNothing);
     await tester.tap(find.text('午后的静物').first);
@@ -124,6 +135,66 @@ void main() {
       },
     );
   }
+  testWidgets('discover is a plain header and one card; an order waiting for '
+      'payment shows a reminder above the works', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'token': DemoAccounts.student.token,
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await DemoStore.init();
+    await DemoStore.reset();
+    tester.view.physicalSize = const Size(814, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appStorageProvider.overrideWithValue(AppStorage(prefs))],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: MarketplacePage()),
+        ),
+      ),
+    );
+    await settle(tester);
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pump();
+      await tester.tap(target);
+      await settle(tester);
+    }
+
+    // 没有头图和数字卡；页签和唯一的主按钮在页头里，筛选在白卡里。
+    expect(find.byType(AppDataHero), findsNothing);
+    expect(find.byType(AppDataTiles), findsNothing);
+    final bar = find.byType(AppTitleBar);
+    for (final label in ['集市', '发现作品', '我的订单', '创作者工作台', '发布作品']) {
+      expect(
+        find.descendant(of: bar, matching: find.text(label)),
+        findsOneWidget,
+        reason: label,
+      );
+    }
+    expect(find.text('集市审核'), findsNothing);
+    for (final label in ['美术常识', '收藏', '最近发布', '数字授权', '仅展示']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    expect(find.text('8 件 · $marketDemoNote'), findsOneWidget);
+    expect(find.text('去处理'), findsNothing);
+
+    await tap(find.text('午后的静物'));
+    await tap(find.text('购买使用许可'));
+    await tap(find.text('我已阅读并同意以上交易说明'));
+    await tap(find.textContaining('创建订单 ·'));
+    expect(find.text('待付款'), findsOneWidget);
+    await tap(find.byTooltip('返回').first);
+    await tap(find.text('发现作品'));
+    expect(find.text('「午后的静物」待付款 ¥18.00，超时未付款会自动取消'), findsOneWidget);
+    await tap(find.text('去处理'));
+    expect(find.textContaining('模拟支付 ¥'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
   testWidgets(
     'physical checkout validates and preserves address form on server error',
     (tester) async {

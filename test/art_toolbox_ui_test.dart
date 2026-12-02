@@ -97,11 +97,21 @@ void main() {
       'home lists every group and tool on one page at ${size.width.round()}',
       (tester) async {
         await _pumpToolbox(tester, size: size);
-        expect(find.text('画室工具箱'), findsOneWidget);
+        // 普通页头，没有渐变头图和数字卡；每组工具只在分组标题出现一次。
+        expect(
+          find.descendant(
+            of: find.byType(AppTitleBar),
+            matching: find.text('画室工具箱'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(AppDataHero), findsNothing);
+        expect(find.byType(AppDataTiles), findsNothing);
         for (final group in ArtToolGroup.values) {
-          // 数字卡标题与工具分组标题各有一处。
-          expect(find.text(group.label), findsAtLeastNWidgets(2));
+          expect(find.text(group.label), findsOneWidget);
         }
+        // 上传入口只在「当前画作」卡里。
+        expect(find.text('上传图片'), findsOneWidget);
         for (final tool in ArtTool.values) {
           final item = find.text(tool.label);
           expect(item, findsOneWidget);
@@ -213,8 +223,8 @@ void main() {
   ) async {
     final image = await _sampleImage(tester);
     await _pumpToolbox(tester, size: const Size(950, 740), image: image);
-    // 头图摘要、数字卡、焦点卡与当前画作栏都会写画名。
-    expect(find.text('测试图'), findsAtLeastNWidgets(1));
+    // 首页只有「当前画作」卡写画名。
+    expect(find.text('测试图'), findsOneWidget);
     await tester.tap(find.text(ArtTool.mirror.label));
     await tester.pump();
     await tester.tap(find.text('切换工具'));
@@ -226,8 +236,8 @@ void main() {
     expect(find.text('选一张画作，开始使用「构图网格」'), findsNothing);
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
-    expect(find.text('看画分析'), findsAtLeastNWidgets(1));
-    expect(find.text('测试图'), findsAtLeastNWidgets(1));
+    expect(find.text('看画分析'), findsOneWidget);
+    expect(find.text('测试图'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

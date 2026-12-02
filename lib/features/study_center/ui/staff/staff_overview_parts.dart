@@ -7,7 +7,8 @@ import '../../state/staff_study_stats.dart';
 import '../student/student_study_parts.dart';
 import '../widgets/study_common.dart';
 
-/// 班级学情四张数字卡：参考人数 / 最高 / 最低 / 中位数。均分只在头图环里。
+/// 班级学情四张数字卡：平均分 / 最高分 / 最低分 / 中位数。满分和参考人数写在平均分
+/// 的说明行，高于均分的人数（选了科目时还有 A 档人数）写在中位数的说明行。
 class StaffStudyTiles extends StatelessWidget {
   const StaffStudyTiles({
     required this.stats,
@@ -29,13 +30,20 @@ class StaffStudyTiles extends StatelessWidget {
         .where((s) => s.subject.subjectName == stats.subjectLabel)
         .firstOrNull
         ?.topCount;
-    final String countCaption;
+    final String averageCaption;
+    final String medianCaption;
     if (loading) {
-      countCaption = '加载中';
-    } else if (top != null) {
-      countCaption = 'A 档 $top 人 · 高于均分 ${stats.aboveAverage} 人';
+      averageCaption = '加载中';
+      medianCaption = '加载中';
     } else {
-      countCaption = '高于均分 ${stats.aboveAverage} 人';
+      averageCaption = [
+        if (full != null) '满分 ${formatScore(full)}',
+        '${summary.count} 人参考',
+      ].join(' · ');
+      medianCaption = [
+        if (top != null) 'A 档 $top 人',
+        '高于均分 ${stats.aboveAverage} 人',
+      ].join(' · ');
     }
 
     String gapCaption(double? score, {required bool above}) {
@@ -48,11 +56,11 @@ class StaffStudyTiles extends StatelessWidget {
     return AppDataTiles(
       items: [
         AppDataTile(
-          label: '参考人数',
-          value: loading ? '—' : '${summary.count}',
-          unit: '人',
-          caption: countCaption,
-          icon: Icons.groups_outlined,
+          label: '平均分',
+          value: loading ? '—' : formatScore(average),
+          unit: '分',
+          caption: averageCaption,
+          icon: Icons.show_chart_rounded,
           tint: AppDataTint.purple,
           onTap: onOpenRanking,
         ),
@@ -78,11 +86,7 @@ class StaffStudyTiles extends StatelessWidget {
           label: '中位数',
           value: loading ? '—' : formatScore(summary.median),
           unit: '分',
-          caption: loading
-              ? '加载中'
-              : full == null
-              ? stats.subjectLabel
-              : '${stats.subjectLabel} · 满分 ${formatScore(full)}',
+          caption: medianCaption,
           icon: Icons.horizontal_rule_rounded,
           tint: AppDataTint.blue,
           onTap: onOpenRanking,

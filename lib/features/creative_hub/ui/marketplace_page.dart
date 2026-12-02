@@ -39,9 +39,9 @@ class MarketplacePage extends ConsumerWidget {
 /// 页头上的几个视图；其余（作品、订单、发布）是从这些视图点进去的下一层。
 const _tabViews = {'discover', 'orders', 'seller', 'moderation'};
 
-/// 集市：发现作品是数据页（头图里切换视图和科目，焦点卡里是待付款 / 待发货的订单或
-/// 「发布作品」）；我的订单 / 创作者工作台 / 集市审核（校长、管理员）沿用页头加白色底板。
-/// 点进去的作品、订单和发布表单各占整页，返回回到来处。
+/// 集市：页头「集市」+ 发现作品 / 我的订单 / 创作者工作台（校长、管理员多集市审核），
+/// 唯一的主按钮「发布作品」。四个视图都铺在外壳底色上：页头在同一个位置，下面是白卡
+/// （发现作品另有订单提醒）。点进去的作品、订单和发布表单各占整页白色底板，返回回到来处。
 class _DemoMarketplacePage extends ConsumerStatefulWidget {
   const _DemoMarketplacePage();
   @override
@@ -141,7 +141,7 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
     );
   }
 
-  /// 发现作品是数据页，铺在外壳底色上；其余视图和子页保持原来的白色底板。
+  /// 作品、订单、发布表单这些下一层页面用整页白色底板。
   Widget _surface(Widget child) =>
       ShellPageSurface(clipBehavior: Clip.antiAlias, child: child);
 
@@ -209,91 +209,119 @@ class __DemoMarketplacePageState extends ConsumerState<_DemoMarketplacePage> {
       ],
       if (manager) const AppViewTab(value: 'moderation', label: '集市审核'),
     ];
-    void select(String v) => setState(() => _view = v);
+    final header = AppTitleBar(
+      title: '集市',
+      tabs: tabs.length < 2
+          ? null
+          : AppViewTabs<String>(
+              items: tabs,
+              value: view,
+              onChanged: (v) => setState(() => _view = v),
+            ),
+      actions: [
+        if (view == 'orders')
+          AppPlainButton(
+            label: '收货地址',
+            icon: Icons.location_on_outlined,
+            onTap: () => showAppDrawer<void>(
+              context: context,
+              builder: (_) => const MarketAddressBook(),
+            ),
+          )
+        else
+          AppIconAction(
+            icon: Icons.refresh_rounded,
+            semanticLabel: switch (view) {
+              'moderation' => '刷新审核队列',
+              'seller' => '刷新工作台',
+              _ => '刷新集市',
+            },
+            onTap: view == 'moderation'
+                ? () => ref.invalidate(marketModerationProvider)
+                : ref.read(commerceProvider.notifier).load,
+          ),
+        if (commerce && view != 'moderation') ...[
+          const SizedBox(width: AppSpace.s8),
+          AppButton(
+            label: '发布作品',
+            icon: Icons.add_rounded,
+            onTap: () => _edit(),
+          ),
+        ],
+      ],
+    );
     if (view == 'discover') {
       return MarketHome(
-        views: [
-          for (final tab in tabs)
-            AppDataHeroTab(value: tab.value, label: tab.label),
-        ],
-        view: view,
-        onView: select,
+        header: header,
         search: _search,
         onOpen: _open,
         onOpenOrder: _openOrder,
-        onPublish: () => _edit(),
+        onOpenOrders: ({required seller}) => setState(() {
+          if (seller) _sellerTab = 'orders';
+          _view = seller ? 'seller' : 'orders';
+        }),
       );
     }
-    return _surface(_tabPage(tabs, view, commerce));
+    return _tabPage(header, view);
   }
 
-  Widget _tabPage(List<AppViewTab<String>> tabs, String view, bool commerce) {
-    return AppPageBody.slivers(
-      slivers: (context, wide) => [
-        SliverToBoxAdapter(
-          child: AppTitleBar(
-            title: '集市',
-            tabs: tabs.length < 2
-                ? null
-                : AppViewTabs<String>(
-                    items: tabs,
-                    value: view,
-                    onChanged: (v) => setState(() => _view = v),
-                  ),
-            actions: [
-              if (view == 'orders')
-                AppPlainButton(
-                  label: '收货地址',
-                  icon: Icons.location_on_outlined,
-                  onTap: () => showAppDrawer<void>(
-                    context: context,
-                    builder: (_) => const MarketAddressBook(),
-                  ),
-                ),
-              if (view == 'seller' || view == 'moderation')
-                AppIconAction(
-                  icon: Icons.refresh_rounded,
-                  semanticLabel: view == 'moderation' ? '刷新审核队列' : '刷新工作台',
-                  onTap: view == 'moderation'
-                      ? () => ref.invalidate(marketModerationProvider)
-                      : ref.read(commerceProvider.notifier).load,
-                ),
-              if (commerce && view != 'moderation') ...[
-                const SizedBox(width: AppSpace.s8),
-                AppButton(
-                  label: '发布作品',
-                  icon: Icons.add_rounded,
-                  onTap: () => _edit(),
-                ),
-              ],
-            ],
-          ),
-        ),
-        ...switch (view) {
-          'orders' => [
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s12)),
-            MarketOrderList(
-              seller: false,
-              wide: wide,
-              onSelect: _openOrder,
-              onBrowse: () => setState(() => _view = 'discover'),
+  /// 订单、工作台、审核：页头和发现作品在同一个位置（切页签时不跳），
+  /// 下面一张撑满的白卡，内容在卡里滚动。
+  Widget _tabPage(Widget header, String view) {
+    return ColoredBox(
+      color: AppColors.page,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          const SizedBox(height: AppSpace.s16),
+          Expanded(
+            child: Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(color: AppColors.lineSoft),
+              ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final wide = AppPageBody.isWide(box.maxWidth);
+                  return CustomScrollView(
+                    slivers: [
+                      SliverPadding(
+                        padding: const EdgeInsets.all(AppSpace.card),
+                        sliver: SliverMainAxisGroup(
+                          slivers: switch (view) {
+                            'orders' => [
+                              MarketOrderList(
+                                seller: false,
+                                wide: wide,
+                                onSelect: _openOrder,
+                                onBrowse: () =>
+                                    setState(() => _view = 'discover'),
+                              ),
+                            ],
+                            'seller' => marketSellerSlivers(
+                              tab: _sellerTab,
+                              onTab: (v) => setState(() => _sellerTab = v),
+                              wide: wide,
+                              onDetail: _open,
+                              onEdit: _edit,
+                              onOrder: _openOrder,
+                            ),
+                            'moderation' => marketModerationSlivers(),
+                            _ => const <Widget>[],
+                          },
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
-          ],
-          'seller' => marketSellerSlivers(
-            tab: _sellerTab,
-            onTab: (v) => setState(() => _sellerTab = v),
-            wide: wide,
-            onDetail: _open,
-            onEdit: _edit,
-            onOrder: _openOrder,
           ),
-          'moderation' => [
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpace.s12)),
-            ...marketModerationSlivers(),
-          ],
-          _ => const <Widget>[],
-        },
-      ],
+        ],
+      ),
     );
   }
 }

@@ -46,7 +46,11 @@ class ReportColumns extends StatelessWidget {
         if (box.maxWidth - _gap - sideWidth < 480) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [mainCard, const SizedBox(height: _gap), sideCard],
+            children: [
+              mainCard,
+              const SizedBox(height: _gap),
+              sideCard,
+            ],
           );
         }
         return Row(
@@ -61,6 +65,31 @@ class ReportColumns extends StatelessWidget {
     );
   }
 }
+
+/// 报表的白卡片（Sliver 版）：长名单、点评链这类按需构建的列表放进来。
+class ReportSliverCard extends StatelessWidget {
+  const ReportSliverCard({required this.slivers, super.key});
+
+  final List<Widget> slivers;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedSliver(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.lineSoft),
+      ),
+      sliver: SliverPadding(
+        padding: const EdgeInsets.all(AppSpace.card),
+        sliver: SliverMainAxisGroup(slivers: slivers),
+      ),
+    );
+  }
+}
+
+/// 报表区块之间的 16。
+const reportGap = SliverToBoxAdapter(child: SizedBox(height: AppSpace.s16));
 
 /// 8 的状态圆点。
 class ReportDot extends StatelessWidget {

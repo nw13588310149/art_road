@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../shell/state/shell_controller.dart';
 import '../../../shell/ui/shell_layout.dart';
+import '../../data/study_logic.dart';
 import '../../data/study_models.dart';
 import '../../state/staff_study_controller.dart';
 import '../../state/staff_study_stats.dart';
@@ -11,11 +12,11 @@ import '../../state/study_center_args.dart';
 import '../student/student_growth_view.dart';
 import '../student/student_report_view.dart';
 import '../student/student_study_parts.dart';
+import 'staff_critique_entry.dart';
 import 'staff_exam_selector.dart';
 import 'staff_overview_parts.dart';
 import 'staff_score_charts.dart';
 import 'staff_student_list.dart';
-import 'staff_study_hero.dart';
 
 /// 成绩报告 / 曲线仍是留白语言，在数据页路由上自铺白底板。
 Widget _staffDetailSurface(Widget child) => ShellPageSurface(
@@ -127,28 +128,52 @@ class _StaffOverviewState extends ConsumerState<_StaffOverview> {
     final exam = state.exam;
     final title = role.trim() == 'principal' ? '全校学情' : '班级学情';
 
-    final Widget content;
+    final subject = state.subject;
     final placeholder = _placeholder(state, controller);
-    if (placeholder != null || exam == null || stats == null) {
-      content = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _EmptyHero(
-            title: title,
-            schoolName: schoolName,
+    final ready = placeholder == null && exam != null && stats != null;
+    final examDate = exam == null ? '' : studyDateText(exam.examTime);
+
+    // 页头：名称、学校和考试日期，右侧换考试、（选了科目时）月考讲评、刷新。
+    final header = AppTitleBar(
+      title: title,
+      caption: [
+        if (schoolName.isNotEmpty) schoolName,
+        if (ready && examDate.isNotEmpty) '$examDate 考试',
+      ].join(' · '),
+      actions: [
+        if (state.exams.isNotEmpty)
+          StaffExamSelector(
             exams: state.exams,
             selectedId: state.examId,
-            onSelectExam: controller.selectExam,
-            onRefresh: controller.refresh,
-            refreshing: state.loading,
+            onSelected: controller.selectExam,
           ),
-          const SizedBox(height: _gap),
-          placeholder ?? const _StaffSkeleton(),
-        ],
-      );
+        if (ready && subject != null)
+          Padding(
+            padding: const EdgeInsets.only(left: AppSpace.s4),
+            child: StaffCritiqueAction(
+              examId: exam.examId,
+              subjectId: subject.subjectId,
+            ),
+          ),
+        // 图标在 44 见方的点击区域中间，右移 12 让它和下面卡片的右边缘对齐。
+        Transform.translate(
+          offset: const Offset(AppSpace.s12, 0),
+          child: AppIconAction(
+            icon: Icons.refresh_rounded,
+            semanticLabel: '刷新学情数据',
+            onTap: state.loading || state.rowsLoading
+                ? null
+                : controller.refresh,
+          ),
+        ),
+      ],
+    );
+
+    final Widget content;
+    if (!ready) {
+      content = placeholder ?? const _StaffSkeleton();
     } else {
       final waiting = state.rowsLoading && state.rows.isEmpty;
-      final subject = state.subject;
       content = Opacity(
         opacity: state.rowsLoading && state.rows.isNotEmpty
             ? AppOpacity.disabled
@@ -156,21 +181,14 @@ class _StaffOverviewState extends ConsumerState<_StaffOverview> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            StaffStudyHero(
-              title: title,
-              schoolName: schoolName,
-              exam: exam,
-              stats: stats,
-              exams: state.exams,
-              onSelectExam: controller.selectExam,
-              onRefresh: controller.refresh,
-              onScrollToRanking: _scrollToRanking,
-              onSelectSubject: controller.selectSubject,
-              refreshing: state.loading || state.rowsLoading,
-              subjectId: subject?.subjectId ?? '',
-              subjectName: subject?.subjectName ?? '',
-            ),
-            const SizedBox(height: _gap),
+            if (exam.subjects.isNotEmpty) ...[
+              _SubjectRow(
+                exam: exam,
+                subject: subject,
+                onSelect: controller.selectSubject,
+              ),
+              const SizedBox(height: _gap),
+            ],
             StaffStudyTiles(
               stats: stats,
               loading: waiting,
@@ -245,9 +263,10 @@ class _StaffOverviewState extends ConsumerState<_StaffOverview> {
       color: AppColors.page,
       child: AppDataPageScaffold(
         paintPage: false,
+        gap: _gap,
         onRefresh: controller.refresh,
         controller: _scrollController,
-        children: [content],
+        children: [header, content],
       ),
     );
   }
@@ -298,92 +317,52 @@ class _StaffOverviewState extends ConsumerState<_StaffOverview> {
   }
 }
 
-class _EmptyHero extends StatelessWidget {
-  const _EmptyHero({
-    required this.title,
-    required this.schoolName,
-    required this.exams,
-    required this.selectedId,
-    required this.onSelectExam,
-    required this.onRefresh,
-    required this.refreshing,
+/// 页头下面一行：左边切换总分和各科，右边是所选科目的月考讲评状态。
+class _SubjectRow extends StatelessWidget {
+  const _SubjectRow({
+    required this.exam,
+    required this.subject,
+    required this.onSelect,
   });
 
-  final String title;
-  final String schoolName;
-  final List<TeacherExam> exams;
-  final String selectedId;
-  final ValueChanged<String> onSelectExam;
-  final VoidCallback onRefresh;
-  final bool refreshing;
+  final TeacherExam exam;
+
+  /// 当前科目；空表示总分。
+  final TeacherExamSubject? subject;
+
+  /// 选科目；空串回到总分。
+  final ValueChanged<String> onSelect;
 
   @override
   Widget build(BuildContext context) {
-    return AppDataHero(
-      child: AppDataHeroRow(
-        leading: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              children: [
-                if (schoolName.isNotEmpty) ...[
-                  Flexible(
-                    child: AppDataHeroPill(
-                      icon: Icons.apartment_rounded,
-                      label: schoolName,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpace.s8),
-                ],
-                AppDataGlassIconButton(
-                  icon: Icons.refresh_rounded,
-                  label: '刷新学情数据',
-                  enabled: !refreshing,
-                  onTap: onRefresh,
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpace.s12),
-            Text(
-              title,
-              maxLines: 1,
-              style: AppText.title24.copyWith(color: AppColors.onBrand),
-            ),
-            const SizedBox(height: AppSpace.s4),
-            Text(
-              exams.isEmpty ? '还没有可查看的考试' : '请选择一场已出分的考试',
-              style: AppText.body14.copyWith(
-                color: AppColors.onBrand.withValues(alpha: 0.86),
-              ),
-            ),
-            if (exams.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.s12),
-              StaffExamSelector(
-                exams: exams,
-                selectedId: selectedId,
-                onSelected: onSelectExam,
-                heroStyle: true,
-              ),
-            ],
-          ],
-        ),
-        ring: (narrow) => AppDataHeroRing(
-          caption: '均分',
-          primary: '—',
-          secondary: '',
-          ratio: 0,
-          size: narrow ? AppDataLook.narrowRingSize : AppDataLook.wideRingSize,
-          semanticLabel: '暂无均分',
-        ),
-        focus: (_) => const AppDataFocusCard(
-          empty: true,
-          icon: Icons.insights_outlined,
-          tint: AppDataTint.purple,
-          title: '暂无学情',
-          reason: '出分后这里会提示下一步',
-        ),
+    final current = subject;
+    final filter = Semantics(
+      container: true,
+      label: '科目',
+      child: AppFilterBar<String>(
+        items: [
+          const AppFilterItem(value: '', label: '总分'),
+          for (final item in exam.subjects)
+            AppFilterItem(value: item.subjectName, label: item.subjectName),
+        ],
+        value: current?.subjectName ?? '',
+        onChanged: onSelect,
       ),
+    );
+    if (current == null) return filter;
+    // 两边各自最多占一半、分靠两端：科目多时左边可以横向滑动，右边的说明放不下就省略。
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(child: filter),
+        const SizedBox(width: AppSpace.s16),
+        Flexible(
+          child: StaffCritiqueStatus(
+            examId: exam.examId,
+            subjectId: current.subjectId,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -495,8 +474,6 @@ class _StaffSkeleton extends StatelessWidget {
     return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppSkeleton(height: 168, radius: AppRadius.card),
-        SizedBox(height: AppSpace.s16),
         Row(
           children: [
             Expanded(child: AppSkeleton(height: 104, radius: AppRadius.card)),
