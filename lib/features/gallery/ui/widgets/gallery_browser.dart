@@ -1,21 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/art/art_tokens.dart';
 import '../../../../core/ui/ui.dart';
 import '../../../../core/widgets/app_refresh_indicator.dart';
 import '../../data/gallery_models.dart';
-import '../../state/gallery_overview.dart';
 import '../../state/gallery_state.dart';
-import 'gallery_hero.dart';
 import 'gallery_widgets.dart';
 
-/// 素材中心的入口屏，与「今日工作」同一套数据页版式：渐变头图（科目胶囊、
-/// 名师范画环、推荐高分卷）、四张数字卡，范画瀑布流放在一张白卡里，卡标题行是
-/// 题材、搜索和排序。整页一起滚动，到底自动加载下一页。
-class GalleryBrowser extends ConsumerWidget {
+/// 素材中心的入口屏：页头（名称、科目页签，右边搜索、排序和「我的收藏」）直接放在
+/// 外壳底色上，范画瀑布流放在一张白卡里，卡标题行是件数和题材切换。整页一起滚动，
+/// 下拉刷新，到底自动加载下一页。
+class GalleryBrowser extends StatelessWidget {
   const GalleryBrowser({
     required this.state,
     required this.scrollController,
@@ -27,7 +23,6 @@ class GalleryBrowser extends ConsumerWidget {
     required this.onResetFilters,
     required this.onRefresh,
     required this.onOpen,
-    required this.onOpenWork,
     required this.onToggleFavorite,
     required this.onOpenCollection,
     super.key,
@@ -43,9 +38,10 @@ class GalleryBrowser extends ConsumerWidget {
   final VoidCallback onResetFilters;
   final Future<void> Function() onRefresh;
   final ValueChanged<GalleryWork> onOpen;
-  final ValueChanged<String> onOpenWork;
   final ValueChanged<GalleryWork> onToggleFavorite;
   final VoidCallback onOpenCollection;
+
+  static const subjects = <String>['', '素描', '色彩', '速写'];
 
   static const double _gap = AppSpace.s16;
 
@@ -68,20 +64,14 @@ class GalleryBrowser extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final overview = ref.watch(galleryOverviewProvider).valueOrNull;
-    Future<void> refreshAll() {
-      ref.invalidate(galleryOverviewProvider);
-      return onRefresh();
-    }
-
+  Widget build(BuildContext context) {
     return ColoredBox(
       color: AppColors.page,
       child: Stack(
         fit: StackFit.expand,
         children: [
           AppRefreshIndicator(
-            onRefresh: refreshAll,
+            onRefresh: onRefresh,
             child: LayoutBuilder(
               builder: (context, box) {
                 final wide = AppPageBody.isWide(box.maxWidth);
@@ -91,18 +81,7 @@ class GalleryBrowser extends ConsumerWidget {
                     parent: ClampingScrollPhysics(),
                   ),
                   slivers: [
-                    SliverToBoxAdapter(
-                      child: GalleryHero(
-                        overview: overview,
-                        subject: state.subject,
-                        onSubjectChanged: onSubjectChanged,
-                        onRefresh: () => unawaited(refreshAll()),
-                        onOpen: (work) => onOpenWork(work.id),
-                        onBack: onBack,
-                      ),
-                    ),
-                    const SliverToBoxAdapter(child: SizedBox(height: _gap)),
-                    SliverToBoxAdapter(child: _tiles(overview)),
+                    SliverToBoxAdapter(child: _header(wide)),
                     const SliverToBoxAdapter(child: SizedBox(height: _gap)),
                     DecoratedSliver(
                       decoration: BoxDecoration(
@@ -118,14 +97,12 @@ class GalleryBrowser extends ConsumerWidget {
                               child: _CardHeader(
                                 state: state,
                                 onCategoryChanged: onCategoryChanged,
-                                onSortChanged: onSortChanged,
-                                onKeywordChanged: onKeywordChanged,
                               ),
                             ),
                             const SliverToBoxAdapter(
                               child: SizedBox(height: AppSpace.s16),
                             ),
-                            ..._content(wide),
+                            ..._content(wide, box.maxHeight),
                           ],
                         ),
                       ),
@@ -144,59 +121,63 @@ class GalleryBrowser extends ConsumerWidget {
     );
   }
 
-  Widget _tiles(GalleryOverview? data) {
-    String count(int? value) => value == null ? '–' : '$value';
-    final top = data?.topExamPaper();
-    final subjects = [
-      for (final subject in GalleryHero.subjects.skip(1))
-        '$subject ${data?.bySubject[subject] ?? 0}',
-    ].join(' · ');
-    return AppDataTiles(
-      items: [
-        AppDataTile(
-          label: '素材总数',
-          value: count(data?.total),
-          unit: '幅',
-          caption: data == null ? '' : subjects,
-          icon: Icons.collections_outlined,
-          tint: AppDataTint.purple,
+  /// 页头：科目是第一级，放在名称旁边；搜索、排序和收藏入口靠右。
+  Widget _header(bool wide) {
+    return AppTitleBar(
+      title: '素材中心',
+      onBack: onBack,
+      tabs: AppViewTabs<String>(
+        items: [
+          for (final subject in subjects)
+            AppViewTab(value: subject, label: subject.isEmpty ? '全部' : subject),
+        ],
+        value: state.subject,
+        onChanged: onSubjectChanged,
+      ),
+      actions: [
+        SizedBox(
+          width: wide ? 240 : 200,
+          child: GallerySearchBox(
+            keyword: state.keyword,
+            onChanged: onKeywordChanged,
+          ),
         ),
-        AppDataTile(
-          label: '联考高分卷',
-          value: count(data?.examCount),
-          unit: '幅',
-          caption: top == null ? '各科高分原卷' : '最高 ${formatScore(top.score)} 分',
-          icon: Icons.workspace_premium_outlined,
-          tint: AppDataTint.amber,
-        ),
-        AppDataTile(
-          label: '学生优秀作品',
-          value: count(data?.studentCount),
-          unit: '幅',
-          caption: '同龄人的作品，可对照练习',
-          icon: Icons.emoji_people_outlined,
-          tint: AppDataTint.teal,
-        ),
-        AppDataTile(
-          label: '我的收藏',
-          value: count(data?.favoriteCount),
-          unit: '幅',
-          caption: '点星标收藏的范画',
-          icon: Icons.star_border_rounded,
-          tint: AppDataTint.pink,
-          onTap: onOpenCollection,
+        const SizedBox(width: AppSpace.s4),
+        GallerySortButton(value: state.sort, onChanged: onSortChanged),
+        // 按钮自带 12 的内距，向右抵消，文字和下面白卡的右边缘对齐。
+        Transform.translate(
+          offset: const Offset(AppSpace.s12, 0),
+          child: AppPlainButton(
+            label: '我的收藏',
+            icon: Icons.star_border_rounded,
+            onTap: onOpenCollection,
+          ),
         ),
       ],
     );
   }
 
-  List<Widget> _content(bool wide) {
+  /// 白卡以外和卡标题行占去的高度：页头 44、间距 16、卡内距 16 × 2、卡标题行 44
+  /// 和它下面的 16、页面底部 16。
+  static const double _chrome = 168;
+
+  List<Widget> _content(bool wide, double viewport) {
     if (state.works.isEmpty) {
+      // 没有范画时白卡撑到一屏的底，空状态居中，下面不露出一大片底色。
       return [
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 48),
-            child: Center(child: _emptyBody()),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: viewport.isFinite && viewport > _chrome
+                  ? viewport - _chrome
+                  : 0,
+            ),
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                child: _emptyBody(),
+              ),
+            ),
           ),
         ),
       ];
@@ -260,104 +241,52 @@ class GalleryBrowser extends ConsumerWidget {
   }
 }
 
-/// 卡标题行：「范画 · 共 n 幅」、题材切换，右边搜索和排序；放不下时题材换到第二行。
+/// 卡标题行：「范画 · 共 n 幅」，后面是题材切换；题材多时可以左右滑动。
 class _CardHeader extends StatelessWidget {
-  const _CardHeader({
-    required this.state,
-    required this.onCategoryChanged,
-    required this.onSortChanged,
-    required this.onKeywordChanged,
-  });
+  const _CardHeader({required this.state, required this.onCategoryChanged});
 
   final GalleryState state;
   final ValueChanged<String> onCategoryChanged;
-  final ValueChanged<GallerySort> onSortChanged;
-  final ValueChanged<String> onKeywordChanged;
-
-  /// 标题约 100、五个题材约 330、搜索和排序约 300。
-  static const double _oneRowWidth = 800;
 
   @override
   Widget build(BuildContext context) {
     final categories = GalleryBrowser.categoriesOf(state);
     final showCount = state.works.isNotEmpty && state.total > 0;
-    final heading = Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        Semantics(header: true, child: Text('范画', style: AppText.title16)),
-        if (showCount) ...[
-          const SizedBox(width: AppSpace.s8),
-          Text('共 ${state.total} 幅', style: AppText.caption12),
-        ],
-      ],
-    );
-    final Widget? tabs = categories.isEmpty
-        ? null
-        : AppViewTabs<String>(
-            dense: true,
-            items: [
-              const AppViewTab(value: GalleryCategory.allKey, label: '全部题材'),
-              for (final category in categories)
-                AppViewTab(
-                  value: category.key,
-                  label: GalleryBrowser.shortLabel(category),
-                ),
-            ],
-            value: state.category,
-            onChanged: onCategoryChanged,
-          );
-    final tools = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          width: 220,
-          child: GallerySearchBox(
-            keyword: state.keyword,
-            onChanged: onKeywordChanged,
-            size: AppControlSize.sm,
-          ),
-        ),
-        const SizedBox(width: AppSpace.s8),
-        GallerySortButton(value: state.sort, onChanged: onSortChanged),
-      ],
-    );
-    return LayoutBuilder(
-      builder: (context, box) {
-        if (tabs == null || box.maxWidth >= _oneRowWidth) {
-          return Row(
-            children: [
-              heading,
-              const SizedBox(width: AppSpace.s24),
-              Expanded(
-                child: tabs == null
-                    ? const SizedBox.shrink()
-                    : Align(
-                        alignment: Alignment.centerLeft,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: tabs,
-                        ),
+    return SizedBox(
+      height: AppViewTabs.height,
+      child: Row(
+        children: [
+          Semantics(header: true, child: Text('范画', style: AppText.title16)),
+          if (showCount) ...[
+            const SizedBox(width: AppSpace.s8),
+            Text('共 ${state.total} 幅', style: AppText.caption12),
+          ],
+          if (categories.isNotEmpty) ...[
+            const SizedBox(width: AppSpace.s24),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: AppViewTabs<String>(
+                  dense: true,
+                  items: [
+                    const AppViewTab(
+                      value: GalleryCategory.allKey,
+                      label: '全部题材',
+                    ),
+                    for (final category in categories)
+                      AppViewTab(
+                        value: category.key,
+                        label: GalleryBrowser.shortLabel(category),
                       ),
+                  ],
+                  value: state.category,
+                  onChanged: onCategoryChanged,
+                ),
               ),
-              const SizedBox(width: AppSpace.s16),
-              tools,
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(children: [heading, const Spacer(), tools]),
-            const SizedBox(height: AppSpace.s12),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: tabs,
             ),
           ],
-        );
-      },
+        ],
+      ),
     );
   }
 }

@@ -149,13 +149,11 @@ class GallerySearchBox extends StatefulWidget {
   const GallerySearchBox({
     required this.keyword,
     required this.onChanged,
-    this.size = AppControlSize.md,
     super.key,
   });
 
   final String keyword;
   final ValueChanged<String> onChanged;
-  final AppControlSize size;
 
   @override
   State<GallerySearchBox> createState() => _GallerySearchBoxState();
@@ -205,7 +203,6 @@ class _GallerySearchBoxState extends State<GallerySearchBox> {
     return AppSearchField(
       controller: _controller,
       hint: '搜索标题、作者、要点',
-      size: widget.size,
       onChanged: _schedule,
       onSubmitted: _submit,
       onCleared: () => _submit(''),

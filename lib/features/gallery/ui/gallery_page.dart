@@ -9,7 +9,6 @@ import '../../shell/ui/shell_layout.dart';
 import '../../smart_campus/navigation/group_chat_return.dart';
 import '../data/gallery_models.dart';
 import '../state/gallery_controller.dart';
-import '../state/gallery_overview.dart';
 import '../state/gallery_state.dart';
 import 'gallery_detail_view.dart';
 import 'widgets/gallery_browser.dart';
@@ -20,7 +19,7 @@ import 'widgets/gallery_browser.dart';
 /// 'category': 分类 key 或名称, 'workId': String}`；带 `workId` 时直接打开详情，
 /// 详情返回即关闭本页（回到收藏、群聊等来源页）。
 /// 从侧栏进入（一级页）不显示返回；从其他页面带参数打开时才显示返回。
-/// 列表是数据页版式，自己铺外壳底色；详情自己铺白色底板。
+/// 列表是普通页头加一张白卡，自己铺外壳底色；详情自己铺白色底板。
 class GalleryPage extends ConsumerStatefulWidget {
   const GalleryPage({super.key});
 
@@ -83,7 +82,6 @@ class _GalleryPageState extends ConsumerState<GalleryPage> {
       AppToast.showError(context, '收藏失败，请稍后重试');
       return;
     }
-    ref.invalidate(galleryOverviewProvider);
     AppToast.showSuccess(context, work.favorite ? '已取消收藏' : '已收藏到「我的收藏」');
   }
 
@@ -169,7 +167,6 @@ class _GalleryPageState extends ConsumerState<GalleryPage> {
               onResetFilters: () => _applyFilter(controller.resetFilters),
               onRefresh: controller.refresh,
               onOpen: (work) => controller.openDetail(work.id),
-              onOpenWork: controller.openDetail,
               onToggleFavorite: _toggleFavorite,
               onOpenCollection: () =>
                   Navigator.of(context).pushNamed(RoutePaths.myCollection),
